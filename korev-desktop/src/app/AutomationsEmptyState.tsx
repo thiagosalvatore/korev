@@ -1,12 +1,15 @@
 import { Button, Icon, type IconName } from '../design-system';
+import { AUTOMATION_EXAMPLES } from '../shared/automationExamples';
 import type { AutomationDraft } from '../shared/model';
-import { describeSchedule, WEEKDAYS } from '../shared/schedule';
+import { describeSchedule } from '../shared/schedule';
 
 interface Step {
   icon: IconName;
   title: string;
   detail: string;
 }
+
+const EXAMPLE_ICONS: IconName[] = ['life-buoy', 'git-pull-request', 'package'];
 
 interface Example {
   icon: IconName;
@@ -32,46 +35,10 @@ const STEPS: Step[] = [
   },
 ];
 
-const EXAMPLES: Example[] = [
-  {
-    icon: 'life-buoy',
-    draft: {
-      name: 'Support tickets',
-      prompt:
-        'Read my open support tickets. For each one assigned to me that is not in progress and needs a code change, open a workspace to fix it.',
-      schedule: {
-        kind: 'interval',
-        minutes: 10,
-        days: WEEKDAYS,
-        window: { from: '09:00', until: '18:00' },
-      },
-      repoIds: [],
-      enabled: true,
-    },
-  },
-  {
-    icon: 'git-pull-request',
-    draft: {
-      name: 'Morning PR review',
-      prompt:
-        'List the pull requests on GitHub that wait for my review. For each one, say what it changes and what I should look at first. Do not open workspaces.',
-      schedule: { kind: 'times', times: ['09:00'], days: WEEKDAYS },
-      repoIds: [],
-      enabled: true,
-    },
-  },
-  {
-    icon: 'package',
-    draft: {
-      name: 'Dependency updates',
-      prompt:
-        'Check my repositories for outdated dependencies that have security fixes. For each one, open a workspace that updates it and runs the tests.',
-      schedule: { kind: 'times', times: ['10:00'], days: [1] },
-      repoIds: [],
-      enabled: true,
-    },
-  },
-];
+const EXAMPLES: Example[] = AUTOMATION_EXAMPLES.map((draft, index) => ({
+  icon: EXAMPLE_ICONS[index],
+  draft,
+}));
 
 function StepCard({ step }: { step: Step }) {
   return (

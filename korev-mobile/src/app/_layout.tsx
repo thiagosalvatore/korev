@@ -70,6 +70,10 @@ function Screens() {
               headerRight: closeButton('Done', true),
             }}
           />
+          <Stack.Screen
+            name="automation"
+            options={{ ...TASK_SHEET, title: 'New automation' }}
+          />
           <Stack.Screen name="ask/[id]" options={{ title: '' }} />
           <Stack.Screen
             name="changes/[id]/index"

@@ -301,4 +301,35 @@ describe('demo connection', () => {
       expect.arrayContaining([run.coordinatorSessionId, interrupted.sessionId]),
     );
   });
+
+  it('runs an automation in a new Ask chat and deletes it with its runs', async () => {
+    const created = await connection.api.createAutomation({
+      name: 'Nightly',
+      prompt: 'Look for flaky tests.',
+      schedule: { kind: 'times', times: ['02:00'], days: [1] },
+      repoIds: [],
+      enabled: true,
+    });
+
+    const started = await connection.api.runAutomation(created.id);
+    const again = await connection.api.runAutomation(created.id);
+
+    if (!started.ok) throw new Error(started.message);
+    const state = await connection.api.getState();
+    const ask = state.askChats.find((entry) => entry.id === started.value)!;
+    expect(ask.automationRun?.automationId).toBe(created.id);
+    expect(state.runningSessions).toContain(ask.session.id);
+    expect(
+      state.automations.find((entry) => entry.id === created.id)?.lastRunAt,
+    ).not.toBeNull();
+    expect(again.ok).toBe(false);
+
+    await connection.api.deleteAutomation(created.id);
+
+    const after = await connection.api.getState();
+    expect(after.automations.some((entry) => entry.id === created.id)).toBe(
+      false,
+    );
+    expect(after.askChats.some((entry) => entry.id === ask.id)).toBe(false);
+  });
 });

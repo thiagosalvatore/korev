@@ -6,6 +6,7 @@ import {
   PLAN_TOOL,
   upsertChatItem,
   type AppState,
+  type AskChat,
   type ChatItem,
   type ChatSession,
   type OrchestrationRun,
@@ -26,6 +27,7 @@ import {
   answerReply,
   createPrReply,
   DEMO_ARTIFACTS,
+  DEMO_AUTOMATION_REPLY,
   DEMO_BASE_BRANCH,
   DEMO_DICTATION,
   DEMO_FILES,
@@ -93,6 +95,7 @@ const ONLINE: ConnectionStatus = { state: 'online', attempting: false };
 const STOPPED = 'Stopped.';
 const NO_WORKSPACE = 'This chat has no workspace.';
 const ALREADY_ANSWERED = 'This was already answered.';
+const STILL_RUNNING = 'This automation is still running.';
 const NO_OP = () => undefined;
 const REVIEW_TITLE = 'Code review';
 const REVIEW_PROMPT =
@@ -704,6 +707,72 @@ export function createDemoConnection(): Connection {
       };
       setState({ ...state, askChats: [...state.askChats, ask] });
       return ask;
+    },
+    async createAutomation(draft) {
+      const automation = {
+        ...draft,
+        id: newId('automation'),
+        createdAt: now(),
+        lastRunAt: null,
+        usedKeys: [],
+      };
+      setState({ ...state, automations: [...state.automations, automation] });
+      return automation;
+    },
+    async updateAutomation(automationId, patch) {
+      setState({
+        ...state,
+        automations: state.automations.map((entry) =>
+          entry.id === automationId ? { ...entry, ...patch } : entry,
+        ),
+      });
+    },
+    async deleteAutomation(automationId) {
+      setState({
+        ...state,
+        automations: state.automations.filter(
+          (entry) => entry.id !== automationId,
+        ),
+        askChats: state.askChats.filter(
+          (ask) => ask.automationRun?.automationId !== automationId,
+        ),
+      });
+    },
+    async runAutomation(automationId) {
+      const automation = state.automations.find(
+        (entry) => entry.id === automationId,
+      );
+      if (!automation) return failed('Automation not found');
+      const running = state.askChats.some(
+        (ask) =>
+          ask.automationRun?.automationId === automationId &&
+          state.runningSessions.includes(ask.session.id),
+      );
+      if (running) return failed(STILL_RUNNING);
+      const ask: AskChat = {
+        id: newId('ask'),
+        repoIds: [],
+        session: demoSession(newId('session'), automation.name, now()),
+        createdAt: now(),
+        lastMessageAt: now(),
+        automationRun: { automationId, workspaceIds: [], notes: [] },
+      };
+      setState({
+        ...state,
+        askChats: [...state.askChats, ask],
+        automations: state.automations.map((entry) =>
+          entry.id === automationId ? { ...entry, lastRunAt: now() } : entry,
+        ),
+      });
+      addItem(ask.session.id, {
+        id: newId('user'),
+        kind: 'user',
+        text: automation.prompt,
+        at: now(),
+        checkpoint: null,
+      });
+      streamReply(ask.session.id, DEMO_AUTOMATION_REPLY);
+      return ok(ask.id);
     },
     async deleteAskChat(askChatId) {
       setState({
