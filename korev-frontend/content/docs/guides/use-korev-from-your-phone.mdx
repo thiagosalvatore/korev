@@ -95,6 +95,17 @@ The bar at the top of a workspace shows its pull request and the next step, the 
 
 Tap the PR title to see its checks. Tap a check to open it.
 
+## Runs
+
+When a workspace agent [coordinates other agents](../concepts/orchestration.mdx), the **Workspaces** tab shows a **Runs** icon at the top. Tap it to see each run, newest first:
+
+- Tap the coordinator to open its workspace.
+- Each task shows its state, the tasks it waits for, and the worker's report when it is done. Tap a task to open its worker's workspace.
+- Tap **Resume** on an **Interrupted** task to let its worker continue.
+- Decisions and worker questions show as cards, the same as in the coordinator's chat.
+
+A run pauses after 100 messages. The coordinator's chat and the Runs page then show **Resume run**.
+
 ## Unpair the phone
 
 Tap the settings icon at the top of the **Workspaces** tab, then **Unpair**. To disconnect every device, click **Revoke all** in **Settings → Remote access** on the Mac. The phone then goes back to the pairing screen.

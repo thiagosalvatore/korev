@@ -1,6 +1,7 @@
 import { router, Stack } from 'expo-router';
-import { FolderTree, Search, Settings } from 'lucide-react-native';
+import { FolderTree, Network, Search, Settings } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
+import { useAppState } from '../../../hooks';
 import { useKorev } from '../../../korev';
 import { HEADER_ICON_SIZE, HeaderButton, TabStack } from '../../../TabStack';
 import { TYPE, useTheme, type Theme } from '../../../theme';
@@ -19,6 +20,7 @@ export default function WorkspacesStack() {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const { demo } = useKorev();
+  const state = useAppState();
   return (
     <TabStack>
       <Stack.Screen
@@ -28,6 +30,11 @@ export default function WorkspacesStack() {
           headerLeft: demo ? () => <DemoBadge /> : undefined,
           headerRight: () => (
             <View style={styles.buttons}>
+              {state?.runs.length ? (
+                <HeaderButton label="Runs" onPress={() => router.push('/runs')}>
+                  <Network size={HEADER_ICON_SIZE} color={theme.fg1} />
+                </HeaderButton>
+              ) : null}
               <HeaderButton
                 label="Search"
                 onPress={() => router.push('/search')}
@@ -62,6 +69,14 @@ export default function WorkspacesStack() {
         name="search"
         options={{
           title: 'Search',
+          headerLargeTitleEnabled: false,
+          headerStyle: { backgroundColor: theme.bgApp },
+        }}
+      />
+      <Stack.Screen
+        name="runs"
+        options={{
+          title: 'Runs',
           headerLargeTitleEnabled: false,
           headerStyle: { backgroundColor: theme.bgApp },
         }}

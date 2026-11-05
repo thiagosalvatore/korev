@@ -35,6 +35,7 @@ describe('homeSections', () => {
           'Dark mode settings',
           'Onboarding copy',
           'Webhook retries',
+          'Reliable payments',
         ],
       },
     ]);

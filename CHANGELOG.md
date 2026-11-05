@@ -25,6 +25,7 @@ Korev now runs Google's Antigravity, lets you search the model menu, and starts 
 - **Start many reviews at once.** **Review** on the Pull requests page now starts the review and keeps you on the page, so you can start reviews on several pull requests one after the other. A spinner on the row shows that the review is running. When the agent finishes, the button changes to **Open review**.
 - **Search the model menu.** Type when the model menu is open to filter it. "hydrogen low" or "codex" narrows the list as you type, and Enter picks the first match.
 - **Antigravity chats.** Korev now runs Google's Antigravity, through its `agy` CLI, as a fourth agent for Gemini models. Sign in once by running `agy` in Terminal. Then pick it in the model picker or as the default agent in Settings. Korev lists the models that `agy models` reports. Plan mode runs `agy --mode plan`, shows the plan Antigravity writes, and ends with **Approve plan**. Each Antigravity model name includes its effort level, so Korev hides the effort chip.
+- **Runs on your phone.** When a workspace agent coordinates other agents, the Runs icon at the top of the Workspaces tab opens the Runs page. It lists each run's tasks with their state, the worker's report, and the worker's workspace, which you tap to open. Tap Resume on an interrupted task, and Resume run in the coordinator's chat or on the Runs page when a run pauses after 100 messages.
 
 ## [0.40.1] - 2026-11-27
 

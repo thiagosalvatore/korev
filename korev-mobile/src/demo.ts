@@ -8,6 +8,7 @@ import {
   type AppState,
   type ChatItem,
   type ChatSession,
+  type OrchestrationRun,
   type PermissionResponse,
   type Result,
   type Workspace,
@@ -49,11 +50,12 @@ import {
   PLAN,
   PLAN_APPROVED_REPLY,
   PLAN_REPLY,
+  RUN_RESUMED_REPLY,
 } from './demoContent';
 
-const NO_RUNS: Result = {
+const NO_DECISIONS: Result = {
   ok: false,
-  message: 'The demo has no orchestration runs.',
+  message: 'The demo run has no questions or decisions.',
 };
 const NO_EXPLAINERS: Result<never> = {
   ok: false,
@@ -186,6 +188,17 @@ function withWaiting(state: AppState, sessionId: string): AppState {
   return withRuntime(next, workspaceOf(state, sessionId)?.id, () => ({
     status: 'waiting',
   }));
+}
+
+function withRun(
+  state: AppState,
+  runId: string,
+  change: (run: OrchestrationRun) => OrchestrationRun,
+): AppState {
+  return {
+    ...state,
+    runs: state.runs.map((run) => (run.id === runId ? change(run) : run)),
+  };
 }
 
 function chosenAnswer(response: PermissionResponse): string {
@@ -713,10 +726,38 @@ export function createDemoConnection(): Connection {
     async moveFolder(folderId, beforeId) {
       setState({ ...state, ...movedFolder(state, folderId, beforeId) });
     },
-    resumeRun: async () => NO_RUNS,
-    resumeTask: async () => NO_RUNS,
-    answerQuestion: async () => NO_RUNS,
-    resolveGate: async () => NO_RUNS,
+    async resumeRun(runId) {
+      const run = state.runs.find((entry) => entry.id === runId);
+      if (!run) return failed('Run not found');
+      setState(
+        withRun(state, runId, (entry) => ({
+          ...entry,
+          paused: false,
+          wakes: 0,
+        })),
+      );
+      streamReply(run.coordinatorSessionId, RUN_RESUMED_REPLY);
+      return ok();
+    },
+    async resumeTask(runId, taskId) {
+      const task = state.runs
+        .find((entry) => entry.id === runId)
+        ?.tasks.find((entry) => entry.id === taskId);
+      if (task?.status !== 'interrupted' || !task.sessionId)
+        return failed('This task is not interrupted');
+      setState(
+        withRun(state, runId, (run) => ({
+          ...run,
+          tasks: run.tasks.map((entry) =>
+            entry.id === taskId ? { ...entry, status: 'dispatched' } : entry,
+          ),
+        })),
+      );
+      streamReply(task.sessionId, DEMO_REPLY);
+      return ok();
+    },
+    answerQuestion: async () => NO_DECISIONS,
+    resolveGate: async () => NO_DECISIONS,
     startExplainer: async () => NO_EXPLAINERS,
     explainer: async () => null,
     updateExplainer: async () => NO_EXPLAINERS,
