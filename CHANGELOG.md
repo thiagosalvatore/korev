@@ -7,6 +7,7 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 ### New
 
 - **Start reviews from the korev command.** `korev review start --pr <number>` starts a review chat for a pull request, the same as **Review** on the Pull requests page. Ask Korev can now start reviews for a list of pull requests for you. If a pull request already has a review chat, Korev says so and does not start a second one.
+- **Review on your phone.** Tap a line in a diff on your phone to leave a comment, then send all your comments to the agent as one message. **Review changes** in the workspace menu starts a code review chat. Under a finished turn, tap **N files changed** to see that turn's changes. Tap a file path in an agent reply to read the file.
 
 ### Fixed
 
