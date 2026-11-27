@@ -253,6 +253,7 @@ export interface KorevApi {
 export const REMOTE_METHODS = [
   'getState',
   'transcript',
+  'searchChats',
   'send',
   'stop',
   'sendQueuedNow',

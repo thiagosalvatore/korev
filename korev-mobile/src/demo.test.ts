@@ -266,4 +266,18 @@ describe('demo connection', () => {
     expect(await inserts('/rev')).toContain('/review');
     expect(await inserts('see #')).toContain(`#${pr.number}`);
   });
+
+  it('finds chats by what they say and by a pull request number', async () => {
+    const byText = await connection.api.searchChats('trigram');
+    const byPr = await connection.api.searchChats('#87');
+
+    expect(byText.map((match) => match.sessionId)).toEqual([
+      'demo-session-search',
+    ]);
+    expect(byPr[0]).toMatchObject({
+      sessionId: 'demo-session-search',
+      owner: { kind: 'workspace', id: 'demo-ws-search' },
+    });
+    expect(byPr[0].snippet).toContain('#87');
+  });
 });
