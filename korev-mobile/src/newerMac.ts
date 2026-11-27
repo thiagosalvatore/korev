@@ -3,28 +3,40 @@ import type { KorevApi } from '../../korev-desktop/src/shared/api';
 import { UnsupportedMethodError } from './connection';
 import { useConnection } from './korev';
 
-const probes = new WeakMap<KorevApi, Promise<boolean>>();
+// A harmless call to a method that a Mac too old for a feature does not know.
+type Probe = (api: KorevApi) => Promise<unknown>;
 
-function probe(api: KorevApi): Promise<boolean> {
-  const known = probes.get(api);
-  if (known) return known;
-  const answer = api.scriptOutput('', 'setup').then(
+const scriptsProbe: Probe = (api) => api.scriptOutput('', 'setup');
+export const workspaceEditsProbe: Probe = (api) => api.renameWorkspace('', '');
+
+const probes = new WeakMap<KorevApi, Map<Probe, Promise<boolean>>>();
+
+function answers(api: KorevApi, probe: Probe): Promise<boolean> {
+  const known = probes.get(api) ?? new Map<Probe, Promise<boolean>>();
+  probes.set(api, known);
+  const cached = known.get(probe);
+  if (cached) return cached;
+  const answer = probe(api).then(
     () => true,
     (error: unknown) => !(error instanceof UnsupportedMethodError),
   );
-  probes.set(api, answer);
+  known.set(probe, answer);
   return answer;
 }
 
-export function useNewerMac(): boolean {
+export function useMacAnswers(probe: Probe): boolean {
   const { api } = useConnection();
-  const [newer, setNewer] = useState(false);
+  const [answered, setAnswered] = useState(false);
   useEffect(() => {
     let current = true;
-    void probe(api).then((answer) => current && setNewer(answer));
+    void answers(api, probe).then((answer) => current && setAnswered(answer));
     return () => {
       current = false;
     };
-  }, [api]);
-  return newer;
+  }, [api, probe]);
+  return answered;
+}
+
+export function useNewerMac(): boolean {
+  return useMacAnswers(scriptsProbe);
 }

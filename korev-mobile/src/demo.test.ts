@@ -332,4 +332,38 @@ describe('demo connection', () => {
     );
     expect(after.askChats.some((entry) => entry.id === ask.id)).toBe(false);
   });
+
+  it('unarchives a workspace and deletes only archived ones', async () => {
+    const state = await connection.api.getState();
+    const archived = state.workspaces.find((entry) => entry.archivedAt)!;
+    const active = state.workspaces.find((entry) => !entry.archivedAt)!;
+
+    await connection.api.deleteWorkspace(active.id);
+    await connection.api.restoreWorkspace(archived.id);
+    const restored = await connection.api.getState();
+    expect(restored.workspaces.map((entry) => entry.id)).toContain(active.id);
+    expect(
+      restored.workspaces.find((entry) => entry.id === archived.id)?.archivedAt,
+    ).toBeNull();
+
+    await connection.api.archiveWorkspace(archived.id);
+    await connection.api.deleteWorkspace(archived.id);
+    expect(
+      (await connection.api.getState()).workspaces.map((entry) => entry.id),
+    ).not.toContain(archived.id);
+  });
+
+  it('renames a workspace and changes its target branch', async () => {
+    const [workspace] = (await connection.api.getState()).workspaces;
+    const [, branch] = await connection.api.listBranches(workspace.repoId);
+
+    await connection.api.renameWorkspace(workspace.id, ' Sign-in redirect ');
+    await connection.api.setBaseBranch(workspace.id, branch);
+
+    const [renamed] = (await connection.api.getState()).workspaces;
+    expect(renamed).toMatchObject({
+      label: 'Sign-in redirect',
+      baseBranch: branch,
+    });
+  });
 });

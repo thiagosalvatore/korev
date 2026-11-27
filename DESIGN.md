@@ -319,6 +319,14 @@ Notes** opens the same page.
   redrawn with a carriage return keeps its last state), follows new output, and ends with
   "[Exited with code N]". **Start** / **Stop** sit in the header. A Run script with a URL shows it
   as a link row above the output. The phone never opens or types into a shell.
+- **Workspace edits.** When the Mac answers `renameWorkspace`, the header menu has a Workspace
+  section: **Rename** opens a form sheet with one name field and **Save** on the right of its
+  header, and **Target branch** (subtitle: the current branch) opens a form sheet with a search
+  field over an inset list of the repository's branches, a check on the current one. A tap sets
+  the branch and closes the sheet. The Workspaces tab ends with a **History** row (count and a
+  chevron) when there are archived workspaces. It opens a pushed list, newest first, with the
+  repository and how long ago it was archived. A tap offers **Unarchive**, which opens the
+  workspace, and **Delete**, which asks first.
 - **Floating PR action.** Only for Merge, Fix errors and Resolve conflicts: one large button,
   centred 12 pt above the composer, with a soft shadow. It hides while the keyboard is up.
   Create PR lives in the menu, so a new workspace shows no PR button.
@@ -357,8 +365,8 @@ Notes** opens the same page.
   empty chat says its agent starts when you approve the plan. The lanes card has a repository
   picker per lane.
 - **Bridge.** The phone calls only the methods in `REMOTE_METHODS`. It can send a queued
-  message now, remove a queued message, revert to a user message and restore an archived
-  workspace. It can start and stop the Setup and Run scripts and read their output, from
+  message now, remove a queued message, revert to a user message, restore or delete an archived
+  workspace, rename a workspace and change its target branch. It can start and stop the Setup and Run scripts and read their output, from
   `scriptOutput` when it connects and from the `terminal-output` and `terminal-exit` events
   after that. It never sees or writes to an interactive shell. A Mac with an older Korev
   answers a newer method with an error, so the phone shows that method's control only after
