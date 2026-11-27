@@ -1,4 +1,4 @@
-import { fileName } from '../shared/format';
+import { fileName } from './format';
 
 const DEFAULT_LIMIT = 8;
 const NAME_PREFIX_BONUS = -1000;

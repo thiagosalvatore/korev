@@ -34,7 +34,7 @@ import {
   toggleWideChat,
   toggleHandsFree,
 } from './actions';
-import { fuzzyRank } from './fuzzy';
+import { fuzzyRank } from '../shared/fuzzy';
 import { api } from './bridge';
 import { fileName, timeAgo } from '../shared/format';
 import { workspaceLabel } from '../shared/workspaces';

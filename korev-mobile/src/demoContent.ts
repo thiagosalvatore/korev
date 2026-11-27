@@ -170,6 +170,19 @@ export const PLAN_APPROVED_REPLY =
 
 export const DENIED_REPLY = 'OK. I will not do that. What should I do instead?';
 
+export const DEMO_FILES = [
+  'README.md',
+  'package.json',
+  'src/app.tsx',
+  'src/auth/login.ts',
+  'src/auth/session.ts',
+  'src/billing/BillingPage.tsx',
+  'src/checkout/cart.ts',
+  'src/settings/theme.ts',
+  'tests/login.test.ts',
+];
+export const DEMO_ARTIFACTS = ['.context/plans/login-redirect.md'];
+
 export function answerReply(choice: string): string {
   return `Going with ${choice}. I am adding the checkout endpoint, the link to the customer portal and a webhook that keeps each customer's plan in sync.`;
 }

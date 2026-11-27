@@ -4,6 +4,7 @@ import {
   type AppState,
   type ChatItem,
 } from '../../korev-desktop/src/shared/model';
+import { createSuggestionLoader } from '../../korev-desktop/src/shared/suggestions';
 import { createDemoConnection } from './demo';
 import type { Connection } from './connection';
 
@@ -243,5 +244,26 @@ describe('demo connection', () => {
     expect(await connection.api.readFile(workspace.id, 'nope.ts')).toEqual({
       kind: 'missing',
     });
+  });
+
+  it('suggests files, commands and pull requests in the composer', async () => {
+    const inbox = await connection.api.pullRequestInbox();
+    if (!inbox.ok) throw new Error(inbox.message);
+    const pr = inbox.value[0];
+    const workspace = (await connection.api.getState()).workspaces.find(
+      (entry) => entry.repoId === pr.repoId,
+    )!;
+    const loader = createSuggestionLoader(connection.api, {
+      workspaceId: workspace.id,
+      repoId: workspace.repoId,
+    });
+    const inserts = async (text: string) =>
+      (await loader.suggest(text, text.length))?.options.map(
+        (option) => option.insert,
+      );
+
+    expect(await inserts('fix @login')).toContain('@src/auth/login.ts');
+    expect(await inserts('/rev')).toContain('/review');
+    expect(await inserts('see #')).toContain(`#${pr.number}`);
   });
 });

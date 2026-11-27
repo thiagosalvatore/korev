@@ -3,6 +3,7 @@ import {
   applySuggestion,
   createSuggestionLoader,
   snippetSuggestions,
+  type SuggestionApi,
   type Suggestions,
 } from './suggestions';
 
@@ -45,11 +46,13 @@ describe('createSuggestionLoader', () => {
       listFiles: ['src/login.ts'],
       listArtifacts: ['.context/plans/login-page.md'],
     };
-    window.korev = {
-      call: async (method: string) => files[method],
-      on: () => () => {},
-    } as unknown as Window['korev'];
-    const loader = createSuggestionLoader({ workspaceId: 'w1', repoId: null });
+    const api = new Proxy({} as SuggestionApi, {
+      get: (_target, method: string) => async () => files[method],
+    });
+    const loader = createSuggestionLoader(api, {
+      workspaceId: 'w1',
+      repoId: null,
+    });
 
     const suggested = await loader.suggest('@login', 6);
 

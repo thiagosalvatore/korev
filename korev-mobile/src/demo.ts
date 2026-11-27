@@ -24,8 +24,10 @@ import type { Connection, ConnectionStatus } from './connection';
 import {
   answerReply,
   createPrReply,
+  DEMO_ARTIFACTS,
   DEMO_BASE_BRANCH,
   DEMO_DICTATION,
+  DEMO_FILES,
   DEMO_REPLY,
   DEMO_REVIEW_REPLY,
   DENIED_REPLY,
@@ -502,8 +504,19 @@ export function createDemoConnection(): Connection {
     async listBranches() {
       return [DEMO_BASE_BRANCH];
     },
-    async listPullRequests() {
-      return [];
+    async listPullRequests(repoId) {
+      return world.inbox
+        .filter((pr) => pr.repoId === repoId)
+        .map(
+          ({ number, title, headRefName, baseRefName, author, isDraft }) => ({
+            number,
+            title,
+            headRefName,
+            baseRefName,
+            author,
+            isDraft,
+          }),
+        );
     },
     async listIssues() {
       return [];
@@ -544,6 +557,9 @@ export function createDemoConnection(): Connection {
     async slashCommands() {
       return DEMO_SLASH_COMMANDS;
     },
+    async repoSlashCommands() {
+      return DEMO_SLASH_COMMANDS;
+    },
     async changes() {
       return DEMO_CHANGES;
     },
@@ -554,7 +570,10 @@ export function createDemoConnection(): Connection {
       return DEMO_CHANGES;
     },
     async listFiles() {
-      return [];
+      return DEMO_FILES;
+    },
+    async listArtifacts() {
+      return DEMO_ARTIFACTS;
     },
     async readFile(_workspaceId, path) {
       return demoFile(path);
