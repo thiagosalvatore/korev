@@ -7,6 +7,7 @@ type Probe = (api: KorevApi) => Promise<unknown>;
 
 const scriptsProbe: Probe = (api) => api.scriptOutput('', 'setup');
 export const workspaceEditsProbe: Probe = (api) => api.renameWorkspace('', '');
+export const startFromAskProbe: Probe = (api) => api.startFromAsk('');
 
 const probes = new WeakMap<KorevApi, Map<Probe, Promise<boolean>>>();
 

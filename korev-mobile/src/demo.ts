@@ -543,6 +543,81 @@ export function createDemoConnection(): Connection {
           await api.send(workspace.sessions[0].id, task);
       return ok(created);
     },
+    async openPrAsWorkspace(workspaceId, prNumber) {
+      const origin = state.workspaces.find((entry) => entry.id === workspaceId);
+      const pr = state.runtime[workspaceId]?.prs.find(
+        (entry) => entry.number === prNumber,
+      );
+      if (!origin || !pr)
+        return failed(`Pull request #${prNumber} is not tracked here`);
+      const repo = state.repos.find((entry) => entry.id === origin.repoId);
+      const workspace: Workspace = {
+        ...demoWorkspace(
+          newId('workspace'),
+          { id: origin.repoId, name: repo?.name ?? origin.repoId },
+          pr.headRefName,
+          pr.title,
+          demoSession(newId('session'), pr.title, now()),
+        ),
+        prs: [{ url: pr.url, sessionId: null }],
+      };
+      const moved = withRuntime(
+        withWorkspace(state, origin.id, (entry) => ({
+          ...entry,
+          prs: entry.prs.filter((tracked) => tracked.url !== pr.url),
+        })),
+        origin.id,
+        (runtime) => ({
+          prs: runtime.prs.filter((entry) => entry.url !== pr.url),
+        }),
+      );
+      setState({
+        ...moved,
+        workspaces: [...moved.workspaces, workspace],
+        runtime: {
+          ...moved.runtime,
+          [workspace.id]: demoRuntime({ prs: [pr] }),
+        },
+      });
+      return ok(workspace);
+    },
+    async createWorkspaceFolder(repoId, name) {
+      const folder = { id: newId('folder'), repoId, name: name.trim() };
+      setState({
+        ...state,
+        workspaceFolders: [...state.workspaceFolders, folder],
+      });
+      return folder;
+    },
+    async renameWorkspaceFolder(folderId, name) {
+      setState({
+        ...state,
+        workspaceFolders: state.workspaceFolders.map((folder) =>
+          folder.id === folderId ? { ...folder, name: name.trim() } : folder,
+        ),
+      });
+    },
+    async deleteWorkspaceFolder(folderId) {
+      setState({
+        ...state,
+        workspaceFolders: state.workspaceFolders.filter(
+          (folder) => folder.id !== folderId,
+        ),
+        workspaces: state.workspaces.map((workspace) =>
+          workspace.folderId === folderId
+            ? { ...workspace, folderId: null }
+            : workspace,
+        ),
+      });
+    },
+    async moveWorkspace(workspaceId, folderId) {
+      setState(
+        withWorkspace(state, workspaceId, (workspace) => ({
+          ...workspace,
+          folderId,
+        })),
+      );
+    },
     async archiveWorkspace(workspaceId) {
       setState(
         withWorkspace(state, workspaceId, (workspace) => ({
@@ -721,6 +796,30 @@ export function createDemoConnection(): Connection {
     async repoGithubUrl(repoId) {
       const repo = state.repos.find((entry) => entry.id === repoId);
       return repo ? demoRepoUrl(repo) : null;
+    },
+    async startFromAsk(askChatId) {
+      const ask = state.askChats.find((entry) => entry.id === askChatId);
+      if (!ask) return failed('Ask chat not found');
+      if (state.runningSessions.includes(ask.session.id))
+        return failed('Wait for the answer to finish');
+      const created = await api.createWorkspaces(ask.repoIds, {
+        text: ask.session.title,
+        agent: ask.session.agent,
+        model: ask.session.model,
+        effort: ask.session.effort,
+        planMode: false,
+        fast: ask.session.fast,
+      });
+      if (!created.ok || created.value.length < 2) return created;
+      const groupId = newId('group');
+      const ids = new Set(created.value.map((workspace) => workspace.id));
+      setState({
+        ...state,
+        workspaces: state.workspaces.map((workspace) =>
+          ids.has(workspace.id) ? { ...workspace, groupId } : workspace,
+        ),
+      });
+      return ok(created.value.map((workspace) => ({ ...workspace, groupId })));
     },
     async createAskChat(repoIds) {
       const ask = {

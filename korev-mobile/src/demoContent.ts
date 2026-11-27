@@ -568,7 +568,17 @@ export function demoWorld(now: number): DemoWorld {
       checks: demoChecks({ e2e: 'failure', test: 'success', lint: 'success' }),
     },
   );
-  const checkout = withTrackedPr(
+  // The agent opened a second pull request from this workspace, for another
+  // branch, so the phone can open it as its own workspace.
+  const webhookRetryPr = demoPullRequest(
+    API,
+    91,
+    'Retry failed checkout webhooks',
+    'retry-checkout-webhooks',
+    ago(15),
+    { reviewDecision: null },
+  );
+  const checkoutWorkspace = withTrackedPr(
     demoWorkspace(
       'demo-ws-checkout',
       API,
@@ -578,6 +588,13 @@ export function demoWorld(now: number): DemoWorld {
     ),
     checkoutPr,
   );
+  const checkout: Workspace = {
+    ...checkoutWorkspace,
+    prs: [
+      ...checkoutWorkspace.prs,
+      { url: webhookRetryPr.url, sessionId: checkoutWorkspace.sessions[0].id },
+    ],
+  };
   const sessionRefresh = (repo: Repo, awaitsLane: boolean): Workspace => ({
     ...demoWorkspace(
       `demo-ws-session-refresh-${repo.id}`,
@@ -595,13 +612,21 @@ export function demoWorld(now: number): DemoWorld {
   });
   const sessionRefreshWeb = sessionRefresh(WEB, false);
   const sessionRefreshApi = sessionRefresh(API, true);
-  const darkMode = demoWorkspace(
-    'demo-ws-dark',
-    WEB,
-    'dark-mode-settings',
-    'Dark mode settings',
-    demoSession('demo-session-dark', 'Dark mode settings', ago(120)),
-  );
+  const designFolder = {
+    id: 'demo-folder-design',
+    repoId: WEB.id,
+    name: 'Design',
+  };
+  const darkMode: Workspace = {
+    ...demoWorkspace(
+      'demo-ws-dark',
+      WEB,
+      'dark-mode-settings',
+      'Dark mode settings',
+      demoSession('demo-session-dark', 'Dark mode settings', ago(120)),
+    ),
+    folderId: designFolder.id,
+  };
   const payments = demoWorkspace(
     'demo-ws-payments',
     API,
@@ -731,7 +756,7 @@ export function demoWorld(now: number): DemoWorld {
   const state: AppState = {
     repos: [WEB, API],
     folders: [],
-    workspaceFolders: [],
+    workspaceFolders: [designFolder],
     rootOrder: [WEB.id, API.id],
     workspaces: [
       login,
@@ -767,7 +792,7 @@ export function demoWorld(now: number): DemoWorld {
       }),
       [checkout.id]: demoRuntime({
         stats: { additions: 23, deletions: 9 },
-        prs: [checkoutPr],
+        prs: [checkoutPr, webhookRetryPr],
       }),
       [sessionRefreshWeb.id]: demoRuntime({
         stats: { additions: 42, deletions: 7 },

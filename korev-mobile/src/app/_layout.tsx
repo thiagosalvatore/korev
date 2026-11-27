@@ -94,6 +94,7 @@ function Screens() {
             name="checks/[id]"
             options={{ title: 'Checks', ...CHAT_SHEET }}
           />
+          <Stack.Screen name="folder" options={TASK_SHEET} />
           <Stack.Screen
             name="rename/[id]"
             options={{ ...TASK_SHEET, title: 'Rename workspace' }}

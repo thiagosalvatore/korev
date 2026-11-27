@@ -39,6 +39,7 @@ import { useAppState, usePendingAction } from '../../hooks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
 import {
+  startFromAskProbe,
   useMacAnswers,
   useNewerMac,
   workspaceEditsProbe,
@@ -117,6 +118,7 @@ function useWorkspaceActions(
   const { api } = useConnection();
   const newerMac = useNewerMac();
   const canEdit = useMacAnswers(workspaceEditsProbe);
+  const canOpenAsWorkspace = useMacAnswers(startFromAskProbe);
   const { pending, run } = usePendingAction();
   const [chosenUrl, setChosenUrl] = useState<string | null>(null);
   const prs = runtime?.prs ?? [];
@@ -170,6 +172,19 @@ function useWorkspaceActions(
             ),
         },
       ],
+    );
+
+  const openAsWorkspace = (number: number) =>
+    void run('open-as-workspace', () =>
+      attempt('Korev could not open the pull request', async () => {
+        const opened = await api.openPrAsWorkspace(workspace.id, number);
+        if (opened.ok)
+          router.replace({
+            pathname: '/workspace/[id]',
+            params: { id: opened.value.id },
+          });
+        return opened;
+      }),
     );
 
   const openChanges = () =>
@@ -248,6 +263,18 @@ function useWorkspaceActions(
                 pathname: '/threads/[id]',
                 params: { id: workspace.id, pr: pr.url },
               }),
+          },
+        ]
+      : []),
+    // An agent can open a pull request for another branch from this workspace.
+    ...(pr && canOpenAsWorkspace && pr.headRefName !== workspace.branch
+      ? [
+          {
+            label: 'Open as workspace',
+            icon: 'rectangle.portrait.and.arrow.right' as const,
+            subtitle: pr.headRefName,
+            disabled: busy,
+            onPress: () => openAsWorkspace(pr.number),
           },
         ]
       : []),
