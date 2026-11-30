@@ -174,28 +174,55 @@ function rowDetails(pr: InboxPullRequest, repoName: string | undefined) {
     .join(' · ');
 }
 
-function RowActions({ state, pr }: { state: AppState; pr: InboxPullRequest }) {
+const START_REVIEW = {
+  icon: 'sparkles',
+  label: 'Review',
+  title: 'Start a chat that reviews this pull request',
+} as const;
+
+const RUNNING_REVIEW = {
+  icon: LOADING_ICON,
+  label: 'Reviewing',
+  title: 'Open the running review of this pull request',
+} as const;
+
+const FINISHED_REVIEW = {
+  icon: 'message-square-text',
+  label: 'Open review',
+  title: 'Open the review chat for this pull request',
+} as const;
+
+function ReviewButton({
+  state,
+  pr,
+}: {
+  state: AppState;
+  pr: InboxPullRequest;
+}) {
   const review = reviewChatOf(state, pr.url);
+  const look = !review
+    ? START_REVIEW
+    : state.runningSessions.includes(review.session.id)
+      ? RUNNING_REVIEW
+      : FINISHED_REVIEW;
+  return (
+    <IconButton
+      size="sm"
+      className={ROW_ACTION}
+      {...look}
+      onClick={() => (review ? openAsk(review.id) : reviewInboxPullRequest(pr))}
+    />
+  );
+}
+
+function RowActions({ state, pr }: { state: AppState; pr: InboxPullRequest }) {
   const workspace = workspaceOfPr(state, pr.url);
   const keepsReady = workspace
     ? keepsPrReady(workspace, state.settings)
     : false;
   return (
     <div className="flex items-center justify-end gap-0.5">
-      <IconButton
-        size="sm"
-        className={ROW_ACTION}
-        icon={review ? 'message-square-text' : 'sparkles'}
-        label={review ? 'Open review' : 'Review'}
-        title={
-          review
-            ? 'Open the review chat for this pull request'
-            : 'Start a chat that reviews this pull request'
-        }
-        onClick={() =>
-          review ? openAsk(review.id) : reviewInboxPullRequest(pr)
-        }
-      />
+      <ReviewButton state={state} pr={pr} />
       <IconButton
         size="sm"
         className={ROW_ACTION}

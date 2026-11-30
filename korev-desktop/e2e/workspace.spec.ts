@@ -1177,15 +1177,14 @@ test('reviews a pull request from the inbox in one click', async () => {
     }).toPass();
     await row.getByRole('button', { name: 'Review' }).click();
 
-    await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
+    await expect(window.getByText('Started a review of #42')).toBeVisible();
     await expect(
       sidebar.getByRole('button', { name: 'Ask Review #42 Add install steps' }),
     ).toBeVisible();
-    await sidebar.getByRole('button', { name: 'Pull requests' }).click();
-    await expect(
-      row.getByRole('button', { name: 'Open review' }),
-    ).toBeVisible();
     await waitForAgentsToFinish(window);
+    await snap(window, '18b-pull-request-review-started');
+    await row.getByRole('button', { name: 'Open review' }).click();
+    await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });

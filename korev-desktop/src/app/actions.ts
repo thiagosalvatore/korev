@@ -443,7 +443,8 @@ export function openPullRequests() {
 
 export async function reviewInboxPullRequest(pr: InboxPullRequest) {
   const started = await api.reviewPullRequest(pr.repoId, pr.number);
-  if (reportFailure(started)) openAsk(started.value.askChatId);
+  if (reportFailure(started))
+    toast(`Started a review of #${pr.number}`, 'success');
 }
 
 export async function checkOutPullRequest(
