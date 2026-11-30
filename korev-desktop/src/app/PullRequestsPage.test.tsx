@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, InboxPullRequest } from '../shared/model';
+import { openPullRequests } from './actions';
 import { PullRequestsPage } from './PullRequestsPage';
 import { getUi, resetUiForTests } from './ui-store';
 
@@ -54,6 +55,7 @@ const state = {
   repos: [{ id: 'r1', name: 'web' }],
   workspaces: [],
   askChats: [],
+  runningSessions: [],
   settings: { keepPrsReady: false },
 } as unknown as AppState;
 
@@ -82,7 +84,8 @@ async function rowOf(title: RegExp) {
 }
 
 describe('PullRequestsPage', () => {
-  it('starts a review of a pull request waiting for you in one click', async () => {
+  it('starts a review of a pull request waiting for you in one click and stays on the page', async () => {
+    openPullRequests();
     render(<PullRequestsPage state={state} />);
 
     const row = await rowOf(/#42 Add install steps/);
@@ -92,9 +95,38 @@ describe('PullRequestsPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Review' }));
 
     await waitFor(() =>
-      expect(getUi().page).toMatchObject({ kind: 'ask', askChatId: 'a1' }),
+      expect(call).toHaveBeenCalledWith('reviewPullRequest', ['r1', 42]),
     );
-    expect(call).toHaveBeenCalledWith('reviewPullRequest', ['r1', 42]);
+    await waitFor(() =>
+      expect(
+        within(row).getByRole('button', { name: 'Review' }),
+      ).toHaveProperty('disabled', false),
+    );
+    expect(getUi().page).toEqual({ kind: 'pull-requests' });
+  });
+
+  it('shows a running review and opens it', async () => {
+    render(
+      <PullRequestsPage
+        state={
+          {
+            ...state,
+            askChats: [
+              { id: 'a9', reviewOf: REVIEW_URL, session: { id: 's9' } },
+            ],
+            runningSessions: ['s9'],
+          } as unknown as AppState
+        }
+      />,
+    );
+
+    fireEvent.click(
+      within(await rowOf(/#42 Add install steps/)).getByRole('button', {
+        name: 'Reviewing',
+      }),
+    );
+
+    expect(getUi().page).toMatchObject({ kind: 'ask', askChatId: 'a9' });
   });
 
   it('reopens the review and the workspace that already exist for a pull request', async () => {
@@ -103,7 +135,9 @@ describe('PullRequestsPage', () => {
         state={
           {
             ...state,
-            askChats: [{ id: 'a9', reviewOf: REVIEW_URL }],
+            askChats: [
+              { id: 'a9', reviewOf: REVIEW_URL, session: { id: 's9' } },
+            ],
             workspaces: [{ id: 'w1', repoId: 'r1', prs: [{ url: MINE_URL }] }],
           } as unknown as AppState
         }

@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **Start many reviews at once.** **Review** on the Pull requests page now starts the review and keeps you on the page, so you can start reviews on several pull requests one after the other. A spinner on the row shows that the review is running. When the agent finishes, the button changes to **Open review**.
+
 ## [0.40.1] - 2026-11-27
 
 Two fixes: Try again stays on screen when a workspace fails to start, and the phone's offline notice no longer covers screen titles.
