@@ -802,6 +802,8 @@ export interface PrCheck {
   required: boolean;
 }
 
+export type CheckCounts = Record<CheckState, number>;
+
 export type ReviewDecision =
   | 'APPROVED'
   | 'CHANGES_REQUESTED'
@@ -821,6 +823,8 @@ export interface PrStatus {
   baseRefName: string;
   createdAt: string;
   checks: PrCheck[];
+  // Set only over remote access, where `checks` keeps just the merge blockers.
+  checkCounts?: CheckCounts;
   stack: PrStack | null;
   unansweredThreads: string[];
   prSteward: boolean;

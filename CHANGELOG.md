@@ -22,6 +22,10 @@ Korev now runs Google's Antigravity, lets you search the model menu, and starts 
 - **Search the model menu.** Type when the model menu is open to filter it. "hydrogen low" or "codex" narrows the list as you type, and Enter picks the first match.
 - **Antigravity chats.** Korev now runs Google's Antigravity, through its `agy` CLI, as a fourth agent for Gemini models. Sign in once by running `agy` in Terminal. Then pick it in the model picker or as the default agent in Settings. Korev lists the models that `agy models` reports. Plan mode runs `agy --mode plan`, shows the plan Antigravity writes, and ends with **Approve plan**. Each Antigravity model name includes its effort level, so Korev hides the effort chip.
 
+### Fixed
+
+- **Phone slows down with large CI.** Korev no longer sends the phone every check of every pull request each time something changes. With hundreds of checks per pull request, each update was about 4 MB and the phone app froze. Now it is about 0.5 MB, and the phone loads a pull request's checks when you open them.
+
 ## [0.40.1] - 2026-11-27
 
 Two fixes: Try again stays on screen when a workspace fails to start, and the phone's offline notice no longer covers screen titles.

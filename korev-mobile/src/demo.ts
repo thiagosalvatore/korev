@@ -12,6 +12,7 @@ import {
   type Result,
   type Workspace,
 } from '../../korev-desktop/src/shared/model';
+import { remoteState } from '../../korev-desktop/src/shared/remote-state';
 import {
   movedFolder,
   movedRepo,
@@ -184,7 +185,7 @@ export function createDemoConnection(): Connection {
 
   function setState(next: AppState) {
     state = next;
-    events.emit('state', state);
+    events.emit('state', remoteState(state));
   }
 
   function addItem(sessionId: string, item: ChatItem) {
@@ -329,7 +330,7 @@ export function createDemoConnection(): Connection {
 
   const api: RemoteApi = {
     async getState() {
-      return state;
+      return remoteState(state);
     },
     async transcript(sessionId) {
       return transcripts.get(sessionId) ?? [];
@@ -548,6 +549,10 @@ export function createDemoConnection(): Connection {
     },
     async prStatuses(workspaceId) {
       return state.runtime[workspaceId]?.prs ?? [];
+    },
+    async prChecks(workspaceId, prUrl) {
+      const prs = state.runtime[workspaceId]?.prs ?? [];
+      return prs.find((pr) => pr.url === prUrl)?.checks ?? [];
     },
     async prThreads() {
       return DEMO_THREADS;

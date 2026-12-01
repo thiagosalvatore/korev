@@ -57,7 +57,7 @@ function openRemoteAccess(publicUrl?: string) {
   return createRemoteAccess({
     tokenPath: path.join(dir, 'remote-token'),
     pushTokensPath: path.join(dir, 'push-tokens.json'),
-    api: () => ({ getState: async () => ({}) as never }),
+    api: () => ({ getState: async () => ({ runtime: {} }) as never }),
     startTailnet: (_port, changed) => (tailnet = fakeTailnet(changed)),
     onChange,
     publicUrl,

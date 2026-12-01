@@ -1817,6 +1817,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         readablePath(workspacePath(workspaceId).path, deps.home, file),
       ),
     prStatuses: (workspaceId) => refreshPrs(workspaceId),
+    async prChecks(workspaceId, prUrl) {
+      const prs = ctx.runtime(workspaceId).prs;
+      return prs.find((pr) => pr.url === prUrl)?.checks ?? [];
+    },
     async mergePr(workspaceId, prNumber) {
       const workspace = workspacePath(workspaceId);
       const pr = trackedPr(workspaceId, prNumber);

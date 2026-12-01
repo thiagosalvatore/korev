@@ -9,6 +9,39 @@ const TOKEN = 'secret-token';
 const LOOPBACK = '127.0.0.1';
 const ANY_FREE_PORT = 0;
 const PING = ': ping\n\n';
+const PR_URL = 'https://github.com/acme/web/pull/7';
+const STATE_WITH_CHECKS = {
+  repos: [],
+  runtime: {
+    'ws-1': {
+      prs: [
+        {
+          url: PR_URL,
+          checks: [
+            { name: 'lint', state: 'success', url: null, required: true },
+            { name: 'e2e', state: 'failure', url: null, required: true },
+          ],
+        },
+      ],
+    },
+  },
+};
+const SUMMARIZED_STATE = {
+  repos: [],
+  runtime: {
+    'ws-1': {
+      prs: [
+        {
+          url: PR_URL,
+          checks: [
+            { name: 'e2e', state: 'failure', url: null, required: true },
+          ],
+          checkCounts: { pending: 0, success: 1, failure: 1, skipped: 0 },
+        },
+      ],
+    },
+  },
+};
 
 let server: RemoteServer | null = null;
 
@@ -41,22 +74,33 @@ function call(base: string, method: string, token = TOKEN) {
 
 describe('remote server', () => {
   it('runs an allowed method and returns its result', async () => {
-    const base = await start({ getState: () => ({ repos: [] }) });
+    const base = await start({ getState: () => ({ repos: [], runtime: {} }) });
     const response = await call(base, 'getState');
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ result: { repos: [] } });
+    expect(await response.json()).toEqual({
+      result: { repos: [], runtime: {} },
+    });
   });
 
-  it.each(['sendQueuedNow', 'removeQueued', 'revert', 'restoreWorkspace'])(
-    'lets the phone call %s',
-    async (method) => {
-      const handler = vi.fn(() => ({ ok: true }));
-      const base = await start({ [method]: handler });
-      const response = await call(base, method);
-      expect(response.status).toBe(200);
-      expect(handler).toHaveBeenCalled();
-    },
-  );
+  it('sends the phone check counts instead of every check', async () => {
+    const base = await start({ getState: () => STATE_WITH_CHECKS });
+    const response = await call(base, 'getState');
+    expect(await response.json()).toEqual({ result: SUMMARIZED_STATE });
+  });
+
+  it.each([
+    'sendQueuedNow',
+    'removeQueued',
+    'revert',
+    'restoreWorkspace',
+    'prChecks',
+  ])('lets the phone call %s', async (method) => {
+    const handler = vi.fn(() => ({ ok: true }));
+    const base = await start({ [method]: handler });
+    const response = await call(base, method);
+    expect(response.status).toBe(200);
+    expect(handler).toHaveBeenCalled();
+  });
 
   it('rejects a call without the pairing token', async () => {
     const handler = vi.fn();
@@ -130,6 +174,17 @@ describe('remote server', () => {
     server!.broadcast('toast', { title: 'Merged', tone: 'success' });
     expect(await nextChunk(reader)).toBe(
       'event: toast\ndata: {"title":"Merged","tone":"success"}\n\n',
+    );
+    await reader.cancel();
+  });
+
+  it('streams state with check counts instead of every check', async () => {
+    const base = await start({});
+    const reader = await openEventStream(base);
+    await nextChunk(reader);
+    server!.broadcast('state', STATE_WITH_CHECKS as never);
+    expect(await nextChunk(reader)).toBe(
+      `event: state\ndata: ${JSON.stringify(SUMMARIZED_STATE)}\n\n`,
     );
     await reader.cancel();
   });

@@ -25,6 +25,7 @@ import type {
   SearchOptions,
   TurnRange,
   WorkspaceSource,
+  PrCheck,
   PrStatus,
   PrThread,
   Repo,
@@ -209,6 +210,7 @@ export interface KorevApi {
   showFileMenu(workspaceId: string, path: string): Promise<void>;
   readWorkspaceImage(workspaceId: string, path: string): Promise<string | null>;
   prStatuses(workspaceId: string): Promise<PrStatus[]>;
+  prChecks(workspaceId: string, prUrl: string): Promise<PrCheck[]>;
   mergePr(workspaceId: string, prNumber: number): Promise<Result>;
   openIn(workspaceId: string, editor: EditorId): Promise<Result>;
   openExternal(url: string): Promise<void>;
@@ -281,6 +283,7 @@ export const REMOTE_METHODS = [
   'readImage',
   'saveAttachment',
   'prStatuses',
+  'prChecks',
   'prThreads',
   'createPr',
   'fixChecks',

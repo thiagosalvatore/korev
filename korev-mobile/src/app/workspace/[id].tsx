@@ -17,6 +17,7 @@ import {
   type Workspace,
   type WorkspaceRuntime,
 } from '../../../../korev-desktop/src/shared/model';
+import { hasChecks } from '../../../../korev-desktop/src/shared/remote-state';
 import type { SFSymbol } from 'sf-symbols-typescript';
 import {
   crossRepoLead,
@@ -216,7 +217,7 @@ function useWorkspaceActions(
           },
         ]
       : []),
-    ...(pr?.checks.length
+    ...(pr && hasChecks(pr)
       ? [{ label: 'Checks', icon: 'checklist' as const, onPress: openChecks }]
       : []),
     ...(pr
@@ -360,6 +361,7 @@ function WorkspaceAccessory({
   const theme = useTheme();
   const styles = makeStyles(theme);
   const step = pr && nextPrStep(pr);
+  const withChecks = pr !== null && hasChecks(pr);
   const stats = runtime?.stats;
   const diffStat =
     stats && (stats.additions || stats.deletions)
@@ -389,8 +391,8 @@ function WorkspaceAccessory({
         }
         label={prCapsuleLabel(pr)}
         tone={tone}
-        accessibilityLabel={pr?.checks.length ? 'Show the checks' : undefined}
-        onPress={pr?.checks.length ? onOpenChecks : undefined}
+        accessibilityLabel={withChecks ? 'Show the checks' : undefined}
+        onPress={withChecks ? onOpenChecks : undefined}
       />
     </ChatAccessory>
   );

@@ -46,6 +46,19 @@ describe('demo connection', () => {
     expect(connection.status()).toEqual({ state: 'online', attempting: false });
   });
 
+  it('sends check counts in its state and the full list on request', async () => {
+    const state = await connection.api.getState();
+    const [workspaceId, runtime] = Object.entries(state.runtime).find(
+      ([, entry]) => entry.prs.some((pr) => pr.checkCounts?.success),
+    )!;
+    const pr = runtime.prs[0];
+    const checks = await connection.api.prChecks(workspaceId, pr.url);
+    expect(checks.length).toBeGreaterThan(pr.checks.length);
+    expect(Object.values(pr.checkCounts!).reduce((a, b) => a + b)).toBe(
+      checks.length,
+    );
+  });
+
   it('streams a reply to a message and then finishes', async () => {
     const state = await connection.api.getState();
     const session = state.workspaces.at(-1)!.sessions[0];
