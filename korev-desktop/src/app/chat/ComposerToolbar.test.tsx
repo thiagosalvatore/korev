@@ -103,3 +103,25 @@ describe('model picker search', () => {
     expect(screen.getByText('No matching models')).toBeTruthy();
   });
 });
+
+describe('effort picker', () => {
+  it('shows the effort a model falls back to when none is saved', () => {
+    renderToolbar({
+      agent: 'antigravity',
+      models: [
+        {
+          agent: 'antigravity',
+          id: 'gemini-4-hydrogen',
+          label: 'Gemini 4 Hydrogen',
+          efforts: ['low', 'high'],
+        },
+      ],
+      model: 'gemini-4-hydrogen',
+      effort: '',
+    });
+
+    expect(screen.getByRole('button', { name: 'Effort' }).textContent).toBe(
+      'high',
+    );
+  });
+});

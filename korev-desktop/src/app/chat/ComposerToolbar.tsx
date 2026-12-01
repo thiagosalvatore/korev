@@ -4,6 +4,7 @@ import {
   AGENT_FEATURES,
   AGENT_LABELS,
   effortLevels,
+  supportedEffort,
   type AgentKind,
   type ModelChoice,
   type TurnUsage,
@@ -134,6 +135,12 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   const showStop = props.running && !props.canSend;
   const hint = sendHint(props);
   const efforts = effortLevels(props.agent, props.models, props.model);
+  const effort = supportedEffort(
+    props.agent,
+    props.models,
+    props.model,
+    props.effort,
+  );
   return (
     <div className="flex items-center gap-1 px-2 pb-2">
       <Menu
@@ -182,7 +189,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           items={efforts.map((level) => ({
             id: level,
             label: level,
-            checked: level === props.effort,
+            checked: level === effort,
             onSelect: () => props.onEffortChange(level),
           }))}
           trigger={({ toggle }) => (
@@ -194,7 +201,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               onClick={toggle}
             >
               <Icon name="brain" size={13} />
-              {props.effort}
+              {effort}
             </button>
           )}
         />

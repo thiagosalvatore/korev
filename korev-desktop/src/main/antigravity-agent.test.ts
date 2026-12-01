@@ -56,6 +56,12 @@ describe('antigravity args', () => {
     ],
     ['uses its own default model', { model: '' }, '--output-format', '--model'],
     [
+      'picks the slug for the chosen effort',
+      { model: 'gemini-4-hydrogen', effort: 'xhigh' },
+      '--model gemini-4-hydrogen-xhigh',
+      null,
+    ],
+    [
       'reaches the extra dirs',
       { addDirs: ['/repo/.git', '/attachments'] },
       '--add-dir /repo/.git --add-dir /attachments',
@@ -174,6 +180,27 @@ describe('antigravity stream-json parser', () => {
 });
 
 describe('parseAntigravityModels', () => {
+  it('folds the effort variants of a model into one model', () => {
+    expect(
+      parseAntigravityModels(
+        [
+          'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)',
+          'gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)',
+          'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
+          'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)',
+          'gemini-3-flash\tGemini 3 Flash',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      {
+        id: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen',
+        efforts: ['low', 'medium', 'high', 'xhigh'],
+      },
+      { id: 'gemini-3-flash', label: 'Gemini 3 Flash' },
+    ]);
+  });
+
   it('reads each slug and its display name', () => {
     expect(
       parseAntigravityModels('gemini-3-pro\tGemini 3 Pro\ngemini-3-flash\n'),
