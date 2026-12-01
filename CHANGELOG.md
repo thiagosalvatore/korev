@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### Fixed
+
+- **One entry per Antigravity model.** The model menu showed each effort level of an Antigravity model as its own model, such as "Gemini 4 Hydrogen (Low)" and "Gemini 4 Hydrogen (High)". Korev now shows "Gemini 4 Hydrogen" once, and you pick the effort with the effort chip, as for Claude and Codex.
+
 ## [0.41.0] - 2026-12-01
 
 Korev now runs Google's Antigravity, lets you search the model menu, and starts pull request reviews without leaving the Pull requests page.

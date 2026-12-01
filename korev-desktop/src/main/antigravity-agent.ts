@@ -34,6 +34,8 @@ const DONE = 'DONE';
 const EMPTY_PROMPT = '';
 const COMMAND_EXIT_PATTERN = /Command exited with code (\d+)/;
 const PATH_FIELDS = { Path: 'file_path' };
+const MODEL_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const EFFORT_LABEL_PATTERN = /^(.+) \(([^)]+)\)$/;
 
 const TODO_STATUSES: Record<string, TodoStatus> = {
   done: 'completed',
@@ -60,11 +62,15 @@ export function antigravityArgs(request: TurnRequest): string[] {
     'stream-json',
     '--output-format',
     'stream-json',
-    ...(request.model ? ['--model', request.model] : []),
+    ...(request.model ? ['--model', modelSlug(request)] : []),
     ...(readOnly ? ['--mode', PLAN_MODE] : ['--dangerously-skip-permissions']),
     ...request.addDirs.flatMap((dir) => ['--add-dir', dir]),
     ...(resume ? ['--conversation', request.resumeId!] : []),
   ];
+}
+
+function modelSlug(request: TurnRequest): string {
+  return request.effort ? `${request.model}-${request.effort}` : request.model;
 }
 
 export function antigravityUserMessage(text: string): string {
@@ -190,13 +196,45 @@ export function createAntigravityParser(cwd: string): TurnParser {
   };
 }
 
+function parseModelLine(line: string): AgentModel {
+  const [id, ...words] = line.split(/\s+/);
+  return { id, label: words.join(' ') || id };
+}
+
+function effortVariant(
+  model: AgentModel,
+): { base: AgentModel; effort: string } | null {
+  const [, baseLabel, labelEffort] =
+    EFFORT_LABEL_PATTERN.exec(model.label) ?? [];
+  const effort = labelEffort?.toLowerCase();
+  const suffix = `-${effort}`;
+  if (!effort || !MODEL_EFFORTS.includes(effort)) return null;
+  if (!model.id.endsWith(suffix)) return null;
+  return {
+    base: { id: model.id.slice(0, -suffix.length), label: baseLabel },
+    effort,
+  };
+}
+
+function byEffortOrder(a: string, b: string): number {
+  return MODEL_EFFORTS.indexOf(a) - MODEL_EFFORTS.indexOf(b);
+}
+
 export function parseAntigravityModels(stdout: string): AgentModel[] {
-  return stdout
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [id, ...label] = line.split(/\s+/);
-      return { id, label: label.join(' ') || id };
-    });
+  const models = new Map<string, AgentModel>();
+  for (const line of stdout.split('\n').map((entry) => entry.trim())) {
+    if (!line) continue;
+    const model = parseModelLine(line);
+    const variant = effortVariant(model);
+    if (!variant) {
+      models.set(model.id, model);
+      continue;
+    }
+    const efforts = [
+      ...(models.get(variant.base.id)?.efforts ?? []),
+      variant.effort,
+    ].sort(byEffortOrder);
+    models.set(variant.base.id, { ...variant.base, efforts });
+  }
+  return [...models.values()];
 }

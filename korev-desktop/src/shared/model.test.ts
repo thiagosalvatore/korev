@@ -551,6 +551,21 @@ describe('effort levels', () => {
       'ultra',
     );
   });
+
+  it('sends no effort for a model without effort levels', () => {
+    expect(supportedEffort('antigravity', models, 'gemini-3-flash', '')).toBe(
+      '',
+    );
+  });
+
+  it('gives an antigravity model with effort levels the default effort', () => {
+    const gemini = [
+      { id: 'gemini-4-hydrogen', label: 'Hydrogen', efforts: ['low', 'high'] },
+    ];
+    expect(
+      supportedEffort('antigravity', gemini, 'gemini-4-hydrogen', ''),
+    ).toBe('high');
+  });
 });
 
 describe('supportsClaudeShip', () => {

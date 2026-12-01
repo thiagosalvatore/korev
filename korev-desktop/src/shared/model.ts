@@ -52,7 +52,7 @@ export const DEFAULT_EFFORT: Record<AgentKind, string> = {
   claude: 'high',
   codex: 'medium',
   opencode: '',
-  antigravity: '',
+  antigravity: 'high',
 };
 
 export function effortLevels(
@@ -70,9 +70,9 @@ export function supportedEffort(
   modelId: string,
   effort: string,
 ): string {
-  return effortLevels(agent, models, modelId).includes(effort)
-    ? effort
-    : DEFAULT_EFFORT[agent];
+  const levels = effortLevels(agent, models, modelId);
+  if (!levels.length) return '';
+  return levels.includes(effort) ? effort : DEFAULT_EFFORT[agent];
 }
 
 export const CLAUDE_MODELS: AgentModel[] = [
