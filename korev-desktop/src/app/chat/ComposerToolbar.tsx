@@ -101,12 +101,19 @@ function isCurrent(props: ComposerToolbarProps, choice: ModelChoice) {
   return choice.agent === props.agent && choice.id === props.model;
 }
 
+const MODEL_SEARCH = { label: 'Search models', empty: 'No matching models' };
+
+function modelSearchText(choice: ModelChoice): string {
+  return `${choice.label} ${choice.id} ${AGENT_LABELS[choice.agent]}`;
+}
+
 function modelItems(props: ComposerToolbarProps): MenuItem[] {
   const loadout = props.loadout.map((entry, index) => ({
     id: `loadout:${entry.agent}:${entry.id}`,
     label: entry.label,
     hint: `⌃⌘${index + 1}`,
     section: 'Loadout',
+    searchText: modelSearchText(entry),
     checked: isCurrent(props, entry),
     onSelect: () => props.onModelChange(entry),
   }));
@@ -114,6 +121,7 @@ function modelItems(props: ComposerToolbarProps): MenuItem[] {
     id: `${entry.agent}:${entry.id}`,
     label: entry.label,
     section: AGENT_LABELS[entry.agent],
+    searchText: modelSearchText(entry),
     checked: isCurrent(props, entry) && !loadout.length,
     onSelect: () => props.onModelChange(entry),
   }));
@@ -152,6 +160,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       <Menu
         label="Model"
         side="top"
+        search={MODEL_SEARCH}
         items={modelItems(props)}
         trigger={({ toggle }) => (
           <button

@@ -3,10 +3,11 @@ import {
   useEffect,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
-import { cn, Icon, Kbd, type IconName } from '../../design-system';
+import { cn, Icon, Input, Kbd, type IconName } from '../../design-system';
 import { NO_DRAG } from '../layout';
 
 export interface MenuItem {
@@ -21,7 +22,13 @@ export interface MenuItem {
   disabled?: boolean;
   section?: string;
   keepOpen?: boolean;
+  searchText?: string;
   onSelect: () => void;
+}
+
+export interface MenuSearch {
+  label: string;
+  empty: string;
 }
 
 export interface MenuProps {
@@ -31,6 +38,7 @@ export interface MenuProps {
   side?: 'top' | 'bottom';
   width?: number;
   label: string;
+  search?: MenuSearch;
 }
 
 export const PANEL =
@@ -69,6 +77,14 @@ export function useDismiss(
   }, [root, open, dismiss]);
 }
 
+function matchingItems(items: MenuItem[], query: string): MenuItem[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((item) => {
+    const text = (item.searchText ?? '').toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
+
 export function Menu({
   trigger,
   items,
@@ -76,21 +92,42 @@ export function Menu({
   side = 'bottom',
   width,
   label,
+  search,
 }: MenuProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    setQuery('');
+  }, []);
   useDismiss(root, open, close);
+  const visible = search ? matchingItems(items, query) : items;
+
+  function choose(item: MenuItem) {
+    if (!item.keepOpen) close();
+    item.onSelect();
+  }
+
+  function onSearchKey(event: ReactKeyboardEvent<HTMLInputElement>) {
+    const first = visible.find((item) => !item.disabled);
+    if (event.key !== 'Enter' || !first) return;
+    event.preventDefault();
+    choose(first);
+  }
+
   useEffect(() => {
     if (open && root.current)
       panel.current?.showPopover?.({ source: root.current });
+    if (open) searchBox.current?.focus();
   }, [open]);
 
   let lastSection: string | undefined;
   return (
     <div ref={root} className="relative inline-flex">
-      {trigger({ open, toggle: () => setOpen((value) => !value) })}
+      {trigger({ open, toggle: () => (open ? close() : setOpen(true)) })}
       {open ? (
         <div
           ref={panel}
@@ -105,7 +142,23 @@ export function Menu({
           )}
           style={width ? { width } : undefined}
         >
-          {items.map((item) => {
+          {search ? (
+            <Input
+              type="search"
+              icon="search"
+              className="mb-1"
+              aria-label={search.label}
+              placeholder={search.label}
+              ref={searchBox}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={onSearchKey}
+            />
+          ) : null}
+          {search && !visible.length ? (
+            <div className="px-2 py-1.5 text-sm text-fg-3">{search.empty}</div>
+          ) : null}
+          {visible.map((item) => {
             const header =
               item.section && item.section !== lastSection
                 ? item.section
@@ -130,10 +183,7 @@ export function Menu({
                     'flex h-7 w-full cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent px-2 text-left text-sm text-fg-1 hover:bg-hover disabled:cursor-default disabled:opacity-40',
                     item.danger && 'text-danger-text',
                   )}
-                  onClick={() => {
-                    if (!item.keepOpen) setOpen(false);
-                    item.onSelect();
-                  }}
+                  onClick={() => choose(item)}
                 >
                   {item.icon ? (
                     <Icon
