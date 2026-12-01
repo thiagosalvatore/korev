@@ -30,6 +30,43 @@ describe('createSseParser', () => {
     ]);
   });
 
+  // A paired Mac sent 4 MB state events. Re-scanning the whole buffer on every
+  // chunk made each event quadratic and froze the phone's JS thread.
+  it('reads a large event in small chunks in linear time', () => {
+    const data = JSON.stringify(
+      Array.from({ length: 40_000 }, (_, i) => ({
+        name: `check-${i}`,
+        state: 'success',
+        url: `https://github.com/acme/api/actions/runs/${i}`,
+      })),
+    );
+    const event = `event: state\ndata: ${data}\n\n`;
+    const chunks: string[] = [];
+    for (let i = 0; i < event.length; i += 1400)
+      chunks.push(event.slice(i, i + 1400));
+
+    const started = performance.now();
+    const events = parse(chunks);
+
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(events).toEqual([{ event: 'state', data }]);
+  });
+
+  it('reads every event wherever the chunks split them', () => {
+    const stream = 'event: a\ndata: 1\n\ndata: 2\n\nevent: c\ndata: 3\n\n';
+    const expected = [
+      { event: 'a', data: '1' },
+      { event: 'message', data: '2' },
+      { event: 'c', data: '3' },
+    ];
+    for (let size = 1; size <= stream.length; size++) {
+      const chunks: string[] = [];
+      for (let i = 0; i < stream.length; i += size)
+        chunks.push(stream.slice(i, i + size));
+      expect(parse(chunks)).toEqual(expected);
+    }
+  });
+
   it('holds back an event until its blank line arrives', () => {
     expect(parse(['event: state\ndata: {}\n'])).toEqual([]);
   });
