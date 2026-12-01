@@ -9,6 +9,12 @@ const SKILL_DIRS: Record<AgentKind, string[]> = {
   claude: ['.claude/skills'],
   codex: ['.agents/skills', '.codex/skills'],
   opencode: ['.opencode/skills', '.config/opencode/skills'],
+  antigravity: [
+    '.agents/skills',
+    '.gemini/config/skills',
+    '.gemini/antigravity-cli/skills',
+    '.gemini/skills',
+  ],
 };
 
 async function isSkill(dir: string, name: string): Promise<boolean> {

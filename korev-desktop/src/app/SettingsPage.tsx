@@ -807,6 +807,7 @@ const SIGN_IN_COMMANDS: Record<AgentKind, string> = {
   claude: 'claude auth login',
   codex: 'codex login',
   opencode: 'opencode auth login',
+  antigravity: 'agy',
 };
 
 function agentStatus(entry: AgentAvailability | undefined): AgentStatus {

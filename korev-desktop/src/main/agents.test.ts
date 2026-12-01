@@ -233,6 +233,39 @@ describe('detecting opencode', () => {
   });
 });
 
+describe('detecting antigravity', () => {
+  it('is ready once agy can list models', async () => {
+    const agents = await detectAgents(
+      runnerWith({
+        'agy --version': { stdout: 'agy 1.6.0' },
+        'agy models': { stdout: 'gemini-3-pro  Gemini 3 Pro\n' },
+      }),
+      {},
+    );
+
+    expect(detected(agents, 'antigravity')).toMatchObject({
+      version: '1.6.0',
+      account: { method: null },
+      models: [{ id: 'gemini-3-pro', label: 'Gemini 3 Pro' }],
+    });
+  });
+
+  it('is signed out when agy cannot list models', async () => {
+    const agents = await detectAgents(
+      runnerWith({
+        'agy --version': { stdout: 'agy 1.6.0' },
+        'agy models': { exitCode: 1, stdout: '' },
+      }),
+      {},
+    );
+
+    expect(detected(agents, 'antigravity')).toMatchObject({
+      version: '1.6.0',
+      account: null,
+    });
+  });
+});
+
 describe('reconcileDefaultModels', () => {
   const READY: AgentAvailability[] = [
     {
@@ -255,10 +288,20 @@ describe('reconcileDefaultModels', () => {
   it('picks the first model when the saved one is not offered', () => {
     expect(
       reconcileDefaultModels(
-        { claude: CLAUDE_MODELS[1].id, codex: '', opencode: '' },
+        {
+          claude: CLAUDE_MODELS[1].id,
+          codex: '',
+          opencode: '',
+          antigravity: '',
+        },
         READY,
       ),
-    ).toEqual({ claude: CLAUDE_MODELS[1].id, codex: 'gpt-max', opencode: '' });
+    ).toEqual({
+      claude: CLAUDE_MODELS[1].id,
+      codex: 'gpt-max',
+      opencode: '',
+      antigravity: '',
+    });
   });
 
   it('leaves agents that are not ready alone', () => {
@@ -270,10 +313,10 @@ describe('reconcileDefaultModels', () => {
 
     expect(
       reconcileDefaultModels(
-        { claude: 'gone', codex: '', opencode: '' },
+        { claude: 'gone', codex: '', opencode: '', antigravity: '' },
         notReady,
       ),
-    ).toEqual({ claude: 'gone', codex: '', opencode: '' });
+    ).toEqual({ claude: 'gone', codex: '', opencode: '', antigravity: '' });
   });
 });
 

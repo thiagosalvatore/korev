@@ -3690,6 +3690,39 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(args).not.toContain('--agent plan');
   });
 
+  it('approves a finished Antigravity plan and resumes its conversation', async () => {
+    const origin = await createWorkspace();
+    const [session] = origin.sessions;
+    const antigravity = {
+      ...task('make-plan for the settings page'),
+      agent: 'antigravity' as const,
+      model: 'gemini-fake',
+      planMode: true,
+    };
+    await korev.api.updateSession(session.id, antigravity);
+    await korev.api.send(session.id, antigravity);
+    await waitFor(
+      async () => (await korev.api.getState()).runningSessions.length === 0,
+    );
+    const contextFile = (name: string) =>
+      readFile(path.join(origin.path, '.context', name), 'utf8');
+    expect(await contextFile('agy-args')).toContain('--mode plan');
+    expect(JSON.parse(await contextFile('agy-prompt'))).toMatchObject({
+      event: 'user',
+      message: { content: expect.stringContaining('make-plan') },
+    });
+
+    const approved = await korev.api.approvePlan(session.id, []);
+
+    expect(approved).toEqual({ ok: true, value: undefined });
+    await waitFor(async () => (await userMessages(session.id)).length === 2);
+    await waitForTurn(session.id);
+    expect(await contextFile('agy-prompt')).toContain('Implement the plan.');
+    const args = await contextFile('agy-args');
+    expect(args).toContain('--conversation conv_fake');
+    expect(args).toContain('--dangerously-skip-permissions');
+  });
+
   it('hands a Claude plan off to a new tab that implements it', async () => {
     const workspace = await createWorkspace();
     const [session] = workspace.sessions;

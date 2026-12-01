@@ -5,4 +5,5 @@ export const AGENT_ICONS: Record<AgentKind, IconName> = {
   claude: 'sparkle',
   codex: 'hexagon',
   opencode: 'square-terminal',
+  antigravity: 'orbit',
 };

@@ -29,7 +29,7 @@ it('lists skills from both agents and the repository, once per name', async () =
 
   expect(await listSkills(home, repo)).toEqual([
     { name: 'pr-review', agents: ['claude', 'codex'] },
-    { name: 'repo-only', agents: ['codex'] },
+    { name: 'repo-only', agents: ['codex', 'antigravity'] },
   ]);
 });
 
