@@ -7,6 +7,7 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 ### New
 
 - **Start many reviews at once.** **Review** on the Pull requests page now starts the review and keeps you on the page, so you can start reviews on several pull requests one after the other. A spinner on the row shows that the review is running. When the agent finishes, the button changes to **Open review**.
+- **Antigravity chats.** Korev now runs Google's Antigravity, through its `agy` CLI, as a fourth agent for Gemini models. Sign in once by running `agy` in Terminal. Then pick it in the model picker or as the default agent in Settings. Korev lists the models that `agy models` reports. Plan mode runs `agy --mode plan`, shows the plan Antigravity writes, and ends with **Approve plan**. Each Antigravity model name includes its effort level, so Korev hides the effort chip.
 
 ## [0.40.1] - 2026-11-27
 

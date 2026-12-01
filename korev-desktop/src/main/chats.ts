@@ -40,7 +40,6 @@ import {
   AGENTS,
   backgroundTaskCount,
   claudeUserMessage,
-  contextPrompt,
   isUserMessageAck,
   type TurnRequest,
 } from './agents';
@@ -790,13 +789,9 @@ export function createChats(
       });
       turn.process = process;
       if (turn.stopRequested) process.stop();
-      if (agent.input === 'stream-json') {
-        process.write(claudeUserMessage(prompt));
-        turn.written = 1;
-      } else {
-        process.write(contextPrompt(request, prompt));
-        process.closeInput();
-      }
+      process.write(agent.prompt(request, prompt));
+      if (agent.input === 'stream-json') turn.written = 1;
+      else process.closeInput();
       const exit = await process.done;
       if (exit.stopped) notice('Stopped');
       else if (exit.exitCode !== 0 && !turnResult(items, turn)) {

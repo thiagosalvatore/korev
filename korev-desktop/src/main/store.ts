@@ -84,7 +84,12 @@ export function defaultSettings(home: string): Settings {
     lightTheme: 'korev',
     accentColor: '',
     defaultAgent: 'claude',
-    defaultModels: { claude: CLAUDE_MODELS[0].id, codex: '', opencode: '' },
+    defaultModels: {
+      claude: CLAUDE_MODELS[0].id,
+      codex: '',
+      opencode: '',
+      antigravity: '',
+    },
     branchPrefix: '',
     workspacesRoot: path.join(home, 'korev', 'workspaces'),
     defaultEffort: DEFAULT_EFFORT,

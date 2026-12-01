@@ -20,6 +20,8 @@ Codex cannot ask before a tool call. It always runs in its `workspace-write` san
 
 opencode cannot ask either. Korev runs it with `--auto`, so it approves its own tool calls. In plan mode and Ask chats it runs as its `plan` agent, which cannot edit files but can run commands.
 
+Antigravity cannot ask either. Korev runs `agy` with `--dangerously-skip-permissions`, so it approves its own tool calls. In plan mode and Ask chats it runs with `--mode plan` instead.
+
 ## What always asks
 
 Whatever the setting:

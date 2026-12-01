@@ -1,0 +1,17 @@
+#!/bin/sh
+case " $* " in
+  " --version ") echo "agy 9.9.9"; exit 0 ;;
+  " models ") echo "gemini-fake  Gemini Fake"; exit 0 ;;
+esac
+prompt=$(cat)
+if [ -d .context ]; then
+  printf '%s' "$prompt" > .context/agy-prompt
+  printf '%s' "$*" > .context/agy-args
+fi
+case "$prompt" in
+  *make-plan*) reply='# Settings\n\n## Lanes\n### api\nAdd the endpoint.\n### ui\nBuild the page.' ;;
+  *) reply='Done.' ;;
+esac
+printf '%s\n' '{"event":"init","conversation_id":"conv_fake","init":{"cwd":".","tools":[],"permission_mode":"always-proceed"}}'
+printf '%s\n' "{\"event\":\"step_update\",\"step_update\":{\"conversation_id\":\"conv_fake\",\"step_index\":1,\"state\":\"DONE\",\"step_type\":\"agent_response\",\"text_delta\":\"$reply\"}}"
+printf '%s\n' '{"event":"result","result":{"conversation_id":"conv_fake","status":"SUCCESS","response":"Done.","num_turns":1}}'

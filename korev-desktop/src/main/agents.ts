@@ -22,6 +22,12 @@ import {
   parseOpencodeAccount,
   parseOpencodeModels,
 } from './opencode-agent';
+import {
+  antigravityArgs,
+  antigravityUserMessage,
+  createAntigravityParser,
+  parseAntigravityModels,
+} from './antigravity-agent';
 
 const VERSION_PATTERN = /\d+\.\d+\.\d+\S*/;
 const PROBE_TIMEOUT_MS = 15_000;
@@ -32,6 +38,7 @@ const READ_ONLY_DISALLOWED_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 const SHELL_TOOL = 'Bash';
 const CODEX_READ_ONLY_PROFILE = 'korev-read-only';
 const KOREV_CLI_TOOL = 'Bash(korev:*)';
+const ANTIGRAVITY_BINARY = 'agy';
 
 export interface TurnRequest {
   model: string;
@@ -55,6 +62,7 @@ export interface AgentDefinition {
   binary: string;
   input: AgentInput;
   args(request: TurnRequest): string[];
+  prompt(request: TurnRequest, text: string): string;
   parser(cwd: string): TurnParser;
   usage(parser: TurnParser, env: NodeJS.ProcessEnv): Promise<TurnUsage | null>;
   account(
@@ -239,6 +247,7 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
     binary: 'claude',
     input: 'stream-json',
     args: claudeArgs,
+    prompt: (_, text) => claudeUserMessage(text),
     parser: createClaudeParser,
     usage: async (parser) => parser.usage(),
     async account(run, env) {
@@ -251,6 +260,7 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
     binary: 'codex',
     input: 'prompt',
     args: codexArgs,
+    prompt: contextPrompt,
     parser: createCodexParser,
     usage: (parser, env) => readCodexUsage(env, parser.sessionId()),
     async account(run, env) {
@@ -268,6 +278,7 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
     binary: 'opencode',
     input: 'prompt',
     args: opencodeArgs,
+    prompt: contextPrompt,
     parser: createOpencodeParser,
     usage: async () => null,
     async account(run, env) {
@@ -282,6 +293,23 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
     async models(run, env) {
       const result = await probe(run, env, 'opencode', ['models']);
       return result ? parseOpencodeModels(result.stdout) : [];
+    },
+  },
+  antigravity: {
+    binary: ANTIGRAVITY_BINARY,
+    input: 'prompt',
+    args: antigravityArgs,
+    prompt: (request, text) =>
+      antigravityUserMessage(contextPrompt(request, text)),
+    parser: createAntigravityParser,
+    usage: async () => null,
+    async account(run, env) {
+      const result = await probe(run, env, ANTIGRAVITY_BINARY, ['models']);
+      return result ? { method: null, email: null, organization: null } : null;
+    },
+    async models(run, env) {
+      const result = await probe(run, env, ANTIGRAVITY_BINARY, ['models']);
+      return result ? parseAntigravityModels(result.stdout) : [];
     },
   },
 };
