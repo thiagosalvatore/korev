@@ -823,7 +823,6 @@ export interface PrStatus {
   baseRefName: string;
   createdAt: string;
   checks: PrCheck[];
-  // Set only over remote access, where `checks` keeps just the merge blockers.
   checkCounts?: CheckCounts;
   stack: PrStack | null;
   unansweredThreads: string[];

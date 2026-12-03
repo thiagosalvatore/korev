@@ -59,8 +59,6 @@ function CheckRow({ check }: { check: PrCheck }) {
 
 type Fetched = PrCheck[] | 'unsupported' | 'failed' | null;
 
-// The Mac only sends check counts in its state, so the list is fetched here and
-// again whenever the counts change. Older Macs still send every check.
 function usePrChecks(
   workspaceId: string,
   pr: PrStatus | null | undefined,

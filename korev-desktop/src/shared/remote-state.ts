@@ -27,9 +27,6 @@ export function checksPassed(pr: PrStatus): boolean {
   return hasChecks(pr) && !counts.pending && !counts.failure;
 }
 
-// Keeps what nextPrStep, prBadge and failingRequiredChecks read (every failing
-// required check, any pending one), so phones that predate checkCounts still
-// pick the right step.
 function mergeBlockers(checks: PrCheck[]): PrCheck[] {
   const failing = checks.filter(
     (check) => check.required && check.state === 'failure',
@@ -52,8 +49,6 @@ function remoteRuntime(runtime: WorkspaceRuntime): WorkspaceRuntime {
   return { ...runtime, prs: runtime.prs.map(remotePr) };
 }
 
-// Repos with hundreds of CI jobs per PR made the full check lists most of
-// every state update; the phone fetches one PR's list with prChecks.
 export function remoteState(state: AppState): AppState {
   return {
     ...state,
