@@ -16,7 +16,6 @@ export function TabStack({ children }: { children: ReactNode }) {
         headerLargeTitleEnabled: true,
         headerLargeTitleShadowVisible: false,
         headerShadowVisible: false,
-        // Android has no large-title header, so it falls back to a white bar.
         headerStyle:
           Platform.OS === 'android'
             ? { backgroundColor: theme.bgApp }
