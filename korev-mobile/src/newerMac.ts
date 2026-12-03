@@ -3,7 +3,6 @@ import type { KorevApi } from '../../korev-desktop/src/shared/api';
 import { UnsupportedMethodError } from './connection';
 import { useConnection } from './korev';
 
-// A harmless call to a method that a Mac too old for a feature does not know.
 type Probe = (api: KorevApi) => Promise<unknown>;
 
 const scriptsProbe: Probe = (api) => api.scriptOutput('', 'setup');
