@@ -43,7 +43,7 @@ import {
   snippetSuggestions,
   type Suggestions,
   type SuggestionTrigger,
-} from './suggestions';
+} from '../../shared/suggestions';
 import {
   TabContextPicker,
   type ContextTab,
@@ -147,7 +147,7 @@ export function Composer(props: ComposerProps) {
   const highlighted = useMemo(() => highlightMarkdown(text), [text]);
   const picker = useRef<HTMLInputElement>(null);
   const loader = useMemo(
-    () => createSuggestionLoader({ workspaceId, repoId }),
+    () => createSuggestionLoader(api, { workspaceId, repoId }),
     [workspaceId, repoId],
   );
 

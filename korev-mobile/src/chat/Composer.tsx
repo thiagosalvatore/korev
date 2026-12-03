@@ -1,14 +1,7 @@
 import { File } from 'expo-file-system';
 import { ArrowUp, Plus, Slash, Square } from 'lucide-react-native';
-import { useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatAttachments } from '../../../korev-desktop/src/shared/message';
 import {
@@ -21,6 +14,12 @@ import {
   type ContextUsage,
 } from '../../../korev-desktop/src/shared/model';
 import { insertDictation } from '../../../korev-desktop/src/shared/dictation';
+import {
+  applySuggestion,
+  createSuggestionLoader,
+  type SuggestionOption,
+  type Suggestions,
+} from '../../../korev-desktop/src/shared/suggestions';
 import { attempt } from '../attempt';
 import { succeeded } from '../haptics';
 import { MicButton, RecordingBar } from '../VoiceInput';
@@ -32,7 +31,6 @@ import {
   CHROME_FONT_SCALE,
   ICON_BUTTON_ICON_SIZE,
   IconButton,
-  MIN_TOUCH_TARGET,
   touchSlop,
 } from '../ui';
 import { composerAction } from './composerAction';
@@ -40,16 +38,16 @@ import { ComposerChips } from './ComposerChips';
 import { ComposerToolbar } from './ComposerToolbar';
 import { pickAttachments, type PickedFile } from './pickAttachments';
 import { useSessionUpdate } from './sessionUpdate';
-import { slashSuggestions } from './slashCommands';
+import { SuggestionList } from './SuggestionList';
 
 export const BAR_PADDING = 8;
 const SLASH_SIZE = 22;
 const SLASH_ICON_SIZE = 16;
-const SUGGESTIONS_MAX_HEIGHT = 200;
 
 export function Composer({
   state,
   session,
+  repoId,
   reviewingPlan,
   answers,
   context,
@@ -60,6 +58,7 @@ export function Composer({
 }: {
   state: AppState;
   session: ChatSession;
+  repoId: string | null;
   context: ContextUsage | null;
   initialText?: string;
   reviewingPlan: boolean;
@@ -86,8 +85,27 @@ export function Composer({
   );
   const dictating = dictation.phase !== 'idle';
   const input = useRef<TextInput>(null);
-  const [commands, setCommands] = useState<string[] | null>(null);
-  const suggestions = commands && slashSuggestions(text, commands);
+  const [caret, setCaret] = useState(initialText.length);
+  const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
+  const placedCaret = useRef<number | null>(null);
+  const loader = useMemo(
+    () => createSuggestionLoader(api, { workspaceId, repoId }),
+    [api, workspaceId, repoId],
+  );
+  useEffect(() => {
+    let current = true;
+    void loader
+      .suggest(text, Math.min(caret, text.length))
+      .then((found) => current && setSuggestions(found));
+    return () => {
+      current = false;
+    };
+  }, [loader, text, caret]);
+  useEffect(() => {
+    if (placedCaret.current === null) return;
+    input.current?.setSelection(placedCaret.current, placedCaret.current);
+    placedCaret.current = null;
+  }, [text]);
   const updateSession = useSessionUpdate(session.id);
   const sending = usePendingAction();
   const canSend =
@@ -147,12 +165,21 @@ export function Composer({
     for (const file of picked) await upload(file);
   }
 
-  async function startSlashCommand() {
-    if (!workspaceId) return;
-    setText('/');
+  function replaceText(next: string, nextCaret: number) {
+    placedCaret.current = nextCaret;
+    setText(next);
+    setCaret(nextCaret);
+  }
+
+  function accept(option: SuggestionOption) {
+    if (!suggestions) return;
+    const applied = applySuggestion(text, suggestions, option);
+    replaceText(applied.text, applied.caret);
+  }
+
+  function startSlashCommand() {
+    replaceText('/', 1);
     input.current?.focus();
-    if (commands) return;
-    setCommands(await api.slashCommands(workspaceId).catch(() => []));
   }
 
   const stop = () =>
@@ -189,11 +216,8 @@ export function Composer({
 
   return (
     <View style={[styles.composer, { paddingBottom: bottomPadding }]}>
-      {suggestions?.length ? (
-        <SlashSuggestions
-          commands={suggestions}
-          onPick={(name) => setText(`/${name} `)}
-        />
+      {suggestions && !dictating ? (
+        <SuggestionList suggestions={suggestions} onPick={accept} />
       ) : null}
       <ComposerChips
         pendingPlan={pendingPlan}
@@ -229,6 +253,9 @@ export function Composer({
                 style={styles.input}
                 value={text}
                 onChangeText={setText}
+                onSelectionChange={(event) =>
+                  setCaret(event.nativeEvent.selection.end)
+                }
                 placeholder={placeholder({
                   running,
                   reviewingPlan,
@@ -238,13 +265,13 @@ export function Composer({
                 placeholderTextColor={theme.fg4}
                 multiline
               />
-              {workspaceId && !text ? (
+              {(workspaceId || repoId) && !text ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Slash commands"
                   hitSlop={touchSlop(SLASH_SIZE)}
                   style={styles.slash}
-                  onPress={() => void startSlashCommand()}
+                  onPress={startSlashCommand}
                 >
                   <Slash size={SLASH_ICON_SIZE} color={theme.fg3} />
                 </Pressable>
@@ -255,35 +282,6 @@ export function Composer({
         {actionButton()}
       </View>
     </View>
-  );
-}
-
-function SlashSuggestions({
-  commands,
-  onPick,
-}: {
-  commands: string[];
-  onPick: (name: string) => void;
-}) {
-  const styles = makeStyles(useTheme());
-  return (
-    <ScrollView style={styles.suggestions} keyboardShouldPersistTaps="always">
-      {commands.map((name) => (
-        <Pressable
-          key={name}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.suggestion,
-            pressed && styles.suggestionPressed,
-          ]}
-          onPress={() => onPick(name)}
-        >
-          <Text style={styles.suggestionText} numberOfLines={1}>
-            /{name}
-          </Text>
-        </Pressable>
-      ))}
-    </ScrollView>
   );
 }
 
@@ -332,18 +330,6 @@ function makeStyles(theme: Theme) {
       borderWidth: 1,
       borderColor: theme.border2,
     },
-    suggestions: {
-      maxHeight: SUGGESTIONS_MAX_HEIGHT,
-      borderRadius: 12,
-      backgroundColor: theme.bgRaised,
-    },
-    suggestion: {
-      justifyContent: 'center',
-      minHeight: MIN_TOUCH_TARGET,
-      paddingHorizontal: 14,
-    },
-    suggestionPressed: { backgroundColor: theme.bgActive },
-    suggestionText: { ...TYPE.subhead, color: theme.fg1 },
     pill: {
       flex: 1,
       minHeight: 36,

@@ -1,6 +1,6 @@
-import type { Snippet } from '../../shared/model';
-import { api } from '../bridge';
-import { fuzzyRank } from '../fuzzy';
+import type { KorevApi } from './api';
+import { fuzzyRank } from './fuzzy';
+import type { Snippet } from './model';
 
 export type SuggestionTrigger = '@' | '/' | '#' | 'snippet';
 
@@ -24,16 +24,28 @@ export interface SuggestionSource {
   repoId: string | null;
 }
 
-async function slashCommands({
-  workspaceId,
-  repoId,
-}: SuggestionSource): Promise<string[]> {
+export type SuggestionApi = Pick<
+  KorevApi,
+  | 'listFiles'
+  | 'listArtifacts'
+  | 'slashCommands'
+  | 'repoSlashCommands'
+  | 'listPullRequests'
+>;
+
+async function slashCommands(
+  api: SuggestionApi,
+  { workspaceId, repoId }: SuggestionSource,
+): Promise<string[]> {
   if (workspaceId) return api.slashCommands(workspaceId);
   if (repoId) return api.repoSlashCommands(repoId);
   return [];
 }
 
-export function createSuggestionLoader(source: SuggestionSource) {
+export function createSuggestionLoader(
+  api: SuggestionApi,
+  source: SuggestionSource,
+) {
   const cache = new Map<SuggestionTrigger, SuggestionOption[]>();
 
   async function load(trigger: SuggestionTrigger): Promise<SuggestionOption[]> {
@@ -50,7 +62,7 @@ export function createSuggestionLoader(source: SuggestionSource) {
       }));
     }
     if (trigger === '/') {
-      return (await slashCommands(source).catch(() => [])).map((name) => ({
+      return (await slashCommands(api, source).catch(() => [])).map((name) => ({
         label: name,
         insert: `/${name}`,
       }));

@@ -460,6 +460,7 @@ export function Chat({
           key={draft.version}
           initialText={draft.text}
           state={state}
+          repoId={repoId}
           session={session}
           context={lastResult?.context ?? null}
           reviewingPlan={Boolean(textPlan) || planAwaitingReview(items)}
