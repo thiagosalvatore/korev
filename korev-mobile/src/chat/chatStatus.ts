@@ -7,6 +7,7 @@ import {
   type PrStatus,
   type PrStep,
 } from '../../../korev-desktop/src/shared/model';
+import { checksPassed } from '../../../korev-desktop/src/shared/remote-state';
 
 export type ChatStatusKind =
   | 'working'
@@ -49,18 +50,11 @@ export function chatStatus({
   return STEP_STATUS[step] ?? idle;
 }
 
-const PASSED_STATES = new Set(['success', 'skipped']);
-
 function checksSummary(pr: PrStatus): string {
   const failing = failingRequiredChecks(pr);
   if (failing.length === 1) return `${failing[0].name} failing`;
   if (failing.length > 1) return `${failing.length} checks failing`;
-  if (
-    pr.state === 'OPEN' &&
-    pr.checks.length &&
-    pr.checks.every((check) => PASSED_STATES.has(check.state))
-  )
-    return 'checks passed';
+  if (pr.state === 'OPEN' && checksPassed(pr)) return 'checks passed';
   return PR_BADGE_LABELS[prBadge(pr)].toLowerCase();
 }
 

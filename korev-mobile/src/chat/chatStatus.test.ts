@@ -111,6 +111,16 @@ describe('prCapsuleLabel', () => {
     ).toBe('#87 · checks passed');
   });
 
+  it('reads the check counts a newer Mac sends instead of every check', () => {
+    const counts = { pending: 0, success: 120, failure: 0, skipped: 3 };
+    expect(prCapsuleLabel(pr({ checkCounts: counts }))).toBe(
+      '#87 · checks passed',
+    );
+    expect(prCapsuleLabel(pr({ checkCounts: { ...counts, failure: 1 } }))).toBe(
+      '#87 · open',
+    );
+  });
+
   it('falls back to the PR badge', () => {
     expect(prCapsuleLabel(pr({ state: 'MERGED' }))).toBe('#87 · merged');
     expect(prCapsuleLabel(pr({ checks: checks({ test: 'pending' }) }))).toBe(

@@ -1,5 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Check, CircleDashed, Minus, X } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
 import {
   Linking,
   Pressable,
@@ -12,8 +13,13 @@ import {
   primaryPr,
   type CheckState,
   type PrCheck,
+  type PrStatus,
 } from '../../../../korev-desktop/src/shared/model';
+import { checkCounts } from '../../../../korev-desktop/src/shared/remote-state';
+import { UnsupportedMethodError } from '../../connection';
 import { useAppState } from '../../hooks';
+import { useConnection } from '../../korev';
+import { Loading } from '../../Offline';
 import { TYPE, useTheme, type Theme } from '../../theme';
 import { MIN_TOUCH_TARGET } from '../../ui';
 
@@ -51,27 +57,63 @@ function CheckRow({ check }: { check: PrCheck }) {
   );
 }
 
+type Fetched = PrCheck[] | 'unsupported' | 'failed' | null;
+
+function usePrChecks(
+  workspaceId: string,
+  pr: PrStatus | null | undefined,
+): PrCheck[] | 'failed' | null {
+  const { api } = useConnection();
+  const [fetched, setFetched] = useState<Fetched>(null);
+  const url = pr?.url;
+  const version = pr && `${pr.headRefOid} ${JSON.stringify(checkCounts(pr))}`;
+  useEffect(() => {
+    if (!url) return;
+    let current = true;
+    void api.prChecks(workspaceId, url).then(
+      (checks) => current && setFetched(checks),
+      (error: unknown) =>
+        current &&
+        setFetched(
+          error instanceof UnsupportedMethodError ? 'unsupported' : 'failed',
+        ),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, workspaceId, url, version]);
+  if (!pr) return [];
+  return fetched === 'unsupported' ? pr.checks : fetched;
+}
+
+function ChecksList({ checks }: { checks: PrCheck[] | 'failed' | null }) {
+  const styles = makeStyles(useTheme());
+  if (checks === null) return <Loading />;
+  if (checks === 'failed')
+    return <Text style={styles.empty}>Korev could not load the checks.</Text>;
+  if (!checks.length)
+    return <Text style={styles.empty}>This pull request has no checks.</Text>;
+  return checks.map((check, index) => (
+    <View key={check.name}>
+      {index ? <View style={styles.separator} /> : null}
+      <CheckRow check={check} />
+    </View>
+  ));
+}
+
 export default function ChecksSheet() {
   const { id, pr: prUrl } = useLocalSearchParams<{ id: string; pr?: string }>();
   const state = useAppState();
   const styles = makeStyles(useTheme());
   const workspace = state?.workspaces.find((entry) => entry.id === id);
   const pr = workspace && primaryPr(workspace, state?.runtime[id], prUrl);
-  const checks = pr?.checks ?? [];
+  const checks = usePrChecks(id, pr);
   return (
     <ScrollView style={styles.sheet} contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen
         options={{ title: pr ? `Checks on #${pr.number}` : 'Checks' }}
       />
-      {checks.map((check, index) => (
-        <View key={check.name}>
-          {index ? <View style={styles.separator} /> : null}
-          <CheckRow check={check} />
-        </View>
-      ))}
-      {checks.length ? null : (
-        <Text style={styles.empty}>This pull request has no checks.</Text>
-      )}
+      <ChecksList checks={state ? checks : null} />
     </ScrollView>
   );
 }

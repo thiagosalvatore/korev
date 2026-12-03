@@ -6,6 +6,7 @@ import {
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { REMOTE_METHODS, type KorevApi, type KorevEvents } from '../shared/api';
+import { remoteState } from '../shared/remote-state';
 import { isScriptRef } from './context';
 import { callHandler, UnknownMethodError, type IpcHandlers } from './ipc';
 
@@ -75,12 +76,26 @@ class RequestError extends Error {
 }
 
 function remoteHandlers(api: Partial<KorevApi>): IpcHandlers {
+  const { getState } = api;
+  const phoneApi: Partial<KorevApi> = {
+    ...api,
+    ...(getState && { getState: async () => remoteState(await getState()) }),
+  };
   return Object.fromEntries(
-    REMOTE_METHODS.filter((method) => api[method]).map((method) => [
+    REMOTE_METHODS.filter((method) => phoneApi[method]).map((method) => [
       method,
-      api[method],
+      phoneApi[method],
     ]),
   ) as IpcHandlers;
+}
+
+function remotePayload<E extends keyof KorevEvents>(
+  event: E,
+  payload: KorevEvents[E],
+): unknown {
+  return event === 'state'
+    ? remoteState(payload as KorevEvents['state'])
+    : payload;
 }
 
 function isAuthorized(request: IncomingMessage, token: string): boolean {
@@ -197,8 +212,9 @@ export function startRemoteServer(
       resolve({
         port: (server.address() as AddressInfo).port,
         broadcast(event, payload) {
-          if (!reachesPhone(event, payload)) return;
-          const message = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+          if (!subscribers.size || !reachesPhone(event, payload)) return;
+          const data = JSON.stringify(remotePayload(event, payload));
+          const message = `event: ${event}\ndata: ${data}\n\n`;
           for (const subscriber of subscribers.keys())
             subscriber.write(message);
         },

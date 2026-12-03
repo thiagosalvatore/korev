@@ -676,6 +676,37 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(prs.map((pr) => [pr.number, pr.state])).toEqual([[7, 'MERGED']]);
   });
 
+  it("returns one PR's checks without asking GitHub again", async () => {
+    const workspace = await createWorkspace();
+    openPr = {
+      number: 7,
+      url: BRANCH_PR_URL,
+      state: 'OPEN',
+      headRefName: workspace.branch,
+      statusCheckRollup: [
+        {
+          __typename: 'CheckRun',
+          name: 'lint',
+          status: 'COMPLETED',
+          conclusion: 'SUCCESS',
+          detailsUrl: 'https://ci/1',
+        },
+      ],
+    };
+    await korev.api.prStatuses(workspace.id);
+    ghCalls = [];
+
+    const checks = await korev.api.prChecks(workspace.id, BRANCH_PR_URL);
+
+    expect(ghCalls).toEqual([]);
+    expect(checks).toEqual([
+      { name: 'lint', state: 'success', url: 'https://ci/1', required: true },
+    ]);
+    expect(await korev.api.prChecks(workspace.id, 'https://x/pull/1')).toEqual(
+      [],
+    );
+  });
+
   it('checks the open PRs of every workspace with one gh call', async () => {
     await pollingKorev();
     for (const first of [11, 13, 15]) {

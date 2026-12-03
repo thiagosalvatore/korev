@@ -10,6 +10,7 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ### Fixed
 
+- **Phone slows down with large CI.** Korev no longer sends the phone every check of every pull request each time something changes. With hundreds of checks per pull request, each update was about 4 MB and the phone app froze. Now it is about 0.5 MB, and the phone loads a pull request's checks when you open them.
 - **One entry per Antigravity model.** The model menu showed each effort level of an Antigravity model as its own model, such as "Gemini 4 Hydrogen (Low)" and "Gemini 4 Hydrogen (High)". Korev now shows "Gemini 4 Hydrogen" once, and you pick the effort with the effort chip, as for Claude and Codex.
 
 ## [0.41.0] - 2026-12-01
