@@ -9,6 +9,7 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 - **Start reviews from the korev command.** `korev review start --pr <number>` starts a review chat for a pull request, the same as **Review** on the Pull requests page. Ask Korev can now start reviews for a list of pull requests for you. If a pull request already has a review chat, Korev says so and does not start a second one.
 - **Review on your phone.** Tap a line in a diff on your phone to leave a comment, then send all your comments to the agent as one message. **Review changes** in the workspace menu starts a code review chat. Under a finished turn, tap **N files changed** to see that turn's changes. Tap a file path in an agent reply to read the file.
 - **Mentions on your phone.** In a chat on your phone, type `@` to pick a file, `#` to pick a pull request or `/` to pick a slash command or skill, the same as on the Mac. Tap a suggestion to put it in your message.
+- **Search on your phone.** Tap the search icon on the Workspaces tab to find workspaces by name and chats by what you and the agent wrote in them, the same as the command palette on the Mac. Type a PR number such as `#292` to find the chats that mention it and the workspace that tracks it. Tap a result to open the chat.
 
 ### Fixed
 

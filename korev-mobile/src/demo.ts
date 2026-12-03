@@ -102,6 +102,22 @@ function ok<T>(value?: T): Result<T | undefined> {
   return { ok: true, value };
 }
 
+const SNIPPET_CHARS_BEFORE = 20;
+const SNIPPET_CHARS_AFTER = 80;
+
+function demoSearchSnippet(text: string, query: string): string | null {
+  if (!query) return null;
+  const pr = /^#(\d+)$/.exec(query);
+  const pattern = pr
+    ? new RegExp(`(?:#|/pull/)${pr[1]}(?!\\d)`)
+    : new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const match = pattern.exec(text);
+  if (!match) return null;
+  const start = Math.max(0, match.index - SNIPPET_CHARS_BEFORE);
+  const end = match.index + match[0].length + SNIPPET_CHARS_AFTER;
+  return `${start > 0 ? '…' : ''}${text.slice(start, end).replace(/\s+/g, ' ').trim()}${end < text.length ? '…' : ''}`;
+}
+
 function failed(message: string): Result<never> {
   return { ok: false, message };
 }
@@ -341,6 +357,36 @@ export function createDemoConnection(): Connection {
     },
     async transcript(sessionId) {
       return transcripts.get(sessionId) ?? [];
+    },
+    async searchChats(query) {
+      const threads = [
+        ...state.workspaces.flatMap((workspace) =>
+          workspace.sessions.map((session) => ({
+            session,
+            owner: { kind: 'workspace' as const, id: workspace.id },
+          })),
+        ),
+        ...state.askChats.map((ask) => ({
+          session: ask.session,
+          owner: { kind: 'ask' as const, id: ask.id },
+        })),
+      ];
+      return threads.flatMap(({ session, owner }) => {
+        const snippet = demoSearchSnippet(
+          [
+            session.title,
+            ...(transcripts.get(session.id) ?? []).flatMap((item) =>
+              item.kind === 'user' || item.kind === 'assistant'
+                ? [item.text]
+                : [],
+            ),
+          ].join(' '),
+          query.trim(),
+        );
+        return snippet
+          ? [{ sessionId: session.id, owner, title: session.title, snippet }]
+          : [];
+      });
     },
     async send(sessionId, options) {
       const queue = state.runningSessions.includes(sessionId);

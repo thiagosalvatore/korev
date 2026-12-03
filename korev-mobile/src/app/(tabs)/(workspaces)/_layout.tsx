@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import { FolderTree, Settings } from 'lucide-react-native';
+import { FolderTree, Search, Settings } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { useKorev } from '../../../korev';
 import { HEADER_ICON_SIZE, HeaderButton, TabStack } from '../../../TabStack';
@@ -29,6 +29,12 @@ export default function WorkspacesStack() {
           headerRight: () => (
             <View style={styles.buttons}>
               <HeaderButton
+                label="Search"
+                onPress={() => router.push('/search')}
+              >
+                <Search size={HEADER_ICON_SIZE} color={theme.fg1} />
+              </HeaderButton>
+              <HeaderButton
                 label="By repository"
                 onPress={() => router.push('/repos')}
               >
@@ -48,6 +54,14 @@ export default function WorkspacesStack() {
         name="repos"
         options={{
           title: 'By repository',
+          headerLargeTitleEnabled: false,
+          headerStyle: { backgroundColor: theme.bgApp },
+        }}
+      />
+      <Stack.Screen
+        name="search"
+        options={{
+          title: 'Search',
           headerLargeTitleEnabled: false,
           headerStyle: { backgroundColor: theme.bgApp },
         }}
