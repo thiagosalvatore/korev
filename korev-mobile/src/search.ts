@@ -6,7 +6,6 @@ import type {
 } from '../../korev-desktop/src/shared/model';
 import { workspaceLabel } from '../../korev-desktop/src/shared/workspaces';
 
-// Same as the Mac's command palette.
 export const SEARCH_DELAY_MS = 150;
 export const CHAT_SEARCH_MIN_CHARS = 2;
 
@@ -30,7 +29,6 @@ export interface WorkspaceResult {
   detail: string;
 }
 
-// The phone cannot restore an archived workspace, so it searches only active ones.
 export function searchWorkspaces(
   state: AppState,
   query: string,

@@ -23,7 +23,6 @@ import { useTheme, type Theme } from '../../../theme';
 
 type Api = ReturnType<typeof useConnection>['api'];
 
-// `searched` stays false during the debounce, so "No results" waits for the Mac.
 function useChatMatches(api: Api, query: string) {
   const [found, setFound] = useState<{
     needle: string;

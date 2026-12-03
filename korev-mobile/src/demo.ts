@@ -105,7 +105,6 @@ function ok<T>(value?: T): Result<T | undefined> {
 const SNIPPET_CHARS_BEFORE = 20;
 const SNIPPET_CHARS_AFTER = 80;
 
-// A short version of the Mac's chat search: `#87` also finds `/pull/87`.
 function demoSearchSnippet(text: string, query: string): string | null {
   if (!query) return null;
   const pr = /^#(\d+)$/.exec(query);
