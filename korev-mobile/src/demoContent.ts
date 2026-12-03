@@ -568,8 +568,6 @@ export function demoWorld(now: number): DemoWorld {
       checks: demoChecks({ e2e: 'failure', test: 'success', lint: 'success' }),
     },
   );
-  // The agent opened a second pull request from this workspace, for another
-  // branch, so the phone can open it as its own workspace.
   const webhookRetryPr = demoPullRequest(
     API,
     91,

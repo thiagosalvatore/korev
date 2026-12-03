@@ -9,7 +9,6 @@ import { HeaderTextButton } from '../TabStack';
 import { TYPE, useTheme, type Theme } from '../theme';
 import { MIN_TOUCH_TARGET } from '../ui';
 
-// Renames a workspace folder, or creates one and moves a workspace into it.
 export default function FolderNameSheet() {
   const { folderId, repoId, workspaceId } = useLocalSearchParams<{
     folderId?: string;

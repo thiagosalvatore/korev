@@ -46,7 +46,6 @@ export default function AskScreen() {
       },
     ]);
 
-  // Continues the conversation in one linked workspace per repository.
   const startWorkspaces = () =>
     void run('start', async () => {
       let first: string | undefined;

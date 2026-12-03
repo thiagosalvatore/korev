@@ -266,7 +266,6 @@ function useWorkspaceActions(
           },
         ]
       : []),
-    // An agent can open a pull request for another branch from this workspace.
     ...(pr && canOpenAsWorkspace && pr.headRefName !== workspace.branch
       ? [
           {
