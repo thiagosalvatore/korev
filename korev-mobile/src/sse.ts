@@ -20,14 +20,22 @@ function parseEvent(block: string): ServerEvent | null {
 }
 
 export function createSseParser(onEvent: (event: ServerEvent) => void) {
-  let buffer = '';
+  let pending: string[] = [];
   return (chunk: string) => {
-    buffer += chunk.replace(/\r\n?/g, '\n');
-    const blocks = buffer.split(EVENT_SEPARATOR);
-    buffer = blocks.pop() ?? '';
-    for (const block of blocks) {
+    let text = chunk.replace(/\r\n?/g, '\n');
+    let carry = pending.length ? pending[pending.length - 1].slice(-1) : '';
+    let end = (carry + text).indexOf(EVENT_SEPARATOR);
+    while (end !== -1) {
+      const cut = end - carry.length;
+      const head = pending.join('');
+      const block = cut < 0 ? head.slice(0, cut) : head + text.slice(0, cut);
       const event = parseEvent(block);
       if (event) onEvent(event);
+      text = text.slice(cut + EVENT_SEPARATOR.length);
+      pending = [];
+      carry = '';
+      end = text.indexOf(EVENT_SEPARATOR);
     }
+    if (text) pending.push(text);
   };
 }
