@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
+  MAX_WAKES_PER_RUN,
   pendingDecisions,
   type DecisionGate,
   type OrchestrationRun,
   type RunQuestion,
 } from '../../../korev-desktop/src/shared/model';
 import { attempt } from '../attempt';
+import { succeeded } from '../haptics';
 import { usePendingAction } from '../hooks';
 import { useConnection } from '../korev';
 import { useTheme, type Theme } from '../theme';
@@ -15,6 +17,7 @@ import { MarkdownView } from './MarkdownView';
 
 const DECISION_FAILED = 'Could not send the decision';
 const ANSWER_FAILED = 'Could not send the answer';
+const RESUME_FAILED = 'Could not resume the run';
 
 function useStyles() {
   return makeStyles(useTheme());
@@ -51,6 +54,34 @@ function GateCard({
             }
           />
         ))}
+      </View>
+    </View>
+  );
+}
+
+function PausedCard({ run }: { run: OrchestrationRun }) {
+  const styles = useStyles();
+  const { api } = useConnection();
+  const { pending, run: start } = usePendingAction({ holdOnSuccess: true });
+  return (
+    <View style={styles.card}>
+      <Text style={styles.label}>Run paused</Text>
+      <Text style={styles.body}>
+        This run reached {MAX_WAKES_PER_RUN} messages. Messages to and from its
+        workers wait until you resume it.
+      </Text>
+      <View style={styles.actions}>
+        <Button
+          label="Resume run"
+          pending={pending !== null}
+          onPress={() =>
+            void start('resume', () =>
+              attempt(RESUME_FAILED, () => api.resumeRun(run.id)).then(
+                succeeded,
+              ),
+            )
+          }
+        />
       </View>
     </View>
   );
@@ -111,9 +142,10 @@ function QuestionCard({
 export function RunDecisions({ run }: { run: OrchestrationRun }) {
   const styles = useStyles();
   const { gates, questions } = pendingDecisions(run);
-  if (!gates.length && !questions.length) return null;
+  if (!run.paused && !gates.length && !questions.length) return null;
   return (
     <View style={styles.list}>
+      {run.paused ? <PausedCard run={run} /> : null}
       {gates.map((gate) => (
         <GateCard key={gate.id} run={run} gate={gate} />
       ))}

@@ -280,4 +280,25 @@ describe('demo connection', () => {
     });
     expect(byPr[0].snippet).toContain('#87');
   });
+
+  it('resumes the paused run and its interrupted task', async () => {
+    const [run] = (await connection.api.getState()).runs;
+    const interrupted = run.tasks.find(
+      (task) => task.status === 'interrupted',
+    )!;
+    expect(run.paused).toBe(true);
+
+    await connection.api.resumeRun(run.id);
+    await connection.api.resumeTask(run.id, interrupted.id);
+
+    const state = await connection.api.getState();
+    const [resumed] = state.runs;
+    expect(resumed.paused).toBe(false);
+    expect(
+      resumed.tasks.find((task) => task.id === interrupted.id)?.status,
+    ).toBe('dispatched');
+    expect(state.runningSessions).toEqual(
+      expect.arrayContaining([run.coordinatorSessionId, interrupted.sessionId]),
+    );
+  });
 });

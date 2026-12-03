@@ -12,6 +12,7 @@ import {
   type FileContents,
   type ChatSession,
   type InboxPullRequest,
+  type OrchestrationRun,
   type PrStatus,
   type PrThread,
   type Repo,
@@ -167,6 +168,9 @@ export const PLAN = `## Plan
 
 export const PLAN_APPROVED_REPLY =
   'Working on the plan now. In the demo nothing is changed; with your Mac paired, the agent edits the code in this workspace.';
+
+export const RUN_RESUMED_REPLY =
+  'Thanks. The run continues where it paused: t3 starts once the webhook retries are done.';
 
 export const DENIED_REPLY = 'OK. I will not do that. What should I do instead?';
 
@@ -588,6 +592,67 @@ export function demoWorld(now: number): DemoWorld {
     'Dark mode settings',
     demoSession('demo-session-dark', 'Dark mode settings', ago(120)),
   );
+  const payments = demoWorkspace(
+    'demo-ws-payments',
+    API,
+    'reliable-payments',
+    'Reliable payments',
+    demoSession('demo-session-payments', 'Reliable payments', ago(45)),
+  );
+  const paymentsRun: OrchestrationRun = {
+    id: 'demo-run-payments',
+    coordinatorSessionId: payments.sessions[0].id,
+    coordinatorWorkspaceId: payments.id,
+    objective: 'Make checkout and webhooks reliable',
+    depth: 0,
+    parentRunId: null,
+    tasks: [
+      {
+        id: 't1',
+        title: 'Fix the flaky checkout test',
+        spec: '',
+        deps: [],
+        repoId: API.id,
+        status: 'completed',
+        workspaceId: checkout.id,
+        sessionId: checkout.sessions[0].id,
+        result: {
+          outcome: 'succeeded',
+          summary:
+            'The test clicked Pay before the card form loaded. It now waits for the form. Opened #90.',
+          files: ['e2e/checkout.spec.ts'],
+        },
+      },
+      {
+        id: 't2',
+        title: 'Retry failed webhooks with backoff',
+        spec: '',
+        deps: [],
+        repoId: API.id,
+        status: 'interrupted',
+        workspaceId: webhooks.id,
+        sessionId: webhooks.sessions[0].id,
+        result: null,
+      },
+      {
+        id: 't3',
+        title: 'Document the retry policy',
+        spec: '',
+        deps: ['t1', 't2'],
+        repoId: API.id,
+        status: 'pending',
+        workspaceId: null,
+        sessionId: null,
+        result: null,
+      },
+    ],
+    questions: [],
+    gates: [],
+    wakes: 100,
+    paused: true,
+    heldMessages: [],
+    createdAt: ago(45),
+  };
   const ask: AskChat = {
     id: 'demo-ask-sessions',
     repoIds: [WEB.id, API.id],
@@ -614,10 +679,11 @@ export function demoWorld(now: number): DemoWorld {
       checkout,
       sessionRefreshWeb,
       sessionRefreshApi,
+      payments,
       darkMode,
     ],
     askChats: [ask],
-    runs: [],
+    runs: [paymentsRun],
     automations: [],
     settings: SETTINGS,
     runtime: {
@@ -643,6 +709,7 @@ export function demoWorld(now: number): DemoWorld {
         stats: { additions: 42, deletions: 7 },
       }),
       [sessionRefreshApi.id]: demoRuntime(),
+      [payments.id]: demoRuntime(),
       [darkMode.id]: demoRuntime({ stats: { additions: 210, deletions: 38 } }),
     },
     runningSessions: [login.sessions[0].id],
@@ -808,6 +875,16 @@ export function demoWorld(now: number): DemoWorld {
         ago(40),
         'The test clicked Pay before the card form finished loading. It now waits for the form to be ready. I opened #90, but e2e still fails on CI, so there is one more cause to find.',
         7,
+      ),
+    ],
+    [
+      payments.sessions[0].id,
+      conversation(
+        'demo-payments',
+        'Make checkout and webhooks reliable: fix the flaky checkout test, retry failed webhooks, then document the retry policy.',
+        ago(45),
+        'I split this into three tasks and started a worker for t1 and t2. t3 starts when both are done.',
+        2,
       ),
     ],
     [
