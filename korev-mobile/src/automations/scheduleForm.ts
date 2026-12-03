@@ -63,7 +63,6 @@ export function intervalAmount(minutes: number, unit: IntervalUnit): string {
   return String(unit === 'hours' ? minutes / MINUTES_PER_HOUR : minutes);
 }
 
-// The phone's number pad has no colon, so "0930" becomes "09:30".
 export function typedTime(text: string): string {
   const digits = text.replace(/\D/g, '').slice(0, 4);
   return digits.length > 2

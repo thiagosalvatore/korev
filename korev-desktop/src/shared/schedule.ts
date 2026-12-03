@@ -22,7 +22,6 @@ const DAYS_SCANNED = 8;
 const WHOLE_DAY: TimeWindow = { from: '00:00', until: '24:00' };
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-// Same output as Intl.ListFormat('en'), which Hermes on the phone lacks.
 function listed(items: string[]): string {
   if (items.length <= 2) return items.join(' and ');
   return `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
