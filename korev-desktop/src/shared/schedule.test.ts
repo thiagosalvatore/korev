@@ -80,6 +80,14 @@ describe('describeSchedule', () => {
     [{ kind: 'times', times: ['09:00'], days: ALL_DAYS }, 'Every day at 09:00'],
     [{ kind: 'times', times: ['10:00'], days: [1] }, 'Mondays at 10:00'],
     [twiceOnWeekdays, 'Weekdays at 09:00 and 17:30'],
+    [
+      { kind: 'times', times: ['17:30', '09:00', '12:00'], days: [3, 1] },
+      'Mondays and Wednesdays at 09:00, 12:00, and 17:30',
+    ],
+    [
+      { kind: 'interval', minutes: 30, days: [1, 3, 5], window: null },
+      'Every 30 minutes on Mondays, Wednesdays, and Fridays',
+    ],
   ])('describes %j', (schedule, description) => {
     expect(describeSchedule(schedule)).toBe(description);
   });

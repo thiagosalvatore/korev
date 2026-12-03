@@ -21,7 +21,11 @@ const MINUTES_PER_HOUR = 60;
 const DAYS_SCANNED = 8;
 const WHOLE_DAY: TimeWindow = { from: '00:00', until: '24:00' };
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
+
+function listed(items: string[]): string {
+  if (items.length <= 2) return items.join(' and ');
+  return `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
+}
 
 function atTime(day: Date, time: string): Date {
   const [hours, minutes] = time.split(':').map(Number);
@@ -90,7 +94,7 @@ function describeDays(days: Weekday[]): string {
   if (sameDays(days, ALL_DAYS)) return 'every day';
   if (sameDays(days, WEEKDAYS)) return 'weekdays';
   if (sameDays(days, WEEKENDS)) return 'weekends';
-  return listFormat.format([...days].sort().map((day) => `${DAY_NAMES[day]}s`));
+  return listed([...days].sort().map((day) => `${DAY_NAMES[day]}s`));
 }
 
 function plural(count: number, unit: string): string {
@@ -110,7 +114,7 @@ function capitalized(text: string): string {
 export function describeSchedule(schedule: AutomationSchedule): string {
   const days = describeDays(schedule.days);
   if (schedule.kind === 'times') {
-    const times = listFormat.format([...schedule.times].sort());
+    const times = listed([...schedule.times].sort());
     return `${capitalized(days)} at ${times}`;
   }
   const onDays = sameDays(schedule.days, ALL_DAYS) ? '' : ` on ${days}`;

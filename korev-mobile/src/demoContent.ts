@@ -6,6 +6,7 @@ import {
   type AgentKind,
   type AppState,
   type AskChat,
+  type Automation,
   type ChatItem,
   type CheckState,
   type FileChange,
@@ -171,6 +172,8 @@ export const PLAN_APPROVED_REPLY =
 
 export const RUN_RESUMED_REPLY =
   'Thanks. The run continues where it paused: t3 starts once the webhook retries are done.';
+export const DEMO_AUTOMATION_REPLY =
+  'This is the Korev demo, so no agent is running. With your Mac paired, the agent would now check your tools for work and Korev would open a workspace for each piece it finds.';
 
 export const DENIED_REPLY = 'OK. I will not do that. What should I do instead?';
 
@@ -664,6 +667,45 @@ export function demoWorld(now: number): DemoWorld {
     createdAt: ago(180),
     lastMessageAt: ago(178),
   };
+  const tickets: Automation = {
+    id: 'demo-automation-tickets',
+    name: 'Support tickets',
+    prompt:
+      'Read my open support tickets. For each one assigned to me that is not in progress and needs a code change, open a workspace to fix it.',
+    schedule: {
+      kind: 'interval',
+      minutes: 10,
+      days: [1, 2, 3, 4, 5],
+      window: { from: '09:00', until: '18:00' },
+    },
+    repoIds: [WEB.id, API.id],
+    enabled: true,
+    createdAt: ago(3 * 24 * 60),
+    lastRunAt: ago(8),
+    usedKeys: ['SUP-1432', 'SUP-1437'],
+  };
+  const ticketRun = (
+    id: string,
+    minutes: number,
+    workspaceIds: string[],
+    notes: string[],
+  ): AskChat => ({
+    id,
+    repoIds: [],
+    session: demoSession(`${id}-session`, tickets.name, ago(minutes)),
+    createdAt: ago(minutes),
+    lastMessageAt: ago(minutes - 1),
+    automationRun: { automationId: tickets.id, workspaceIds, notes },
+  });
+  const ticketRuns = [
+    ticketRun('demo-ask-tickets-1', 18, [billing.id], []),
+    ticketRun(
+      'demo-ask-tickets-2',
+      8,
+      [],
+      ['Skipped SUP-1432: pull request #79 is merged.'],
+    ),
+  ];
 
   const state: AppState = {
     repos: [WEB, API],
@@ -682,9 +724,9 @@ export function demoWorld(now: number): DemoWorld {
       payments,
       darkMode,
     ],
-    askChats: [ask],
+    askChats: [ask, ...ticketRuns],
     runs: [paymentsRun],
-    automations: [],
+    automations: [tickets],
     settings: SETTINGS,
     runtime: {
       [login.id]: demoRuntime({ status: 'working' }),
@@ -885,6 +927,26 @@ export function demoWorld(now: number): DemoWorld {
         ago(45),
         'I split this into three tasks and started a worker for t1 and t2. t3 starts when both are done.',
         2,
+      ),
+    ],
+    [
+      ticketRuns[0].session.id,
+      conversation(
+        'demo-tickets-1',
+        tickets.prompt,
+        ago(18),
+        'SUP-1437 asks for a billing page and needs a code change, so I asked Korev to open a workspace in acme-web for it.',
+        2,
+      ),
+    ],
+    [
+      ticketRuns[1].session.id,
+      conversation(
+        'demo-tickets-2',
+        tickets.prompt,
+        ago(8),
+        'SUP-1432 is fixed by #79, which is merged, so there is nothing new to open.',
+        1,
       ),
     ],
     [
