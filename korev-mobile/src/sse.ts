@@ -20,13 +20,9 @@ function parseEvent(block: string): ServerEvent | null {
 }
 
 export function createSseParser(onEvent: (event: ServerEvent) => void) {
-  // Chunks of the event in progress, joined once the event ends. Appending to
-  // one growing string and searching it on every chunk is quadratic, and a
-  // multi-megabyte state event then blocks the JS thread for seconds.
   let pending: string[] = [];
   return (chunk: string) => {
     let text = chunk.replace(/\r\n?/g, '\n');
-    // A separator can start with the last character of the previous chunk.
     let carry = pending.length ? pending[pending.length - 1].slice(-1) : '';
     let end = (carry + text).indexOf(EVENT_SEPARATOR);
     while (end !== -1) {

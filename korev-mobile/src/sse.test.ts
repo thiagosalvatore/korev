@@ -30,8 +30,6 @@ describe('createSseParser', () => {
     ]);
   });
 
-  // A paired Mac sent 4 MB state events. Re-scanning the whole buffer on every
-  // chunk made each event quadratic and froze the phone's JS thread.
   it('reads a large event in small chunks in linear time', () => {
     const data = JSON.stringify(
       Array.from({ length: 40_000 }, (_, i) => ({
