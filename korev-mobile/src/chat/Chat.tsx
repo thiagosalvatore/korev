@@ -313,7 +313,6 @@ export function Chat({
         })
     : undefined;
 
-  // Stable, so the replies' markdown is not parsed again on every render.
   const openFile = useMemo(
     () =>
       workspaceId && workspacePath

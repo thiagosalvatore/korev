@@ -8,8 +8,6 @@ export type DiffItem =
 
 const NONE: DiffComment[] = [];
 
-// Drafts live until they are sent, across every diff of the workspace,
-// like the desktop keeps them per workspace.
 let drafts: ReadonlyMap<string, DiffComment[]> = new Map();
 const listeners = new Set<() => void>();
 let lastId = 0;

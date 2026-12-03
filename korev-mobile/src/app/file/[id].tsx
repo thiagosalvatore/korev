@@ -64,7 +64,6 @@ export default function FileScreen() {
         keyExtractor={(_, index) => String(index)}
         contentInsetAdjustmentBehavior="automatic"
         onScrollToIndexFailed={({ index, averageItemLength }) => {
-          // Lines wrap, so get close first and land once they have rendered.
           list.current?.scrollToOffset({
             offset: index * averageItemLength,
             animated: false,

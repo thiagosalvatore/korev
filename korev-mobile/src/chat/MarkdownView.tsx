@@ -38,7 +38,6 @@ class ChatRenderer extends Renderer {
     this.linkColor = linkColor;
   }
 
-  // Images open in the preview, other files in the file viewer, as on the Mac.
   private fileLink(
     ref: FileRef,
     children: string | ReactNode[],

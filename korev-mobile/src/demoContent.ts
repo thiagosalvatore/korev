@@ -75,7 +75,6 @@ export const DEMO_DIFFS: Record<string, string> = {
 export const DEMO_CHANGES_REVIEW_REPLY =
   'This is the Korev demo, so no agent is running. With your Mac paired, the agent would now read the changes in this workspace and list what to fix, most severe first.';
 
-// The demo has no files on disk, so a changed file reads as its new side.
 export function demoFile(path: string): FileContents {
   const patch = DEMO_DIFFS[path];
   if (!patch) return { kind: 'missing' };
