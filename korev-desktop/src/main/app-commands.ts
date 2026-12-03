@@ -41,6 +41,11 @@ const KOREV_CHAT_GUIDE = `korev: act on the other chats in Korev.
       Ask a review chat to check its open pull request again: the commits
       since its last review and the author's replies. A review chat that is
       still running is refused.
+  korev review start --pr <number> [--repo <repository name>]
+      Start a review chat for a pull request, the same as Review on the Pull
+      requests page. If the pull request already has a review chat, it says
+      so: use review rerun on it instead. --repo may be left out when Korev
+      has only one repository.
 `;
 
 const USER_GUIDE = `korev: act on your chats in Korev from your own terminal.
@@ -57,6 +62,10 @@ Korev must be open.
   korev review rerun --id <chat id>
       Ask a review chat to check its open pull request again. A review chat
       that is still running is refused.
+  korev review start --pr <number> [--repo <repository name>]
+      Start a review chat for a pull request, the same as Review on the Pull
+      requests page. --repo may be left out when Korev has only one
+      repository.
   korev new --task "<task>" [--repo <repository name>]
       Create a workspace and start its agent on the task, with your default
       agent and plan mode. --repo may be left out when Korev has only one
@@ -66,6 +75,7 @@ Korev must be open.
 const ASK_CHAT_PLACE = 'ask chat';
 const NO_CHATS = 'No open chats.';
 const NO_REPOS = 'Add a repository in Korev first.';
+const PR_NUMBER = /^[1-9]\d*$/;
 
 export interface AppCommandDeps {
   ctx: Context;
@@ -75,6 +85,10 @@ export interface AppCommandDeps {
   send(session: ChatSession, text: string, fromKorev: boolean): Promise<Result>;
   stop(sessionId: string): Promise<void>;
   rerunReview(ask: AskChat): Promise<Result>;
+  reviewPullRequest(
+    repoId: string,
+    prNumber: number,
+  ): Promise<Result<{ askChatId: string }>>;
   createWorkspaces(repoIds: string[], task: SendOptions): Result<Workspace[]>;
 }
 
@@ -157,6 +171,39 @@ export function createAppCommands(deps: AppCommandDeps) {
     };
   }
 
+  function repoFor(name: string | undefined): string {
+    const named = repoNamed(deps.ctx, name);
+    if (named) return named;
+    const { repos } = state();
+    if (repos.length === 1) return repos[0].id;
+    if (!repos.length) throw new CliError(NO_REPOS);
+    const names = repos.map((repo) => repo.name).join(', ');
+    throw new CliError(`Pick a repository with --repo: ${names}.`);
+  }
+
+  function prNumber(value: string): number {
+    if (!PR_NUMBER.test(value))
+      throw new CliError(`--pr takes a pull request number, not ${value}.`);
+    return Number(value);
+  }
+
+  const startReview: Command = async (_call, args) => {
+    const values = flags(args, { pr: 'string', repo: 'string' });
+    const number = prNumber(required(values.pr, 'pr'));
+    const repoId = repoFor(values.repo);
+    const knownAskIds = new Set(state().askChats.map((ask) => ask.id));
+    const started = await deps.reviewPullRequest(repoId, number);
+    if (!started.ok) return failed(started.message);
+    const { askChatId } = started.value;
+    const ask = state().askChats.find((entry) => entry.id === askChatId);
+    const chatId = ask?.session.id ?? askChatId;
+    if (knownAskIds.has(askChatId))
+      return done(
+        `#${number} already has a review chat: ${chatId}. Run \`korev review rerun --id ${chatId}\` to check it again.`,
+      );
+    return done(`Started a review of #${number}. Its chat id is ${chatId}.`);
+  };
+
   const chatCommands: Record<string, Command> = {
     'chats list': async (_call, args) => {
       const values = flags(args, { reviews: 'boolean' });
@@ -189,17 +236,9 @@ export function createAppCommands(deps: AppCommandDeps) {
       const rerun = await deps.rerunReview(ask);
       return replyOf(rerun, `Started a new review in ${session.title}.`);
     },
-  };
 
-  function repoFor(name: string | undefined): string {
-    const named = repoNamed(deps.ctx, name);
-    if (named) return named;
-    const { repos } = state();
-    if (repos.length === 1) return repos[0].id;
-    if (!repos.length) throw new CliError(NO_REPOS);
-    const names = repos.map((repo) => repo.name).join(', ');
-    throw new CliError(`Pick a repository with --repo: ${names}.`);
-  }
+    'review start': startReview,
+  };
 
   const newWorkspace: Command = async (_call, args) => {
     const values = flags(args, { task: 'string', repo: 'string' });

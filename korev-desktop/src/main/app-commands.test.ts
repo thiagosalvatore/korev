@@ -75,6 +75,7 @@ function setup(repoNames = ['web']) {
   const stopped: string[] = [];
   const sent: { sessionId: string; text: string; fromKorev: boolean }[] = [];
   const rerun: string[] = [];
+  const reviewed: { repoId: string; prNumber: number }[] = [];
   const created: { repoIds: string[]; task: SendOptions }[] = [];
   const workspaceCli = vi.fn(async () => ({ ok: true, output: 'workspace' }));
   const commands = createAppCommands({
@@ -97,6 +98,15 @@ function setup(repoNames = ['web']) {
       rerun.push(ask.id);
       return OK;
     },
+    reviewPullRequest: async (repoId, prNumber) => {
+      reviewed.push({ repoId, prNumber });
+      const url = `https://github.com/acme/web/pull/${prNumber}`;
+      const existing = state.askChats.find((ask) => ask.reviewOf === url);
+      if (existing) return { ok: true, value: { askChatId: existing.id } };
+      const ask = askChat(`review-${prNumber}`, { reviewOf: url });
+      state.askChats.push(ask);
+      return { ok: true, value: { askChatId: ask.id } };
+    },
   });
   const cli = (...argv: string[]) =>
     commands.runCli({ sessionId: korevChat.session.id, argv });
@@ -111,6 +121,7 @@ function setup(repoNames = ['web']) {
     stopped,
     sent,
     rerun,
+    reviewed,
     created,
     workspaceCli,
   };
@@ -208,6 +219,35 @@ describe('Korev chat commands', () => {
 
     expect(reply.ok).toBe(false);
     expect(rerun).toEqual([]);
+  });
+
+  it('starts a review of a pull request in the only repository', async () => {
+    const { cli, reviewed } = setup();
+
+    const reply = await cli('review', 'start', '--pr', '42');
+
+    expect(reply.ok).toBe(true);
+    expect(reply.output).toContain('review-42-chat');
+    expect(reviewed).toEqual([{ repoId: 'web-id', prNumber: 42 }]);
+  });
+
+  it('points to review rerun when the pull request already has a review chat', async () => {
+    const { userCli } = setup();
+
+    const reply = await userCli('review', 'start', '--pr', '2');
+
+    expect(reply.ok).toBe(true);
+    expect(reply.output).toContain('already has a review chat');
+    expect(reply.output).toContain('korev review rerun --id review-2-chat');
+  });
+
+  it('refuses a --pr that is not a pull request number', async () => {
+    const { cli, reviewed } = setup();
+
+    const reply = await cli('review', 'start', '--pr', 'abc');
+
+    expect(reply.ok).toBe(false);
+    expect(reviewed).toEqual([]);
   });
 
   it('passes korev commands from other chats to the workspace commands', async () => {

@@ -18,14 +18,15 @@ The link points inside `Korev.app`, so it keeps working after Korev updates.
 
 ## Commands
 
-| Command                                         | What it does                                                                                                                                        |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `korev chats list [--reviews]`                  | Shows one line per open chat: its id, whether it is running, waiting for you or idle, and its title.                                                |
-| `korev chats send --id <chat id> --body "text"` | Sends a message to a chat, the same as typing it in the chat.                                                                                       |
-| `korev chats stop --id <chat id>`               | Stops a running chat.                                                                                                                               |
-| `korev review rerun --id <chat id>`             | Asks a review chat to check its pull request again.                                                                                                 |
-| `korev new --task "text" [--repo <name>]`       | Creates a workspace and starts its agent on the task, with your default agent and plan mode. Leave out `--repo` when Korev has only one repository. |
-| `korev help`                                    | Shows these commands.                                                                                                                               |
+| Command                                            | What it does                                                                                                                                        |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `korev chats list [--reviews]`                     | Shows one line per open chat: its id, whether it is running, waiting for you or idle, and its title.                                                |
+| `korev chats send --id <chat id> --body "text"`    | Sends a message to a chat, the same as typing it in the chat.                                                                                       |
+| `korev chats stop --id <chat id>`                  | Stops a running chat.                                                                                                                               |
+| `korev review rerun --id <chat id>`                | Asks a review chat to check its pull request again.                                                                                                 |
+| `korev review start --pr <number> [--repo <name>]` | Starts a review chat for a pull request, the same as **Review** on the Pull requests page. Leave out `--repo` when Korev has only one repository.   |
+| `korev new --task "text" [--repo <name>]`          | Creates a workspace and starts its agent on the task, with your default agent and plan mode. Leave out `--repo` when Korev has only one repository. |
+| `korev help`                                       | Shows these commands.                                                                                                                               |
 
 For example:
 
