@@ -366,4 +366,64 @@ describe('demo connection', () => {
       baseBranch: branch,
     });
   });
+
+  it('creates, renames and deletes a workspace folder', async () => {
+    const [workspace] = (await connection.api.getState()).workspaces;
+    const folder = await connection.api.createWorkspaceFolder(
+      workspace.repoId,
+      ' Auth ',
+    );
+    await connection.api.moveWorkspace(workspace.id, folder.id);
+    await connection.api.renameWorkspaceFolder(folder.id, 'Sign-in');
+
+    const moved = await connection.api.getState();
+    expect(moved.workspaceFolders).toContainEqual({
+      ...folder,
+      name: 'Sign-in',
+    });
+    expect(moved.workspaces[0].folderId).toBe(folder.id);
+
+    await connection.api.deleteWorkspaceFolder(folder.id);
+    const deleted = await connection.api.getState();
+    expect(deleted.workspaceFolders.map((entry) => entry.id)).not.toContain(
+      folder.id,
+    );
+    expect(deleted.workspaces[0].folderId).toBeNull();
+  });
+
+  it('starts linked workspaces from an Ask chat', async () => {
+    const [ask] = (await connection.api.getState()).askChats;
+    const started = await connection.api.startFromAsk(ask.id);
+
+    if (!started.ok) throw new Error(started.message);
+    expect(started.value.map((workspace) => workspace.repoId)).toEqual(
+      ask.repoIds,
+    );
+    const { workspaces } = await connection.api.getState();
+    const groups = new Set(
+      workspaces
+        .filter((workspace) =>
+          started.value.some((entry) => entry.id === workspace.id),
+        )
+        .map((workspace) => workspace.groupId),
+    );
+    expect(groups.size).toBe(1);
+    expect([...groups][0]).not.toBeNull();
+  });
+
+  it('opens a pull request on another branch as its own workspace', async () => {
+    const state = await connection.api.getState();
+    const [originId, runtime] = Object.entries(state.runtime).find(
+      ([, entry]) => entry.prs.length > 1,
+    )!;
+    const pr = runtime.prs[1];
+
+    const opened = await connection.api.openPrAsWorkspace(originId, pr.number);
+
+    if (!opened.ok) throw new Error(opened.message);
+    expect(opened.value.branch).toBe(pr.headRefName);
+    const after = await connection.api.getState();
+    expect(after.runtime[opened.value.id].prs).toEqual([pr]);
+    expect(after.runtime[originId].prs).not.toContainEqual(pr);
+  });
 });

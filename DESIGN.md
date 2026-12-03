@@ -327,6 +327,19 @@ Notes** opens the same page.
   chevron) when there are archived workspaces. It opens a pushed list, newest first, with the
   repository and how long ago it was archived. A tap offers **Unarchive**, which opens the
   workspace, and **Delete**, which asks first.
+- **Workspace folders.** By repository groups a repository's workspaces in their workspace
+  folders, like the desktop: a folder row (Folder icon, `footnote` `fg3` name, chevron) that
+  collapses, with its workspaces indented under it. When the Mac answers `startFromAsk`, a long
+  press on a workspace offers the repository's other folders, **No folder** (when it is in one)
+  and **New folder…**, and a long press on a folder offers **Rename** and **Delete folder**.
+  New folder and Rename open a form sheet with one name field and **Create** or **Save** on the
+  right of its header. A new folder takes the workspace in at once.
+- **Start workspaces.** When the Mac answers `startFromAsk`, an Ask chat about at least one
+  repository has **Start workspaces** (**Start workspace** for one) at the top of its header
+  menu, disabled while the answer streams. It opens the first new workspace.
+- **Open as workspace.** When the chosen pull request's head branch is not the workspace's
+  branch, the menu's Pull request section has **Open as workspace** (subtitle: that branch),
+  which opens the new workspace.
 - **Floating PR action.** Only for Merge, Fix errors and Resolve conflicts: one large button,
   centred 12 pt above the composer, with a soft shadow. It hides while the keyboard is up.
   Create PR lives in the menu, so a new workspace shows no PR button.
@@ -366,7 +379,8 @@ Notes** opens the same page.
   picker per lane.
 - **Bridge.** The phone calls only the methods in `REMOTE_METHODS`. It can send a queued
   message now, remove a queued message, revert to a user message, restore or delete an archived
-  workspace, rename a workspace and change its target branch. It can start and stop the Setup and Run scripts and read their output, from
+  workspace, rename a workspace and change its target branch, manage workspace folders, start
+  workspaces from an Ask chat and open a pull request as a workspace. It can start and stop the Setup and Run scripts and read their output, from
   `scriptOutput` when it connects and from the `terminal-output` and `terminal-exit` events
   after that. It never sees or writes to an interactive shell. A Mac with an older Korev
   answers a newer method with an error, so the phone shows that method's control only after

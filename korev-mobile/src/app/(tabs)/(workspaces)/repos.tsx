@@ -1,6 +1,12 @@
 import { router } from 'expo-router';
-import { ChevronDown, ChevronRight, Link, Plus } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  Link,
+  Plus,
+} from 'lucide-react-native';
+import { Fragment, useState, type ReactNode } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -14,11 +20,13 @@ import type {
   Repo,
   RepoFolder,
   Workspace,
+  WorkspaceFolder,
   WorkspaceRuntime,
 } from '../../../../../korev-desktop/src/shared/model';
 import {
   activeWorkspaces,
   crossRepoLeads,
+  folderRuns,
   isAcrossRepos,
   repoSections,
   sidebarEntries,
@@ -27,22 +35,27 @@ import {
 } from '../../../../../korev-desktop/src/shared/workspaces';
 import { lifted } from '../../../haptics';
 import { useAppState, useReconnect } from '../../../hooks';
+import { useConnection } from '../../../korev';
 import { ListRow, ROW_ICON_SIZE } from '../../../ListRow';
+import { startFromAskProbe, useMacAnswers } from '../../../newerMac';
 import { Loading } from '../../../Offline';
 import { openNewWorkspace } from '../../../navigation';
 import { RepoAvatar } from '../../../RepoAvatar';
 import { ReorderList } from '../../../ReorderList';
-import { MONO_FONT, useTheme, type Theme } from '../../../theme';
-import { CHROME_FONT_SCALE, touchSlop } from '../../../ui';
+import { MONO_FONT, TYPE, useTheme, type Theme } from '../../../theme';
+import { CHROME_FONT_SCALE, MIN_TOUCH_TARGET, touchSlop } from '../../../ui';
 import {
   ARCHIVE_ACTION,
   StatusIcon,
   SwipeToArchive,
   useArchive,
 } from '../../../WorkspaceStatus';
+import { folderMenu, moveToFolder } from '../../../workspaceFolders';
 
 const REPO_ADD_ICON_SIZE = ROW_ICON_SIZE + 2;
 const ACROSS_REPOS = 'across-repos';
+const MOVE_ACTION = 'move';
+const MENU_ACTION = 'menu';
 
 type Styles = ReturnType<typeof makeStyles>;
 
@@ -67,11 +80,13 @@ function WorkspaceRow({
   workspace,
   runtime,
   member,
+  onMove,
   styles,
 }: {
   workspace: Workspace;
   runtime: WorkspaceRuntime | undefined;
   member?: GroupMember;
+  onMove?: () => void;
   styles: Styles;
 }) {
   const stats = runtime?.stats;
@@ -86,9 +101,13 @@ function WorkspaceRow({
             ? `Workspace ${workspaceLabel(workspace)} in ${member.repo}`
             : `Workspace ${workspaceLabel(workspace)}`
         }
-        accessibilityActions={[{ name: ARCHIVE_ACTION, label: 'Archive' }]}
+        accessibilityActions={[
+          { name: ARCHIVE_ACTION, label: 'Archive' },
+          ...(onMove ? [{ name: MOVE_ACTION, label: 'Move to folder' }] : []),
+        ]}
         onAccessibilityAction={({ nativeEvent }) => {
           if (nativeEvent.actionName === ARCHIVE_ACTION) void archive();
+          if (nativeEvent.actionName === MOVE_ACTION) onMove?.();
         }}
         icon={
           runtime ? (
@@ -124,6 +143,14 @@ function WorkspaceRow({
             pathname: '/workspace/[id]',
             params: { id: workspace.id },
           })
+        }
+        onLongPress={
+          onMove
+            ? () => {
+                lifted();
+                onMove();
+              }
+            : undefined
         }
       />
     </SwipeToArchive>
@@ -232,12 +259,69 @@ function AcrossRepos({
   );
 }
 
+function WorkspaceFolderGroup({
+  folder,
+  collapsed,
+  onToggle,
+  onMenu,
+  children,
+  styles,
+}: {
+  folder: WorkspaceFolder;
+  collapsed: boolean;
+  onToggle: () => void;
+  onMenu?: () => void;
+  children: ReactNode;
+  styles: Styles;
+}) {
+  const theme = useTheme();
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Folder ${folder.name}`}
+        accessibilityState={{ expanded: !collapsed }}
+        accessibilityActions={
+          onMenu ? [{ name: MENU_ACTION, label: 'More actions' }] : undefined
+        }
+        onAccessibilityAction={({ nativeEvent }) => {
+          if (nativeEvent.actionName === MENU_ACTION) onMenu?.();
+        }}
+        style={styles.workspaceFolderHeader}
+        onPress={onToggle}
+        onLongPress={
+          onMenu
+            ? () => {
+                lifted();
+                onMenu();
+              }
+            : undefined
+        }
+      >
+        <Folder size={ROW_ICON_SIZE - 3} color={theme.fg3} />
+        <Text
+          maxFontSizeMultiplier={CHROME_FONT_SCALE}
+          style={styles.workspaceFolderName}
+          numberOfLines={1}
+        >
+          {folder.name}
+        </Text>
+        <Chevron collapsed={collapsed} />
+      </Pressable>
+      {collapsed ? null : <View style={styles.linkedMembers}>{children}</View>}
+    </View>
+  );
+}
+
 function RepoGroup({
   state,
   repo,
   workspaces,
   collapsed,
+  collapsedFolders,
+  canMove,
   onToggle,
+  onToggleFolder,
   onReorder,
   styles,
 }: {
@@ -245,11 +329,27 @@ function RepoGroup({
   repo: Repo;
   workspaces: Workspace[];
   collapsed: boolean;
+  collapsedFolders: ReadonlySet<string>;
+  canMove: boolean;
   onToggle: () => void;
+  onToggleFolder: (folderId: string) => void;
   onReorder: () => void;
   styles: Styles;
 }) {
   const theme = useTheme();
+  const { api } = useConnection();
+  const rows = (members: Workspace[]) =>
+    members.map((workspace) => (
+      <WorkspaceRow
+        key={workspace.id}
+        workspace={workspace}
+        runtime={state.runtime[workspace.id]}
+        onMove={
+          canMove ? () => void moveToFolder(api, state, workspace) : undefined
+        }
+        styles={styles}
+      />
+    ));
   return (
     <View style={styles.group}>
       <View style={styles.repoHeader}>
@@ -281,14 +381,29 @@ function RepoGroup({
       </View>
       {collapsed
         ? null
-        : workspaces.map((workspace) => (
-            <WorkspaceRow
-              key={workspace.id}
-              workspace={workspace}
-              runtime={state.runtime[workspace.id]}
-              styles={styles}
-            />
-          ))}
+        : folderRuns(workspaces).map((run) => {
+            const folder = state.workspaceFolders.find(
+              (entry) => entry.id === run.folderId,
+            );
+            return folder ? (
+              <WorkspaceFolderGroup
+                key={folder.id}
+                folder={folder}
+                collapsed={collapsedFolders.has(folder.id)}
+                onToggle={() => onToggleFolder(folder.id)}
+                onMenu={
+                  canMove ? () => void folderMenu(api, folder) : undefined
+                }
+                styles={styles}
+              >
+                {rows(run.workspaces)}
+              </WorkspaceFolderGroup>
+            ) : (
+              <Fragment key={run.workspaces[0].id}>
+                {rows(run.workspaces)}
+              </Fragment>
+            );
+          })}
     </View>
   );
 }
@@ -339,6 +454,7 @@ export default function WorkspacesScreen() {
   const { refreshing, refresh } = useReconnect();
   const [reordering, setReordering] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const canMove = useMacAnswers(startFromAskProbe);
   const startReordering = () => {
     lifted();
     setReordering(true);
@@ -358,7 +474,10 @@ export default function WorkspacesScreen() {
         (ws) => ws.repoId === repo.id && !isAcrossRepos(leads, ws),
       )}
       collapsed={collapsed.has(repo.id)}
+      collapsedFolders={collapsed}
+      canMove={canMove}
       onToggle={() => toggle(repo.id)}
+      onToggleFolder={toggle}
       onReorder={startReordering}
       styles={styles}
     />
@@ -466,6 +585,14 @@ function makeStyles(theme: Theme) {
     },
     linkedName: { flexShrink: 1, color: theme.fg3, fontSize: 12 },
     linkedMembers: { paddingLeft: 12 },
+    workspaceFolderHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: MIN_TOUCH_TARGET,
+      paddingHorizontal: 10,
+    },
+    workspaceFolderName: { ...TYPE.footnote, flexShrink: 1, color: theme.fg3 },
     stats: { fontFamily: MONO_FONT, fontSize: 11 },
     additions: { color: theme.diffAdd },
     deletions: { color: theme.diffDel },

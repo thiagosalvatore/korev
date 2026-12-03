@@ -20,7 +20,11 @@ export function ListRow({
   accessibilityActions,
   onAccessibilityAction,
   onPress,
-}: Pick<PressableProps, 'accessibilityActions' | 'onAccessibilityAction'> & {
+  onLongPress,
+}: Pick<
+  PressableProps,
+  'accessibilityActions' | 'onAccessibilityAction' | 'onLongPress'
+> & {
   icon: ReactNode;
   title: string;
   subtitle: ReactNode;
@@ -38,6 +42,7 @@ export function ListRow({
       onAccessibilityAction={onAccessibilityAction}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       onPress={onPress}
+      onLongPress={onLongPress}
     >
       <View style={styles.icon}>{icon}</View>
       <View style={styles.text}>

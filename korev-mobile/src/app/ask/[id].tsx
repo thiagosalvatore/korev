@@ -7,9 +7,11 @@ import type {
 import { attempt } from '../../attempt';
 import { Chat } from '../../chat/Chat';
 import { Capsule, ChatAccessory } from '../../chat/ChatHeader';
-import { useAppState } from '../../hooks';
+import { succeeded } from '../../haptics';
+import { useAppState, usePendingAction } from '../../hooks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
+import { startFromAskProbe, useMacAnswers } from '../../newerMac';
 import { useTheme, type Theme } from '../../theme';
 
 function repoNames(state: AppState, ask: AskChat): string {
@@ -24,6 +26,8 @@ export default function AskScreen() {
   const { api } = useConnection();
   const state = useAppState();
   const styles = makeStyles(useTheme());
+  const canStart = useMacAnswers(startFromAskProbe);
+  const { pending, run } = usePendingAction({ holdOnSuccess: true });
 
   if (!state) return <Loading />;
   const ask = state.askChats.find((entry) => entry.id === id);
@@ -42,6 +46,21 @@ export default function AskScreen() {
       },
     ]);
 
+  const startWorkspaces = () =>
+    void run('start', async () => {
+      let first: string | undefined;
+      const started = succeeded(
+        await attempt('Korev could not start the workspaces', async () => {
+          const created = await api.startFromAsk(ask.id);
+          if (created.ok) first = created.value[0]?.id;
+          return created;
+        }),
+      );
+      if (first)
+        router.replace({ pathname: '/workspace/[id]', params: { id: first } });
+      return started;
+    });
+
   const repos = repoNames(state, ask);
   return (
     <Chat
@@ -50,6 +69,21 @@ export default function AskScreen() {
       repoId={ask.repoIds[0] ?? null}
       title={ask.session.title}
       menu={[
+        ...(canStart && ask.repoIds.length
+          ? [
+              {
+                label:
+                  ask.repoIds.length > 1
+                    ? 'Start workspaces'
+                    : 'Start workspace',
+                icon: 'arrow.triangle.branch' as const,
+                disabled:
+                  pending !== null ||
+                  state.runningSessions.includes(ask.session.id),
+                onPress: startWorkspaces,
+              },
+            ]
+          : []),
         {
           label: 'Delete chat',
           icon: 'trash',

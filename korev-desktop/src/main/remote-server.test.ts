@@ -97,6 +97,12 @@ describe('remote server', () => {
     'deleteWorkspace',
     'renameWorkspace',
     'setBaseBranch',
+    'openPrAsWorkspace',
+    'createWorkspaceFolder',
+    'renameWorkspaceFolder',
+    'deleteWorkspaceFolder',
+    'moveWorkspace',
+    'startFromAsk',
   ])('lets the phone call %s', async (method) => {
     const handler = vi.fn(() => ({ ok: true }));
     const base = await start({ [method]: handler });
