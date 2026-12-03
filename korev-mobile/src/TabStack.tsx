@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { withOfflineStrip } from './Offline';
 import { TYPE, useTheme } from './theme';
 import { CHROME_FONT_SCALE, MIN_TOUCH_TARGET, touchSlop } from './ui';
@@ -16,6 +16,10 @@ export function TabStack({ children }: { children: ReactNode }) {
         headerLargeTitleEnabled: true,
         headerLargeTitleShadowVisible: false,
         headerShadowVisible: false,
+        headerStyle:
+          Platform.OS === 'android'
+            ? { backgroundColor: theme.bgApp }
+            : undefined,
         headerTintColor: theme.fg1,
         headerTitleStyle: { color: theme.fg1 },
         headerLargeTitleStyle: { color: theme.fg1 },
