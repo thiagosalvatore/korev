@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **Start reviews from the korev command.** `korev review start --pr <number>` starts a review chat for a pull request, the same as **Review** on the Pull requests page. Ask Korev can now start reviews for a list of pull requests for you. If a pull request already has a review chat, Korev says so and does not start a second one.
+
 ### Fixed
 
 - **One entry per Antigravity model.** The model menu showed each effort level of an Antigravity model as its own model, such as "Gemini 4 Hydrogen (Low)" and "Gemini 4 Hydrogen (High)". Korev now shows "Gemini 4 Hydrogen" once, and you pick the effort with the effort chip, as for Claude and Codex.
