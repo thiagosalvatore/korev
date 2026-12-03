@@ -24,9 +24,16 @@ import {
 
 export const NEW_CHAT_TITLE = 'New chat';
 export const DEMO_BASE_BRANCH = 'main';
+export const DEMO_BRANCHES = [
+  DEMO_BASE_BRANCH,
+  'develop',
+  'release/2026.12',
+  'release/2026.11',
+];
 const DEMO_HOME = '/Users/you';
 const DEMO_PORT = 3000;
 const MINUTE_MS = 60_000;
+const DAY_MINUTES = 24 * 60;
 
 export const DEMO_REPLY =
   'This is the Korev demo, so no agent is running. With your Mac paired, the agent would now work on this in its own worktree, and you would watch every step here as it happens.';
@@ -656,6 +663,20 @@ export function demoWorld(now: number): DemoWorld {
     heldMessages: [],
     createdAt: ago(45),
   };
+  const pricing: Workspace = {
+    ...demoWorkspace(
+      'demo-ws-pricing',
+      WEB,
+      'pricing-page-copy',
+      'Pricing page copy',
+      demoSession(
+        'demo-session-pricing',
+        'Pricing page copy',
+        ago(3 * DAY_MINUTES),
+      ),
+    ),
+    archivedAt: ago(2 * DAY_MINUTES),
+  };
   const ask: AskChat = {
     id: 'demo-ask-sessions',
     repoIds: [WEB.id, API.id],
@@ -722,6 +743,7 @@ export function demoWorld(now: number): DemoWorld {
       sessionRefreshWeb,
       sessionRefreshApi,
       payments,
+      pricing,
       darkMode,
     ],
     askChats: [ask, ...ticketRuns],

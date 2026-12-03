@@ -94,6 +94,9 @@ describe('remote server', () => {
     'revert',
     'restoreWorkspace',
     'prChecks',
+    'deleteWorkspace',
+    'renameWorkspace',
+    'setBaseBranch',
   ])('lets the phone call %s', async (method) => {
     const handler = vi.fn(() => ({ ok: true }));
     const base = await start({ [method]: handler });

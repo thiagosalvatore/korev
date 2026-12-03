@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Search } from 'lucide-react-native';
+import { ChevronRight, History, Search } from 'lucide-react-native';
 import { useState } from 'react';
 import {
   Pressable,
@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import type { AppState } from '../../../../../korev-desktop/src/shared/model';
 import { workspaceLabel } from '../../../../../korev-desktop/src/shared/workspaces';
+import { archivedWorkspaces } from '../../../history';
 import { useAppState, useReconnect } from '../../../hooks';
 import {
   homeSections,
@@ -19,6 +20,7 @@ import {
   type HomeSection,
   type HomeSectionId,
 } from '../../../inbox';
+import { useMacAnswers, workspaceEditsProbe } from '../../../newerMac';
 import { Loading } from '../../../Offline';
 import { MONO_FONT, TYPE, useTheme, type Theme } from '../../../theme';
 import { CHROME_FONT_SCALE, MIN_TOUCH_TARGET } from '../../../ui';
@@ -188,6 +190,31 @@ function SearchField({
   );
 }
 
+function HistoryRow({ count, styles }: { count: number; styles: Styles }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.group}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`History, ${count} archived`}
+        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        onPress={() => router.push('/history')}
+      >
+        <View style={styles.icon}>
+          <History size={SEARCH_ICON_SIZE} color={theme.fg3} />
+        </View>
+        <View style={styles.body}>
+          <Text style={[styles.title, styles.text]}>History</Text>
+          <Text maxFontSizeMultiplier={CHROME_FONT_SCALE} style={styles.repo}>
+            {count}
+          </Text>
+          <ChevronRight size={SEARCH_ICON_SIZE} color={theme.fg4} />
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
 function sectionTitleColor(theme: Theme, id: HomeSectionId): string {
   if (id === 'needs-you') return theme.warningText;
   if (id === 'ready') return theme.successText;
@@ -200,8 +227,10 @@ export default function HomeScreen() {
   const styles = makeStyles(theme);
   const { refreshing, refresh } = useReconnect();
   const [query, setQuery] = useState('');
+  const canEdit = useMacAnswers(workspaceEditsProbe);
   if (!state) return <Loading />;
   const sections = filtered(state, homeSections(state), query);
+  const archived = canEdit && !query ? archivedWorkspaces(state).length : 0;
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -238,6 +267,7 @@ export default function HomeScreen() {
           </View>
         </View>
       ))}
+      {archived ? <HistoryRow count={archived} styles={styles} /> : null}
       {sections.length === 0 ? (
         <Text style={styles.empty}>
           {query

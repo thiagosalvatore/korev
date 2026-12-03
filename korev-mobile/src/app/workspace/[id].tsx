@@ -38,7 +38,11 @@ import { RunDecisions } from '../../chat/RunDecisions';
 import { useAppState, usePendingAction } from '../../hooks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
-import { useNewerMac } from '../../newerMac';
+import {
+  useMacAnswers,
+  useNewerMac,
+  workspaceEditsProbe,
+} from '../../newerMac';
 import {
   ACTION_STEPS,
   FLOATING_STEPS,
@@ -112,6 +116,7 @@ function useWorkspaceActions(
 ) {
   const { api } = useConnection();
   const newerMac = useNewerMac();
+  const canEdit = useMacAnswers(workspaceEditsProbe);
   const { pending, run } = usePendingAction();
   const [chosenUrl, setChosenUrl] = useState<string | null>(null);
   const prs = runtime?.prs ?? [];
@@ -307,6 +312,30 @@ function useWorkspaceActions(
       ]
     : [];
 
+  const workspaceItems: ChatMenuEntry[] = canEdit
+    ? [
+        {
+          label: 'Rename',
+          icon: 'pencil',
+          onPress: () =>
+            router.push({
+              pathname: '/rename/[id]',
+              params: { id: workspace.id },
+            }),
+        },
+        {
+          label: 'Target branch',
+          icon: 'arrow.triangle.branch',
+          subtitle: workspace.baseBranch,
+          onPress: () =>
+            router.push({
+              pathname: '/branch/[id]',
+              params: { id: workspace.id },
+            }),
+        },
+      ]
+    : [];
+
   const menu: ChatMenuEntry[] = [
     chats,
     ...(hasChanges(runtime)
@@ -333,6 +362,9 @@ function useWorkspaceActions(
     { label: 'Pull request', inline: true, items: [...prItems, ...prChoices] },
     ...(scriptItems.length
       ? [{ label: 'Scripts', inline: true, items: scriptItems }]
+      : []),
+    ...(workspaceItems.length
+      ? [{ label: 'Workspace', inline: true, items: workspaceItems }]
       : []),
     {
       label: '',

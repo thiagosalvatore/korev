@@ -58,6 +58,14 @@ export default function WorkspacesStack() {
         }}
       />
       <Stack.Screen
+        name="history"
+        options={{
+          title: 'History',
+          headerLargeTitleEnabled: false,
+          headerStyle: { backgroundColor: theme.bgApp },
+        }}
+      />
+      <Stack.Screen
         name="repos"
         options={{
           title: 'By repository',

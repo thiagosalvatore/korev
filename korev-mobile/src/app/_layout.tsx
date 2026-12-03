@@ -95,6 +95,14 @@ function Screens() {
             options={{ title: 'Checks', ...CHAT_SHEET }}
           />
           <Stack.Screen
+            name="rename/[id]"
+            options={{ ...TASK_SHEET, title: 'Rename workspace' }}
+          />
+          <Stack.Screen
+            name="branch/[id]"
+            options={{ title: 'Target branch', ...CHAT_SHEET }}
+          />
+          <Stack.Screen
             name="session/[id]/options"
             options={{ title: 'Chat options', ...CHAT_SHEET }}
           />

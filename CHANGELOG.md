@@ -12,6 +12,7 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 - **Search on your phone.** Tap the search icon on the Workspaces tab to find workspaces by name and chats by what you and the agent wrote in them, the same as the command palette on the Mac. Type a PR number such as `#292` to find the chats that mention it and the workspace that tracks it. Tap a result to open the chat.
 - **Runs on your phone.** When a workspace agent coordinates other agents, the Runs icon at the top of the Workspaces tab opens the Runs page. It lists each run's tasks with their state, the worker's report, and the worker's workspace, which you tap to open. Tap Resume on an interrupted task, and Resume run in the coordinator's chat or on the Runs page when a run pauses after 100 messages.
 - **Automations on your phone.** Tap the calendar icon on the Ask tab to see your automations, with their schedule, next run and last five runs. Tap a run to read its chat, or a workspace it opened to go there. Run now, turn an automation on or off, edit it, delete it, or create a new one with the same fields as on the Mac.
+- **Rename, retarget and restore workspaces on your phone.** The menu at the top right of a workspace has **Rename** and **Target branch**, which lists the repository's branches with a search field. **History** at the end of the Workspaces tab lists your archived workspaces. Tap one to unarchive it or delete it. These need the latest Korev on your Mac.
 
 ### Fixed
 

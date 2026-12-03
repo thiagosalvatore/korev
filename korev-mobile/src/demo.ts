@@ -29,6 +29,7 @@ import {
   DEMO_ARTIFACTS,
   DEMO_AUTOMATION_REPLY,
   DEMO_BASE_BRANCH,
+  DEMO_BRANCHES,
   DEMO_DICTATION,
   DEMO_FILES,
   DEMO_REPLY,
@@ -563,8 +564,32 @@ export function createDemoConnection(): Connection {
       );
       return ok();
     },
+    async deleteWorkspace(workspaceId) {
+      setState({
+        ...state,
+        workspaces: state.workspaces.filter(
+          (workspace) => workspace.id !== workspaceId || !workspace.archivedAt,
+        ),
+      });
+    },
+    async renameWorkspace(workspaceId, label) {
+      setState(
+        withWorkspace(state, workspaceId, (workspace) => ({
+          ...workspace,
+          label: label.trim() || null,
+        })),
+      );
+    },
     async listBranches() {
-      return [DEMO_BASE_BRANCH];
+      return DEMO_BRANCHES;
+    },
+    async setBaseBranch(workspaceId, branch) {
+      setState(
+        withWorkspace(state, workspaceId, (workspace) => ({
+          ...workspace,
+          baseBranch: branch,
+        })),
+      );
     },
     async listPullRequests(repoId) {
       return world.inbox
