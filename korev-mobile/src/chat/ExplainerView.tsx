@@ -19,6 +19,7 @@ import {
   type CodeChange,
   type Explainer,
   type ExplainerContent,
+  type ExplainerRef,
   type FilePatch,
   type RiskLevel,
 } from '../../../korev-desktop/src/shared/explainer';
@@ -31,6 +32,7 @@ import type {
   ChatSession,
 } from '../../../korev-desktop/src/shared/model';
 import { attempt } from '../attempt';
+import { BriefingPlayer } from './BriefingPlayer';
 import { Loading } from '../Offline';
 import { useConnection } from '../korev';
 import { MONO_FONT, useTheme, type Theme } from '../theme';
@@ -246,6 +248,13 @@ function riskColors(theme: Theme, level: RiskLevel) {
   return { border: theme.riskLow, background: theme.riskLowSubtle };
 }
 
+function bannerMessage(ref: ExplainerRef, stale: boolean): string {
+  if (ref.status === 'failed')
+    return `The last update failed: ${ref.error ?? ''}`;
+  if (stale) return 'This change moved on since this explanation was written.';
+  return 'Update this explanation to get a briefing you can listen to.';
+}
+
 function Banner({
   session,
   explainer,
@@ -268,18 +277,15 @@ function Banner({
   if (ref.status === 'writing')
     return <Text style={styles.bannerNeutral}>Updating the explanation…</Text>;
   const stale = latestRevision !== null && latestRevision !== ref.revision;
-  if (ref.status !== 'failed' && !stale) return null;
+  const silent = !explainer.content?.briefing;
+  if (ref.status !== 'failed' && !stale && !silent) return null;
   return (
     <View
       style={
         ref.status === 'failed' ? styles.bannerDanger : styles.bannerWarning
       }
     >
-      <Text style={styles.bannerText}>
-        {ref.status === 'failed'
-          ? `The last update failed: ${ref.error ?? ''}`
-          : 'This change moved on since this explanation was written.'}
-      </Text>
+      <Text style={styles.bannerText}>{bannerMessage(ref, stale)}</Text>
       <Button
         label={ref.status === 'failed' ? 'Try again' : 'Update'}
         variant="secondary"
@@ -337,6 +343,7 @@ function Explanation({
           </Text>
         ) : null}
       </View>
+      {content.briefing ? <BriefingPlayer briefing={content.briefing} /> : null}
       <View style={styles.card}>
         <Text style={styles.overlineAccent}>IN ONE SENTENCE</Text>
         <RichText

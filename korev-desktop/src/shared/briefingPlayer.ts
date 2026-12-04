@@ -1,6 +1,7 @@
 import type { BriefingTrack } from './explainer';
 
 export const BRIEFING_RATES = [1, 1.25, 1.5] as const;
+const WORDS_PER_MINUTE = 160;
 
 export interface SpeechOptions {
   rate: number;
@@ -36,6 +37,20 @@ export function sentences(text: string): string[] {
   return (text.match(SENTENCE) ?? [])
     .map((sentence) => sentence.trim())
     .filter(Boolean);
+}
+
+export function minutesToListen(tracks: BriefingTrack[], rate: number): number {
+  const words = tracks
+    .map((track) => track.text)
+    .join(' ')
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(1, Math.round(words / WORDS_PER_MINUTE / rate));
+}
+
+export function nextRate(rate: number): number {
+  const index = BRIEFING_RATES.findIndex((entry) => entry === rate);
+  return BRIEFING_RATES[(index + 1) % BRIEFING_RATES.length];
 }
 
 const STOPPED: PlayerState = { track: 0, sentence: 0, playing: false, rate: 1 };

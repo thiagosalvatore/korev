@@ -1,28 +1,13 @@
 import { useMemo } from 'react';
 import { Button, cn, Icon, IconButton } from '../../design-system';
-import { BRIEFING_RATES } from '../../shared/briefingPlayer';
+import { minutesToListen, nextRate } from '../../shared/briefingPlayer';
 import { briefingTrack, type Briefing } from '../../shared/explainer';
 import { useBriefingPlayer } from './speech';
-
-const WORDS_PER_MINUTE = 160;
-
-function minutesToListen(text: string, rate: number): number {
-  const words = text.split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / WORDS_PER_MINUTE / rate));
-}
-
-function nextRate(rate: number): number {
-  const index = BRIEFING_RATES.findIndex((entry) => entry === rate);
-  return BRIEFING_RATES[(index + 1) % BRIEFING_RATES.length];
-}
 
 export function BriefingPlayer({ briefing }: { briefing: Briefing }) {
   const tracks = useMemo(() => briefingTrack(briefing), [briefing]);
   const { player, state } = useBriefingPlayer(tracks, briefing.language);
-  const minutes = minutesToListen(
-    tracks.map((track) => track.text).join(' '),
-    state.rate,
-  );
+  const minutes = minutesToListen(tracks, state.rate);
 
   function listenFrom(track: number) {
     player.jump(track);
