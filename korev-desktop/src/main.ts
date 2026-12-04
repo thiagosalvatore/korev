@@ -60,6 +60,7 @@ const TRAFFIC_LIGHT_POSITION = { x: 16, y: 16 };
 const DEV_ICON_PATH = '../../assets/icon.png';
 const DEV_USER_DATA_DIR = 'Korev Dev';
 const COMMAND_EVENT = 'command';
+const FALLBACK_LANGUAGE = 'en-US';
 const FINISHED_SOUND = '/System/Library/Sounds/Glass.aiff';
 const SOUND_EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'aiff', 'aif', 'caf'];
 const TAILNET_STATE_DIR = 'tailscale';
@@ -433,6 +434,7 @@ async function createKorevApp(): Promise<Korev> {
     isWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,
     setBadge: (count) => app.setBadgeCount(count),
     keepAwake,
+    systemLanguage: app.getPreferredSystemLanguages()[0] ?? FALLBACK_LANGUAGE,
     now: () => new Date(),
     newId: () => randomUUID(),
     chooseDirectory,

@@ -3,6 +3,16 @@ import type { Result } from './model';
 
 export const EXPLAINER_FENCE = 'korev-explainer';
 export const RISK_LEVELS = ['high', 'medium', 'low'] as const;
+export const DEFAULT_BRIEFING_FOCUS = [
+  'Architectural decisions',
+  'Scalability',
+  'Clean code',
+  'DRY',
+  'Edge cases and error handling',
+  'Tests',
+  'Security',
+].join(', ');
+export const SYSTEM_BRIEFING_LANGUAGE = '';
 
 export type RiskLevel = (typeof RISK_LEVELS)[number];
 
@@ -55,6 +65,27 @@ export interface Risk {
   file?: string;
 }
 
+export interface BriefingChapter {
+  focus: string;
+  script: string;
+  file?: string;
+}
+
+export interface Briefing {
+  overview: string;
+  howItWorks: string;
+  toOwnIt: string;
+  chapters: BriefingChapter[];
+  outro: string;
+  language?: string;
+}
+
+export interface BriefingTrack {
+  title: string;
+  text: string;
+  file?: string;
+}
+
 export interface ExplainerContent {
   headline: string;
   summary: string;
@@ -67,6 +98,7 @@ export interface ExplainerContent {
   routine: { file: string; reason: string }[];
   glossary: { term: string; meaning: string }[];
   layers?: LayerSummary[];
+  briefing?: Briefing;
 }
 
 export interface Explainer {
@@ -183,6 +215,34 @@ function risk(value: unknown, at: string): Risk {
   return parsed;
 }
 
+function spoken(value: unknown, at: string): string {
+  const said = text(value, at);
+  if (said.trim()) return said;
+  throw new ShapeError(`${at} must not be empty`);
+}
+
+function briefingChapter(value: unknown, at: string): BriefingChapter {
+  const entry = record(value, at);
+  const chapter: BriefingChapter = {
+    focus: spoken(entry.focus, `${at}.focus`),
+    script: spoken(entry.script, `${at}.script`),
+  };
+  const file = optionalText(entry.file, `${at}.file`);
+  if (file) chapter.file = file;
+  return chapter;
+}
+
+function briefing(value: unknown): Briefing {
+  const entry = record(value, 'briefing');
+  return {
+    overview: spoken(entry.overview, 'briefing.overview'),
+    howItWorks: spoken(entry.howItWorks, 'briefing.howItWorks'),
+    toOwnIt: spoken(entry.toOwnIt, 'briefing.toOwnIt'),
+    chapters: list(entry.chapters, 'briefing.chapters', briefingChapter),
+    outro: spoken(entry.outro, 'briefing.outro'),
+  };
+}
+
 function pair<K extends string, V extends string>(key: K, value: V) {
   return (entry: unknown, at: string) => {
     const fields = record(entry, at);
@@ -208,10 +268,25 @@ function content(value: unknown): ExplainerContent {
     questions: list(root.questions, 'questions', text),
     routine: list(root.routine, 'routine', pair('file', 'reason')),
     glossary: list(root.glossary, 'glossary', pair('term', 'meaning')),
+    briefing: briefing(root.briefing),
   };
   if (root.layers !== undefined && root.layers !== null)
     parsed.layers = list(root.layers, 'layers', layerSummary);
   return parsed;
+}
+
+export function briefingTrack(briefing: Briefing): BriefingTrack[] {
+  return [
+    { title: 'What this PR does', text: briefing.overview },
+    { title: 'How it works', text: briefing.howItWorks },
+    { title: 'What you need to know to own it', text: briefing.toOwnIt },
+    ...briefing.chapters.map((chapter) => ({
+      title: chapter.focus,
+      text: chapter.script,
+      file: chapter.file,
+    })),
+    { title: 'Wrap-up', text: briefing.outro },
+  ];
 }
 
 function fencePattern(fence: string): RegExp {

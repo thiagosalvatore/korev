@@ -1,9 +1,11 @@
 import { patchSignature } from '../shared/diff';
 import {
+  DEFAULT_BRIEFING_FOCUS,
   EXPLAINER_FENCE,
   parseExplainer,
   stackPatch,
   type Explainer,
+  type ExplainerContent,
   type ExplainerOpened,
   type ExplainerRef,
   type ExplainerTarget,
@@ -45,7 +47,14 @@ const SHAPE = `{
   "risks": [{ "level": "high | medium | low", "title": "Short title", "explanation": "What to check and why.", "file": "path/in/the/diff.ts" }],
   "questions": ["A question the reviewer could ask the author."],
   "routine": [{ "file": "package-lock.json", "reason": "Why a reviewer can skim it." }],
-  "glossary": [{ "term": "A technical word you used", "meaning": "What it means, in one sentence." }]
+  "glossary": [{ "term": "A technical word you used", "meaning": "What it means, in one sentence." }],
+  "briefing": {
+    "overview": "30 to 45 seconds, spoken: what the product or system did before, what it does now, and who notices. For a listener who has never seen this code.",
+    "howItWorks": "The picture a new owner needs in their head, told as a story: when this happens, this part does that, then hands off to the next.",
+    "toOwnIt": "What someone maintaining this must know: decisions that are not obvious, hidden assumptions, where it breaks first, what is now hard to change, and the one file to read first.",
+    "chapters": [{ "focus": "One of the focus areas, as named in the prompt", "script": "What is wrong or right, then why, then where.", "file": "path/in/the/diff.ts" }],
+    "outro": "One sentence naming the focus areas with nothing notable, then the one or two questions most worth asking the author."
+  }
 }`;
 
 const GUIDE = [
@@ -66,6 +75,13 @@ const GUIDE = [
   '- Risks are things a reviewer should check by hand: changed behaviour, data, security, missing tests. Say when you are not sure. Do not comment on style.',
   '- Questions are what the reviewer should ask the author.',
   '- "pr" and "layers" are only for a stack of pull requests. Leave them out for one pull request or a branch.',
+  '',
+  'The briefing is read aloud to a teammate who must understand this change well enough to maintain it. They listen to it instead of reading the diff:',
+  '- Write spoken sentences. No Markdown, no backticks, no lists, no code, no line numbers.',
+  '- Say names from the code and file paths only when the listener needs them to find something. Put the path in "file" instead of reading it out.',
+  '- Keep names from the code out of the overview. Explain any technical word in a few plain words the first time you use it.',
+  '- Write a chapter only for a focus area with something worth saying. Put the worst news first.',
+  '- Aim for three to four minutes in total.',
   '',
   `End your reply with exactly one fenced block that starts with \`\`\`${EXPLAINER_FENCE} and holds JSON in this shape:`,
   '',
@@ -173,26 +189,53 @@ function stackOf(layers: PrView[]): StackLayer[] | undefined {
   return layers.map(({ number, title, url }) => ({ number, title, url }));
 }
 
+function focusAreas(focus: string): string[] {
+  return focus
+    .split(/[,\n]/)
+    .map((area) => area.trim())
+    .filter(Boolean);
+}
+
+function focusLine(focus: string): string {
+  const chosen = focusAreas(focus);
+  const areas = chosen.length ? chosen : focusAreas(DEFAULT_BRIEFING_FOCUS);
+  return `In the briefing, cover these focus areas, in this order: ${areas.join('; ')}.`;
+}
+
+function briefingLines(focus: string, language: string): string[] {
+  return [
+    focusLine(focus),
+    `Write the briefing in ${language}. Keep names from the code, file paths and quoted identifiers as they are.`,
+  ];
+}
+
 function followGuide(guidePath: string): string {
   return `Follow the instructions in ${guidePath} and end your reply with the ${EXPLAINER_FENCE} block they describe.`;
 }
 
-export function explainerPrompt(
+function explainerPrompt(
   target: ExplainerTarget,
   subject: Subject,
   patchPath: string,
   guidePath: string,
+  briefing: string[],
 ): string {
   return [
     describeSubject(target, subject),
     `The whole diff is in ${patchPath}. Read all of it, in parts if it is long. Read the code around it in the checkout when you need more context.`,
+    ...briefing,
     followGuide(guidePath),
   ].join('\n');
 }
 
-function updatePrompt(patchPath: string, guidePath: string): string {
+function updatePrompt(
+  patchPath: string,
+  guidePath: string,
+  briefing: string[],
+): string {
   return [
     `The change has moved on. The new diff is in ${patchPath}. Read it again and explain the whole change again.`,
+    ...briefing,
     followGuide(guidePath),
   ].join('\n');
 }
@@ -214,6 +257,17 @@ export function createExplainers(
   host: ExplainerHost,
 ): Explainers {
   const repairing = new Set<string>();
+
+  function briefingLanguage(): string {
+    return ctx.store.state.settings.briefingLanguage || ctx.deps.systemLanguage;
+  }
+
+  function briefingRequest(): string[] {
+    return briefingLines(
+      ctx.store.state.settings.briefingFocus,
+      briefingLanguage(),
+    );
+  }
 
   async function gh(cwd: string, args: string[]): Promise<string> {
     const result = await ctx.deps.run('gh', args, {
@@ -449,6 +503,7 @@ export function createExplainers(
         found,
         ctx.store.explainerPatchPath(session.id),
         guidePath,
+        briefingRequest(),
       ),
     );
     if (!sent.ok) return sent;
@@ -487,8 +542,20 @@ export function createExplainers(
     ctx.emitState();
     return sendTo(
       session,
-      updatePrompt(ctx.store.explainerPatchPath(sessionId), guidePath),
+      updatePrompt(
+        ctx.store.explainerPatchPath(sessionId),
+        guidePath,
+        briefingRequest(),
+      ),
     );
+  }
+
+  function withLanguage(content: ExplainerContent): ExplainerContent {
+    if (!content.briefing) return content;
+    return {
+      ...content,
+      briefing: { ...content.briefing, language: briefingLanguage() },
+    };
   }
 
   function settle(session: ChatSession, ref: ExplainerRef, error?: string) {
@@ -507,7 +574,7 @@ export function createExplainers(
       repairing.delete(session.id);
       ctx.background(
         ctx.store
-          .saveExplainerContent(session.id, parsed.value)
+          .saveExplainerContent(session.id, withLanguage(parsed.value))
           .then(() => settle(session, ref)),
       );
       return;

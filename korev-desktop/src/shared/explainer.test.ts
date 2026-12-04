@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  briefingTrack,
   changedFiles,
   findFilePatch,
   stackPatch,
@@ -35,6 +36,19 @@ const CONTENT: ExplainerContent = {
   questions: ['Which countries were tested?'],
   routine: [{ file: 'package-lock.json', reason: 'Lockfile update.' }],
   glossary: [{ term: 'subtotal', meaning: 'The price before tax.' }],
+  briefing: {
+    overview: 'Invoices used to show one number. Now they show the tax too.',
+    howItWorks: 'When someone checks out, the tax is worked out per line.',
+    toOwnIt: 'Rounding happens per line, not per invoice.',
+    chapters: [
+      {
+        focus: 'Edge cases',
+        script: 'A zero price still gets a tax line.',
+        file: 'src/tax.ts',
+      },
+    ],
+    outro: 'Nothing notable on scalability. Ask which countries were tested.',
+  },
 };
 
 function reply(json: unknown) {
@@ -95,6 +109,36 @@ describe('parseExplainer', () => {
 
   it('rejects an explanation without a walkthrough', () => {
     expect(parseExplainer(reply({ ...CONTENT, tour: [] })).ok).toBe(false);
+  });
+
+  it('rejects a briefing chapter without a script', () => {
+    const briefing = { ...CONTENT.briefing, chapters: [{ focus: 'DRY' }] };
+    expect(parseExplainer(reply({ ...CONTENT, briefing }))).toEqual({
+      ok: false,
+      message: 'briefing.chapters[0].script must be text',
+    });
+  });
+
+  it('rejects a briefing with an empty overview', () => {
+    const briefing = { ...CONTENT.briefing, overview: '  ' };
+    expect(parseExplainer(reply({ ...CONTENT, briefing }))).toEqual({
+      ok: false,
+      message: 'briefing.overview must not be empty',
+    });
+  });
+});
+
+describe('briefingTrack', () => {
+  it('plays what the change is and how to own it before the focus areas', () => {
+    expect(
+      briefingTrack(CONTENT.briefing!).map((track) => track.title),
+    ).toEqual([
+      'What this PR does',
+      'How it works',
+      'What you need to know to own it',
+      'Edge cases',
+      'Wrap-up',
+    ]);
   });
 });
 

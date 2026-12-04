@@ -31,6 +31,7 @@ Press **Explain** in the **Changes** tab, or on the pull request card in the pul
 
 The chat opens on **Explanation**. It has:
 
+- **Listen**: a spoken briefing of the change, a few minutes long. See [Listen to an explanation](#listen-to-an-explanation).
 - **In one sentence**: what the change does for the people who use the product, with a short summary under it.
 - **Before** and **After**: how things behave without and with the change.
 - **How it works**: the parts of the change and how they connect. Click a box to read about it.
@@ -42,9 +43,28 @@ The chat opens on **Explanation**. It has:
 
 Switch to **Chat** to see the agent's work or to ask a question. A reply that holds a new explanation, for example after "explain it more simply", replaces the one you see.
 
+## Listen to an explanation
+
+Each explanation comes with a short briefing that Korev reads aloud. Listen to it in place of reading the diff. It is written to make you able to maintain the change, not only to approve it. It has these chapters:
+
+1. **What this PR does**, in simple words, for someone who does not know the code.
+2. **How it works**: the parts of the change and the order they run in.
+3. **What you need to know to own it**: decisions that are not obvious, hidden assumptions, where it breaks first, and the file to read first.
+4. One chapter for each focus area that has something to say, with the worst news first.
+5. **Wrap-up**: the focus areas with nothing to report, and the questions to ask the author.
+
+Press **Play** to start. Click a chapter to go to it, or use the arrows next to **Play**. The speed button changes between 1×, 1.25× and 1.5×. When a chapter is about one file, the file shows next to the chapter's name.
+
+Set what the briefing covers in **Settings → Models**:
+
+- **Audio briefing focus**: the review areas, in order, with commas between them. The default is architectural decisions, scalability, clean code, DRY, edge cases and error handling, tests, and security. Clear the field to go back to the default.
+- **Audio briefing language**: the language of the briefing. The list shows the languages that have a voice on your Mac. **Same as this Mac** uses your system language. Code names and file paths stay as they are.
+
+A new setting applies the next time Korev writes the explanation. Press **Update** to write it again. Explanations written before Korev had briefings show an **Update** button in place of the player.
+
 ## On your phone
 
-In the [phone app](./use-korev-from-your-phone.mdx), a chat with an explanation opens on it, with the same sections. Tap a step to open it, and tap an underlined word to see its meaning. Switch to **Chat** to ask a question.
+In the [phone app](./use-korev-from-your-phone.mdx), a chat with an explanation opens on it, with the same sections. The **Listen** card plays the briefing on the phone, so you can listen away from your desk. Tap a step to open it, and tap an underlined word to see its meaning. Switch to **Chat** to ask a question.
 
 - Tap **Explain** on the pull request bar of a workspace to explain its changes.
 - Tap the pull request icon on the **Ask** tab, tap a pull request that waits for your review or that you opened, then tap **Explain**.

@@ -18,7 +18,11 @@ import {
   type Settings,
   type Workspace,
 } from '../shared/model';
-import type { ExplainerContent } from '../shared/explainer';
+import {
+  DEFAULT_BRIEFING_FOCUS,
+  SYSTEM_BRIEFING_LANGUAGE,
+  type ExplainerContent,
+} from '../shared/explainer';
 import { ALL_DAYS } from '../shared/schedule';
 import type { FileSystem } from './file-system';
 import { DEFAULT_REMOTE_PORT } from './remote-server';
@@ -96,6 +100,8 @@ export function defaultSettings(home: string): Settings {
     defaultPlanMode: false,
     reviewModel: null,
     explainModel: null,
+    briefingFocus: DEFAULT_BRIEFING_FOCUS,
+    briefingLanguage: SYSTEM_BRIEFING_LANGUAGE,
     autoRenameBranches: true,
     queueWhileRunning: true,
     deleteBranchOnArchive: false,

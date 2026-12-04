@@ -21,6 +21,11 @@ beforeEach(() => {
     call: vi.fn(async () => null),
     on: () => () => {},
   } as unknown as Window['korev'];
+  vi.stubGlobal('speechSynthesis', {
+    getVoices: () => [{ lang: 'pt-BR' }, { lang: 'en-US' }, { lang: 'pt-BR' }],
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  });
 });
 
 const STATE = {
@@ -44,6 +49,8 @@ const STATE = {
     defaultEffort: { claude: 'high', codex: 'medium' },
     reviewModel: null,
     explainModel: null,
+    briefingFocus: '',
+    briefingLanguage: '',
     loadout: [],
     toolApprovals: false,
     askFollowsToolApprovals: false,
@@ -75,6 +82,22 @@ describe('Agents settings', () => {
           effort: 'high',
         },
       },
+    ]);
+  });
+
+  it('offers the languages of the voices on this Mac for the audio briefing', () => {
+    render(<SettingsPage state={STATE} section="models" />);
+    const select = screen.getByLabelText('Audio briefing language');
+
+    fireEvent.change(select, { target: { value: 'pt-BR' } });
+
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.getAttribute('value')),
+    ).toEqual(['', 'en-US', 'pt-BR']);
+    expect(window.korev.call).toHaveBeenCalledWith('updateSettings', [
+      { briefingLanguage: 'pt-BR' },
     ]);
   });
 

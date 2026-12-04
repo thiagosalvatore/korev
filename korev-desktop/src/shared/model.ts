@@ -707,6 +707,8 @@ export interface Settings {
   defaultPlanMode: boolean;
   reviewModel: ModelSetting | null;
   explainModel: ModelSetting | null;
+  briefingFocus: string;
+  briefingLanguage: string;
   autoRenameBranches: boolean;
   queueWhileRunning: boolean;
   deleteBranchOnArchive: boolean;

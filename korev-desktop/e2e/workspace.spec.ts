@@ -65,6 +65,30 @@ async function waitForAgentsToFinish(window: Page) {
   await expect.poll(() => runningAgents(window)).toBe(0);
 }
 
+type SpeechRecorder = { spokenSentences: string[] };
+
+async function recordSpeech(window: Page) {
+  await window.evaluate(() => {
+    const recorder = globalThis as unknown as SpeechRecorder;
+    recorder.spokenSentences = [];
+    Object.defineProperty(globalThis, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speak: (utterance: SpeechSynthesisUtterance) =>
+          recorder.spokenSentences.push(utterance.text),
+        cancel: () => undefined,
+        getVoices: () => [],
+      },
+    });
+  });
+}
+
+function spokenSentences(window: Page): Promise<string[]> {
+  return window.evaluate(
+    () => (globalThis as unknown as SpeechRecorder).spokenSentences,
+  );
+}
+
 async function pickRepositories(window: Page, names: string[]) {
   const first = window.getByRole('checkbox', { name: names[0] });
   if (!(await first.isVisible()))
@@ -1043,6 +1067,21 @@ test('explains the changes of a workspace step by step', async () => {
       .getByRole('region', { name: 'Look closely' })
       .scrollIntoViewIfNeeded();
     await snap(window, '14b-explainer-walkthrough');
+
+    await recordSpeech(window);
+    const briefing = main.getByRole('region', { name: 'Audio briefing' });
+    await briefing.getByRole('button', { name: 'Play' }).click();
+    await briefing.getByRole('button', { name: 'Next chapter' }).click();
+    await expect(
+      briefing.getByRole('button', { name: /How it works/ }),
+    ).toHaveAttribute('aria-current', 'step');
+    expect(await spokenSentences(window)).toEqual([
+      'The README used to show only the project name.',
+      'Someone opens the README, finds the install section and runs three commands in order.',
+    ]);
+    await briefing.scrollIntoViewIfNeeded();
+    await snap(window, '14c-explainer-briefing');
+    await briefing.getByRole('button', { name: 'Pause' }).click();
 
     await main.getByRole('button', { name: 'Got it, next step' }).click();
     await expect(main.getByText('1 of 2 understood')).toBeVisible();
