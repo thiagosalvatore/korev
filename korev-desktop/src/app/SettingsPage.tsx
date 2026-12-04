@@ -51,6 +51,11 @@ import {
 import { api } from './bridge';
 import { modelChoices } from '../shared/format';
 import { DRAG_REGION, TRAFFIC_LIGHT_GUTTER } from './layout';
+import { languageName, useVoiceLanguages } from './explainer/speech';
+import {
+  DEFAULT_BRIEFING_FOCUS,
+  SYSTEM_BRIEFING_LANGUAGE,
+} from '../shared/explainer';
 import { QrCode } from './QrCode';
 import { reportFailure, toast } from './ui/toast';
 import { setUi, useUi } from './ui-store';
@@ -148,18 +153,20 @@ function TextSetting({
   value,
   placeholder,
   mono,
+  className = 'w-72',
   onSave,
 }: {
   value: string;
   placeholder?: string;
   mono?: boolean;
+  className?: string;
   onSave: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
     <Input
-      className="w-72"
+      className={className}
       mono={mono}
       value={draft}
       placeholder={placeholder}
@@ -598,6 +605,18 @@ function Models({ state }: { state: AppState }) {
         title="Explain model"
         description="Writes explanations of pull requests and changes. Same as chats uses the default agent and its model."
       />
+      <Row
+        title="Audio briefing focus"
+        description="What the spoken briefing of an explanation reviews, in this order. Separate areas with commas."
+      >
+        <TextSetting
+          className="w-96"
+          value={settings.briefingFocus}
+          placeholder={DEFAULT_BRIEFING_FOCUS}
+          onSave={(briefingFocus) => update({ briefingFocus })}
+        />
+      </Row>
+      <BriefingLanguage value={settings.briefingLanguage} />
       <Loadout state={state} />
       <Row
         title="Start chats in plan mode"
@@ -613,6 +632,32 @@ function Models({ state }: { state: AppState }) {
 }
 
 const SAME_AS_CHATS = '';
+
+function BriefingLanguage({ value }: { value: string }) {
+  const voices = useVoiceLanguages();
+  const languages =
+    value && !voices.includes(value) ? [value, ...voices] : voices;
+  return (
+    <Row
+      title="Audio briefing language"
+      description="The language the briefing is written and read in."
+    >
+      <Select
+        ariaLabel="Audio briefing language"
+        className="w-56"
+        options={[
+          { value: SYSTEM_BRIEFING_LANGUAGE, label: 'Same as this Mac' },
+          ...languages.map((code) => ({
+            value: code,
+            label: languageName(code),
+          })),
+        ]}
+        value={value}
+        onChange={(briefingLanguage) => update({ briefingLanguage })}
+      />
+    </Row>
+  );
+}
 
 type ModelSettingKey = 'reviewModel' | 'explainModel';
 

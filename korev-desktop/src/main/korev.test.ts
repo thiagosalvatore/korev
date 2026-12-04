@@ -50,6 +50,7 @@ const INSTALLED_RELEASE: Release = {
 
 const FAKE_AGENT_BIN = path.resolve(__dirname, '../../test-support/bin');
 const KOREV_CLI_DIR = path.resolve(__dirname, '../../cli');
+const SYSTEM_LANGUAGE = 'en-GB';
 const WAIT_TIMEOUT_MS = 10_000;
 const TEST_TIMEOUT_MS = 30_000;
 
@@ -318,6 +319,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       isWindowFocused: () => windowFocused,
       setBadge: () => undefined,
       keepAwake,
+      systemLanguage: SYSTEM_LANGUAGE,
       now: () => new Date(Date.now() + clockOffsetMs),
       newId: () => randomUUID(),
       chooseDirectory: async () => chosenDirectory,
@@ -1881,6 +1883,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(ready.patch).toContain('+Install it.');
     expect(ready.patch).toContain('+++ b/NOTES.md');
     expect(ready.latestRevision).toBe(ready.ref.revision);
+    expect(ready.content?.briefing?.language).toBe(SYSTEM_LANGUAGE);
 
     await writeFile(
       path.join(workspace.path, 'README.md'),
@@ -1894,6 +1897,31 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     const fresh = await waitForExplainer(started.value.sessionId, 'ready');
     expect(fresh.patch).toContain('+Install it now.');
     expect(fresh.latestRevision).toBe(fresh.ref.revision);
+  });
+
+  it('asks for the audio briefing in the chosen language and focus areas', async () => {
+    await korev.api.updateSettings({
+      briefingFocus: 'Error handling\n\nTests\n',
+      briefingLanguage: 'pt-BR',
+    });
+    const workspace = await createWorkspace();
+    await writeFile(path.join(workspace.path, 'NOTES.md'), 'draft\n');
+
+    const started = await korev.api.startExplainer({
+      kind: 'workspace',
+      workspaceId: workspace.id,
+    });
+    if (!started.ok) throw new Error(started.message);
+    const ready = await waitForExplainer(started.value.sessionId, 'ready');
+
+    const [prompt] = (await korev.api.transcript(started.value.sessionId))
+      .filter((item) => item.kind === 'user')
+      .map((item) => (item.kind === 'user' ? item.text : ''));
+    expect(prompt).toContain(
+      'cover these focus areas, in this order: Error handling; Tests.',
+    );
+    expect(prompt).toContain('Write the briefing in pt-BR.');
+    expect(ready.content?.briefing?.language).toBe('pt-BR');
   });
 
   it('explains a pull request in an Ask chat and reopens it for the same commit', async () => {

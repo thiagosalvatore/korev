@@ -36,6 +36,7 @@ export interface CoreDeps {
   isWindowFocused(): boolean;
   setBadge(count: number): void;
   keepAwake(on: boolean): void;
+  systemLanguage: string;
   now(): Date;
   newId(): string;
 }

@@ -1,5 +1,9 @@
 import { parseUnifiedDiff } from '../../korev-desktop/src/shared/diff';
 import {
+  DEFAULT_BRIEFING_FOCUS,
+  SYSTEM_BRIEFING_LANGUAGE,
+} from '../../korev-desktop/src/shared/explainer';
+import {
   CLAUDE_MODELS,
   DEFAULT_EFFORT,
   EMPTY_SCRIPTS,
@@ -243,6 +247,8 @@ const SETTINGS: Settings = {
   defaultPlanMode: false,
   reviewModel: null,
   explainModel: null,
+  briefingFocus: DEFAULT_BRIEFING_FOCUS,
+  briefingLanguage: SYSTEM_BRIEFING_LANGUAGE,
   autoRenameBranches: true,
   queueWhileRunning: true,
   deleteBranchOnArchive: false,

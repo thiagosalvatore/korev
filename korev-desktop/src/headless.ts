@@ -112,6 +112,7 @@ function headlessDeps(
     isWindowFocused: () => false,
     setBadge() {},
     keepAwake() {},
+    systemLanguage: Intl.DateTimeFormat().resolvedOptions().locale,
     now: () => new Date(),
     newId: () => randomUUID(),
     chooseDirectory: async () => null,
