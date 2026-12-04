@@ -2,6 +2,8 @@ import type { BriefingTrack } from './explainer';
 
 export const BRIEFING_RATES = [1, 1.25, 1.5] as const;
 const WORDS_PER_MINUTE = 160;
+export const VOICE_SETTINGS_URL =
+  'x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent';
 
 export interface SpeechOptions {
   rate: number;

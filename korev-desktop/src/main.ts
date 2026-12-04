@@ -31,7 +31,12 @@ import { parseKorevLink, type NewWorkspaceLink } from './shared/korev-link';
 import type { AppCommand, Result, WindowBounds } from './shared/model';
 import trayIconUrl from '../assets/trayTemplate@2x.png?inline';
 import { appMenuTemplate } from './main/app-menu';
-import { isAppUrl, isWebUrl, type AppOrigin } from './main/app-origin';
+import {
+  canOpenExternally,
+  isAppUrl,
+  isWebUrl,
+  type AppOrigin,
+} from './main/app-origin';
 import { runProcess } from './main/command-runner';
 import { errorMessage, type Notice } from './main/context';
 import { nodeFileSystem } from './main/file-system';
@@ -455,7 +460,7 @@ async function createKorevApp(): Promise<Korev> {
         },
       ]).popup(),
     openExternal: async (url) => {
-      if (isWebUrl(url)) await shell.openExternal(url);
+      if (canOpenExternally(url)) await shell.openExternal(url);
     },
     applyTheme: (theme) => {
       nativeTheme.themeSource = theme;

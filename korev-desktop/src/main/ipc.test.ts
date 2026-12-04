@@ -1,7 +1,13 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { CALL_CHANNEL } from '../shared/api';
-import { isAppUrl, isWebUrl, type AppOrigin } from './app-origin';
+import { VOICE_SETTINGS_URL } from '../shared/briefingPlayer';
+import {
+  canOpenExternally,
+  isAppUrl,
+  isWebUrl,
+  type AppOrigin,
+} from './app-origin';
 import {
   registerIpcHandlers,
   UnknownMethodError,
@@ -70,5 +76,14 @@ describe('app origin', () => {
     expect(isWebUrl('https://github.com/acme/api/pull/1')).toBe(true);
     expect(isWebUrl('file:///etc/passwd')).toBe(false);
     expect(isWebUrl('javascript:alert(1)')).toBe(false);
+  });
+
+  it('opens the voice settings but no other system settings pane', () => {
+    expect(canOpenExternally(VOICE_SETTINGS_URL)).toBe(true);
+    expect(
+      canOpenExternally(
+        'x-apple.systempreferences:com.apple.preference.security',
+      ),
+    ).toBe(false);
   });
 });

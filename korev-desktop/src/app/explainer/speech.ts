@@ -27,6 +27,7 @@ const NOVELTY_VOICES = new Set([
   'Zarvox',
 ]);
 const ELOQUENCE_VOICE = /\(.*\(/;
+const LAST_NATURAL_RANK = 1;
 
 function voiceRank({ name }: SpeechSynthesisVoice): number {
   if (name.includes('(Premium)')) return 0;
@@ -34,6 +35,10 @@ function voiceRank({ name }: SpeechSynthesisVoice): number {
   if (NOVELTY_VOICES.has(name)) return 4;
   if (ELOQUENCE_VOICE.test(name)) return 3;
   return 2;
+}
+
+export function isNaturalVoice(voice: SpeechSynthesisVoice | null): boolean {
+  return voice !== null && voiceRank(voice) <= LAST_NATURAL_RANK;
 }
 
 export function bestVoice(
@@ -48,19 +53,26 @@ export function bestVoice(
   return spoken.toSorted((a, b) => voiceRank(a) - voiceRank(b))[0] ?? null;
 }
 
-function voiceLanguages(): string[] {
-  const languages = speechSynthesis.getVoices().map((voice) => voice.lang);
-  return [...new Set(languages)].sort();
-}
-
-export function useVoiceLanguages(): string[] {
-  const [languages, setLanguages] = useState(voiceLanguages);
+function useVoices(): SpeechSynthesisVoice[] {
+  const [voices, setVoices] = useState(() => speechSynthesis.getVoices());
   useEffect(() => {
-    const refresh = () => setLanguages(voiceLanguages());
+    const refresh = () => setVoices(speechSynthesis.getVoices());
     speechSynthesis.addEventListener('voiceschanged', refresh);
     return () => speechSynthesis.removeEventListener('voiceschanged', refresh);
   }, []);
-  return languages;
+  return voices;
+}
+
+export function useVoiceLanguages(): string[] {
+  const voices = useVoices();
+  return useMemo(
+    () => [...new Set(voices.map((voice) => voice.lang))].sort(),
+    [voices],
+  );
+}
+
+export function useHasNaturalVoice(language: string): boolean {
+  return isNaturalVoice(bestVoice(useVoices(), language));
 }
 
 export function languageName(code: string): string {

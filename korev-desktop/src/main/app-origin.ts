@@ -1,3 +1,5 @@
+import { VOICE_SETTINGS_URL } from '../shared/briefingPlayer';
+
 const FILE_PROTOCOL = 'file:';
 const WEB_PROTOCOLS = new Set(['https:', 'http:']);
 
@@ -37,4 +39,8 @@ export function isAppUrl(url: string | undefined, origin: AppOrigin): boolean {
 export function isWebUrl(url: string): boolean {
   const parsed = parseUrl(url);
   return parsed !== null && WEB_PROTOCOLS.has(parsed.protocol);
+}
+
+export function canOpenExternally(url: string): boolean {
+  return isWebUrl(url) || url === VOICE_SETTINGS_URL;
 }
