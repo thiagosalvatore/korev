@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-04
+
+Your phone can now review changes, search, mention files, follow runs, manage automations and organize workspaces, and it stays fast with large repositories. The phone changes are in Korev for iPhone 1.6.0 and need Korev 0.42.0 on your Mac.
+
 ### New
 
 - **Start reviews from the korev command.** `korev review start --pr <number>` starts a review chat for a pull request, the same as **Review** on the Pull requests page. Ask Korev can now start reviews for a list of pull requests for you. If a pull request already has a review chat, Korev says so and does not start a second one.
@@ -20,6 +24,8 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 - **Phone slows down with large CI.** Korev no longer sends the phone every check of every pull request each time something changes. With hundreds of checks per pull request, each update was about 4 MB and the phone app froze. Now it is about 0.5 MB, and the phone loads a pull request's checks when you open them.
 - **One entry per Antigravity model.** The model menu showed each effort level of an Antigravity model as its own model, such as "Gemini 4 Hydrogen (Low)" and "Gemini 4 Hydrogen (High)". Korev now shows "Gemini 4 Hydrogen" once, and you pick the effort with the effort chip, as for Claude and Codex.
 - **Phone composer after the keyboard closes on Android.** On Android 16, when a system window such as the share sheet or a permission prompt closed the keyboard, the message box could stay two-thirds of the way up the screen with the chat showing below it. The message box now goes back to the bottom of the screen when the keyboard closes.
+- **Phone freezes with many workspaces.** With many workspaces on your Mac, the phone app could stop responding: the spinner never finished and taps did nothing. Large updates from the Mac no longer block the phone.
+- **Dark tab headers on Android.** In dark mode on Android, the Workspaces, Ask and Pull requests tabs had a white bar at the top that hid the title and the header icons. The bar is now dark.
 
 ## [0.41.0] - 2026-12-01
 
