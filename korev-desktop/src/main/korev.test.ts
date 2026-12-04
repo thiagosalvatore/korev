@@ -1991,6 +1991,44 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       expect.stringContaining('Use the house review skill.'),
     );
     expect(again).toEqual(started);
+    expect(
+      (await korev.api.getState()).askChats.some(
+        (entry) => entry.session.explainer,
+      ),
+    ).toBe(false);
+  });
+
+  it('explains the pull request next to its review when explaining reviews is on', async () => {
+    const repo = await addRepo();
+    await korev.api.updateSettings({ explainReviews: true });
+    openPr = {
+      number: 42,
+      url: 'https://github.com/acme/web/pull/42',
+      title: 'Add install steps',
+      state: 'OPEN',
+      headRefName: 'octo/install',
+      baseRefName: 'main',
+      headRefOid: 'abc123',
+    };
+    prDiff = README_PATCH;
+
+    const started = await korev.api.reviewPullRequest(repo.id, 42);
+    if (!started.ok) throw new Error(started.message);
+
+    const explaining = await vi.waitFor(async () => {
+      const found = (await korev.api.getState()).askChats.find(
+        (entry) => entry.session.explainer,
+      );
+      if (!found) throw new Error('no explainer chat yet');
+      return found;
+    });
+    const ready = await waitForExplainer(explaining.session.id, 'ready');
+
+    expect(ready.ref.target).toEqual({
+      kind: 'pr',
+      repoId: repo.id,
+      number: 42,
+    });
   });
 
   it('archives a review chat once you approve the pull request, and brings it back on the next review', async () => {

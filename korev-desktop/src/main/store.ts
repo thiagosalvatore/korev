@@ -107,6 +107,7 @@ export function defaultSettings(home: string): Settings {
     deleteBranchOnArchive: false,
     archiveOnMerge: false,
     archiveReviews: false,
+    explainReviews: false,
     reReviews: 'off',
     keepPrsReady: false,
     createPrWith: 'korev',
