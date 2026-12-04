@@ -32,6 +32,7 @@ import {
   getUi,
   setUi,
   tabKey,
+  updateExplainerUi,
   updateWorkspaceUi,
   type GridLayout,
   type GridPane,
@@ -370,6 +371,20 @@ export async function explainWorkspace(workspace: Workspace) {
 
 export function openPrPicker(purpose: PrPickerPurpose) {
   setUi({ prPicker: purpose });
+}
+
+export function openExplanation(state: AppState, sessionId: string) {
+  updateExplainerUi(sessionId, () => ({ mode: 'explainer' }));
+  const workspace = state.workspaces.find((ws) =>
+    ws.sessions.some((session) => session.id === sessionId),
+  );
+  if (workspace) {
+    selectWorkspace(workspace.id);
+    activateTab(workspace.id, tabKey({ kind: 'chat', sessionId }));
+    return;
+  }
+  const ask = state.askChats.find((entry) => entry.session.id === sessionId);
+  if (ask) openAsk(ask.id);
 }
 
 export async function explainPullRequest(repoId: string, number: number) {

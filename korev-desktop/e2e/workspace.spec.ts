@@ -1093,6 +1093,19 @@ test('explains the changes of a workspace step by step', async () => {
     );
 
     await main.getByRole('tab', { name: 'Chat' }).click();
+    const nowPlaying = window.getByRole('region', { name: 'Now playing' });
+    await expect(nowPlaying.getByText('How it works')).toBeVisible();
+    await nowPlaying.getByRole('button', { name: 'Play' }).click();
+    expect((await spokenSentences(window)).at(-1)).toBe(
+      'Someone opens the README, finds the install section and runs three commands in order.',
+    );
+    await snap(window, '14d-explainer-now-playing');
+    await nowPlaying.getByRole('button', { name: /How it works/ }).click();
+    await expect(briefing.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(nowPlaying).toBeHidden();
+    await main.getByRole('tab', { name: 'Chat' }).click();
+    await nowPlaying.getByRole('button', { name: 'Stop' }).click();
+    await expect(nowPlaying).toBeHidden();
     await main.getByRole('button', { name: /Explanation ready/ }).click();
     await expect(
       main.getByRole('article', { name: 'Step 2: Mention the CLI' }),

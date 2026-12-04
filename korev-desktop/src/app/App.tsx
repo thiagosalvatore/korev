@@ -9,6 +9,7 @@ import { AutomationsPage } from './AutomationsPage';
 import { BoardView } from './BoardView';
 import { api } from './bridge';
 import { CommandPalette } from './CommandPalette';
+import { NowPlaying } from './explainer/NowPlaying';
 import { PrPickerDialog } from './PrPickerDialog';
 import { PullRequestsPage } from './PullRequestsPage';
 import { paneCount, paneWorkspaceId } from './grid';
@@ -72,7 +73,11 @@ function Shell({ state }: { state: AppState }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-app text-fg-1">
-      {sidebar ? <Sidebar state={state} /> : null}
+      {sidebar ? (
+        <Sidebar state={state} />
+      ) : (
+        <NowPlaying state={state} placement="floating" />
+      )}
       {page.kind === 'settings' ? (
         <SettingsPage state={state} section={page.section} />
       ) : null}

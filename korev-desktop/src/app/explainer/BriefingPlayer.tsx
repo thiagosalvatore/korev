@@ -28,9 +28,22 @@ function NaturalVoiceHint({ language }: { language: string }) {
   );
 }
 
-export function BriefingPlayer({ briefing }: { briefing: Briefing }) {
+export function BriefingPlayer({
+  sessionId,
+  title,
+  briefing,
+}: {
+  sessionId: string;
+  title: string;
+  briefing: Briefing;
+}) {
   const tracks = useMemo(() => briefingTrack(briefing), [briefing]);
-  const { player, state } = useBriefingPlayer(tracks, briefing.language);
+  const { player, state } = useBriefingPlayer(
+    sessionId,
+    title,
+    tracks,
+    briefing.language,
+  );
   const minutes = minutesToListen(tracks, state.rate);
 
   function listenFrom(track: number) {
