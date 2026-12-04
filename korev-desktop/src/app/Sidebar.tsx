@@ -73,6 +73,7 @@ import {
 } from './dnd';
 import { focusedGridPane, paneAskChatId, paneWorkspaceId } from './grid';
 import { HandsFreeButton } from './HandsFree';
+import { NowPlaying } from './explainer/NowPlaying';
 import { DRAG_REGION, NO_DRAG } from './layout';
 import { RemoteDevices } from './RemoteDevices';
 import { Menu, type MenuItem } from './ui/Menu';
@@ -2049,6 +2050,7 @@ export function Sidebar({ state }: { state: AppState }) {
         </div>
         <History state={state} />
       </div>
+      <NowPlaying state={state} placement="sidebar" />
       <div className="flex flex-none items-center gap-1 border-t border-border-1 p-2">
         <AddRepositoryMenu
           trigger={(toggle) => (

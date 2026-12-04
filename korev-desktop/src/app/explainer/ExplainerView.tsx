@@ -136,12 +136,21 @@ function updateExplainer(sessionId: string) {
 
 function Briefing({
   sessionId,
+  title,
   content,
 }: {
   sessionId: string;
+  title: string;
   content: ExplainerContent;
 }) {
-  if (content.briefing) return <BriefingPlayer briefing={content.briefing} />;
+  if (content.briefing)
+    return (
+      <BriefingPlayer
+        sessionId={sessionId}
+        title={title}
+        briefing={content.briefing}
+      />
+    );
   return (
     <Banner
       tone="neutral"
@@ -635,7 +644,11 @@ function Explanation({
   return (
     <div className="flex flex-col gap-8">
       <Header explainer={explainer} content={content} files={files} />
-      <Briefing sessionId={sessionId} content={content} />
+      <Briefing
+        sessionId={sessionId}
+        title={explainer.ref.title}
+        content={content}
+      />
       <Overview content={content} glossary={content.glossary} />
       {explainer.ref.stack ? (
         <StackLayers

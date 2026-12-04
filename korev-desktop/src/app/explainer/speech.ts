@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   createBriefingPlayer,
+  type BriefingPlayer,
   type SpeechEngine,
 } from '../../shared/briefingPlayer';
 import type { BriefingTrack } from '../../shared/explainer';
@@ -102,12 +103,95 @@ const browserSpeech: SpeechEngine = {
   },
 };
 
-export function useBriefingPlayer(tracks: BriefingTrack[], language?: string) {
+export interface NowPlaying {
+  sessionId: string;
+  title: string;
+  tracks: BriefingTrack[];
+  player: BriefingPlayer;
+}
+
+let playing: NowPlaying | null = null;
+let shownSessions: string[] = [];
+const nowPlayingListeners = new Set<() => void>();
+
+function notifyNowPlaying() {
+  for (const listener of nowPlayingListeners) listener();
+}
+
+function subscribeNowPlaying(listener: () => void) {
+  nowPlayingListeners.add(listener);
+  return () => nowPlayingListeners.delete(listener);
+}
+
+export function nowPlaying(): NowPlaying | null {
+  return playing;
+}
+
+function claim(entry: NowPlaying) {
+  playing?.player.pause();
+  playing = entry;
+  notifyNowPlaying();
+}
+
+export function stopBriefing() {
+  playing?.player.pause();
+  playing = null;
+  notifyNowPlaying();
+}
+
+function sameTracks(a: BriefingTrack[], b: BriefingTrack[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function briefingPlayerFor(
+  sessionId: string,
+  title: string,
+  tracks: BriefingTrack[],
+  language?: string,
+): BriefingPlayer {
+  if (playing?.sessionId === sessionId && sameTracks(playing.tracks, tracks))
+    return playing.player;
+  const player = createBriefingPlayer(tracks, browserSpeech, language);
+  const entry: NowPlaying = { sessionId, title, tracks, player };
+  player.subscribe((state) => {
+    if (state.playing && playing !== entry) claim(entry);
+  });
+  return player;
+}
+
+function showBriefing(sessionId: string) {
+  shownSessions = [...shownSessions, sessionId];
+  notifyNowPlaying();
+  return () => {
+    shownSessions = shownSessions.toSpliced(
+      shownSessions.indexOf(sessionId),
+      1,
+    );
+    notifyNowPlaying();
+  };
+}
+
+export function useNowPlaying(): NowPlaying | null {
+  return useSyncExternalStore(subscribeNowPlaying, nowPlaying);
+}
+
+export function useBriefingShown(sessionId: string): boolean {
+  return useSyncExternalStore(subscribeNowPlaying, () =>
+    shownSessions.includes(sessionId),
+  );
+}
+
+export function useBriefingPlayer(
+  sessionId: string,
+  title: string,
+  tracks: BriefingTrack[],
+  language?: string,
+) {
   const player = useMemo(
-    () => createBriefingPlayer(tracks, browserSpeech, language),
-    [tracks, language],
+    () => briefingPlayerFor(sessionId, title, tracks, language),
+    [sessionId, title, tracks, language],
   );
   const state = useSyncExternalStore(player.subscribe, player.state);
-  useEffect(() => () => player.pause(), [player]);
+  useEffect(() => showBriefing(sessionId), [sessionId]);
   return { player, state };
 }
