@@ -78,6 +78,8 @@ async function recordSpeech(window: Page) {
           recorder.spokenSentences.push(utterance.text),
         cancel: () => undefined,
         getVoices: () => [],
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
       },
     });
   });

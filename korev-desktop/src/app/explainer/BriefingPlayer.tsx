@@ -1,8 +1,32 @@
 import { useMemo } from 'react';
 import { Button, cn, Icon, IconButton } from '../../design-system';
-import { minutesToListen, nextRate } from '../../shared/briefingPlayer';
+import { api } from '../bridge';
+import {
+  minutesToListen,
+  nextRate,
+  VOICE_SETTINGS_URL,
+} from '../../shared/briefingPlayer';
 import { briefingTrack, type Briefing } from '../../shared/explainer';
-import { useBriefingPlayer } from './speech';
+import { languageName, useBriefingPlayer, useHasNaturalVoice } from './speech';
+
+function NaturalVoiceHint({ language }: { language: string }) {
+  if (useHasNaturalVoice(language)) return null;
+  return (
+    <div className="flex items-center gap-2.5 rounded-md bg-active px-3 py-2 text-sm text-fg-2">
+      <span className="flex-1">
+        Only a basic {languageName(language)} voice is installed. Download an
+        Enhanced or Premium voice to make the briefing sound natural.
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => void api.openExternal(VOICE_SETTINGS_URL)}
+      >
+        Open System Settings
+      </Button>
+    </div>
+  );
+}
 
 export function BriefingPlayer({ briefing }: { briefing: Briefing }) {
   const tracks = useMemo(() => briefingTrack(briefing), [briefing]);
@@ -53,6 +77,9 @@ export function BriefingPlayer({ briefing }: { briefing: Briefing }) {
           {state.rate}×
         </Button>
       </div>
+      {briefing.language ? (
+        <NaturalVoiceHint language={briefing.language} />
+      ) : null}
       <ol className="m-0 flex list-none flex-col gap-0.5 p-0">
         {tracks.map((track, index) => {
           const current = index === state.track;
