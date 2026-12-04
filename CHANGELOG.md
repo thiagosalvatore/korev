@@ -4,6 +4,14 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-04
+
+Korev can now read you a short spoken briefing of each pull request explanation, on your Mac and on your phone. The phone part is in Korev for iPhone 1.7.0 and needs Korev 0.43.0 on your Mac.
+
+### New
+
+- **Listen to a pull request.** Each explanation now has a **Listen** card with a spoken briefing a few minutes long. It tells you what the pull request does, how it works, and what you need to know to maintain it. Then it has one chapter for each review area with something to report, worst news first, and ends with the questions to ask the author. Press **Play**, use the arrows or the chapter list to move between chapters, and change the speed between 1×, 1.25× and 1.5×. Set the review areas and the language in **Settings → Models** with **Audio briefing focus** and **Audio briefing language**. Explanations written before this version show **Update** in place of the player. On your phone, tap **Play** on the **Listen** card.
+
 ## [0.42.0] - 2026-12-04
 
 Your phone can now review changes, search, mention files, follow runs, manage automations and organize workspaces, and it stays fast with large repositories. The phone changes are in Korev for iPhone 1.6.0 and need Korev 0.42.0 on your Mac.
