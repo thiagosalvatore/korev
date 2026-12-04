@@ -4,6 +4,20 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-04
+
+The spoken briefing now keeps playing while you work in other chats, and a review chat can open the explanation of its pull request.
+
+### New
+
+- **Keep listening while you work.** The briefing now keeps playing when you open another chat, another page or another app. A card in the sidebar shows the briefing and its current chapter, with Play, Pause and Stop. Click the title to go back to the explanation. When you open the same explanation again, the briefing continues from where it was.
+- **Explain a pull request from its review.** A review chat now has an **Explain** button that opens the explanation of the pull request. Turn on **Explain pull requests I review** in **Settings → Git** to start the explanation with each new review, from the Pull requests page, from your phone or from `korev review start`.
+- **Get a natural voice for the briefing.** When your Mac has only a basic voice for the briefing language, the player tells you so. Press **Open System Settings** to download an Enhanced or Premium voice in Read & Speak.
+
+### Fixed
+
+- Two Ask chats that started at the same time on one repository, such as a review and an explanation, could fail with "Could not write new index file". The second chat now waits for the first one to finish preparing.
+
 ## [0.43.0] - 2026-12-04
 
 Korev can now read you a short spoken briefing of each pull request explanation, on your Mac and on your phone. The phone part is in Korev for iPhone 1.7.0 and needs Korev 0.43.0 on your Mac.
