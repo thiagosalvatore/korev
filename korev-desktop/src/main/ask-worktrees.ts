@@ -31,17 +31,34 @@ export function automationScratchPath(
   return path.join(workspacesRoot, AUTOMATIONS_DIR, automationId);
 }
 
-export async function prepareAskWorktree(
+const preparing = new Map<string, Promise<string>>();
+
+async function refreshAskWorktree(
   git: Git,
-  workspacesRoot: string,
   repo: Repo,
+  worktree: string,
   inUse: boolean,
 ): Promise<string> {
-  const worktree = askWorktreePath(workspacesRoot, repo);
   const exists = existsSync(worktree);
   if (exists && inUse) return worktree;
   const from = await startPoint(git, repo.path, repo.defaultBranch);
   if (exists) await checkoutDetached(git, worktree, from);
   else await addDetachedWorktree(git, repo.path, worktree, from);
   return worktree;
+}
+
+export function prepareAskWorktree(
+  git: Git,
+  workspacesRoot: string,
+  repo: Repo,
+  inUse: boolean,
+): Promise<string> {
+  const worktree = askWorktreePath(workspacesRoot, repo);
+  const pending = preparing.get(worktree);
+  if (pending) return pending;
+  const prepared = refreshAskWorktree(git, repo, worktree, inUse).finally(() =>
+    preparing.delete(worktree),
+  );
+  preparing.set(worktree, prepared);
+  return prepared;
 }
