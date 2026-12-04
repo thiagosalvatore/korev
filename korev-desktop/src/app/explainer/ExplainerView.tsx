@@ -27,6 +27,7 @@ import type { ChatItem } from '../../shared/model';
 import { api } from '../bridge';
 import { reportFailure, toast } from '../ui/toast';
 import { EMPTY_EXPLAINER_UI, updateExplainerUi, useUi } from '../ui-store';
+import { BriefingPlayer } from './BriefingPlayer';
 import { downloadExplainer } from './exportHtml';
 import { RichText } from './RichText';
 import type { GlossaryEntry } from '../../shared/glossary';
@@ -131,6 +132,34 @@ function Banner({
 
 function updateExplainer(sessionId: string) {
   return api.updateExplainer(sessionId).then(reportFailure);
+}
+
+function Briefing({
+  sessionId,
+  content,
+}: {
+  sessionId: string;
+  content: ExplainerContent;
+}) {
+  if (content.briefing) return <BriefingPlayer briefing={content.briefing} />;
+  return (
+    <Banner
+      tone="neutral"
+      icon={<Icon name="headphones" size={14} />}
+      action={
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="refresh-cw"
+          onClick={() => updateExplainer(sessionId)}
+        >
+          Update
+        </Button>
+      }
+    >
+      Update this explanation to get a briefing you can listen to.
+    </Banner>
+  );
 }
 
 function StatusBanner({
@@ -606,6 +635,7 @@ function Explanation({
   return (
     <div className="flex flex-col gap-8">
       <Header explainer={explainer} content={content} files={files} />
+      <Briefing sessionId={sessionId} content={content} />
       <Overview content={content} glossary={content.glossary} />
       {explainer.ref.stack ? (
         <StackLayers

@@ -190,6 +190,7 @@ function FeatureGraph() {
         body="Korev explains any pull request in plain words, yours or a teammate’s. Each step shows the real lines it talks about."
         points={[
           'A stack of pull requests reads as one change, layer by layer',
+          'Listen to a short spoken briefing of what to know and what to question',
           'Lists every changed file the explanation leaves out',
           'Export it as one HTML file, or read it on your phone',
         ]}
