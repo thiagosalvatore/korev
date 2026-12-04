@@ -1112,6 +1112,15 @@ function Git({ settings }: { settings: Settings }) {
         />
       </Row>
       <Row
+        title="Explain pull requests I review"
+        description="When you start a review from the pull request inbox, the phone or korev review start, Korev also opens an explainer chat that walks through the pull request. You can also press Explain in any review chat."
+      >
+        <Switch
+          checked={settings.explainReviews}
+          onChange={(explainReviews) => update({ explainReviews })}
+        />
+      </Row>
+      <Row
         title="Re-check reviews"
         description="When the author of a pull request you reviewed asks for your review again, or resolves or answers every comment you left, Korev sends the new changes to the review chat. The agent checks whether each of its findings was fixed. With Re-check and approve, Korev approves the pull request when every finding is fixed."
       >

@@ -53,7 +53,7 @@ Each row has four buttons. Hold the pointer over a button to see its name.
 - **Review** creates a read-only [Ask](../concepts/ask.mdx) chat named **Review #N title** and starts the review at once. You do not type anything, and you stay on the Pull requests page, so you can start reviews on several pull requests one after the other. The chat shows in the sidebar. The agent reads the pull request with `gh pr view` and `gh pr diff`. Nothing is checked out. The review uses your [review model](../concepts/agents-and-modes.mdx#review-model) and the repository's code review prompt, if you set one in [the repository settings](./configure-your-repository.mdx).
 - **Reviewing** shows a spinner instead of **Review** while the agent reviews the pull request. Click it to open the review chat.
 - **Open review** shows when the review is done, or when a review chat for the pull request already exists. It opens that chat and does not start a new review.
-- **Explain** opens a plain-words walkthrough. See [Explain a pull request](./explain-a-pull-request.mdx).
+- **Explain** opens a plain-words walkthrough. See [Explain a pull request](./explain-a-pull-request.mdx). A review chat also has an **Explain** button at the top. Turn on **Explain pull requests I review** in **Settings → Git** to open the explainer every time you start a review.
 - **Check out** creates a workspace on the pull request's branch. When a workspace already has the pull request, the button says **Open workspace** and opens it.
 - The arrow button opens the pull request on GitHub.
 

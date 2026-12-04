@@ -3,6 +3,7 @@ import { Button, cn, Icon, IconButton, type IconName } from '../design-system';
 import type { AppState, AskChat } from '../shared/model';
 import {
   deleteAsk,
+  explainPullRequest,
   NEW_ASK_DRAFT_KEY,
   openAsk,
   openPrPicker,
@@ -172,6 +173,35 @@ function ReviewedPrButton({ url }: { url: string }) {
   );
 }
 
+function ExplainReviewedPrButton({
+  repoId,
+  url,
+}: {
+  repoId: string;
+  url: string;
+}) {
+  const [explaining, setExplaining] = useState(false);
+  const number = parsePrUrl(url)?.number;
+  if (!number) return null;
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon="book-open-text"
+      className={NO_DRAG}
+      loading={explaining}
+      title="Open an explainer that walks through what this pull request changes"
+      onClick={async () => {
+        setExplaining(true);
+        await explainPullRequest(repoId, number);
+        setExplaining(false);
+      }}
+    >
+      Explain
+    </Button>
+  );
+}
+
 function AskChatView({ state, ask }: { state: AppState; ask: AskChat }) {
   const sidebar = useUi((ui) => ui.sidebar);
   const running = state.runningSessions.includes(ask.session.id);
@@ -194,6 +224,9 @@ function AskChatView({ state, ask }: { state: AppState; ask: AskChat }) {
           {ask.automationRun ? 'Automation run' : `${repoNames} · read-only`}
         </span>
         <span className="flex-1" />
+        {ask.reviewOf && ask.repoIds[0] ? (
+          <ExplainReviewedPrButton repoId={ask.repoIds[0]} url={ask.reviewOf} />
+        ) : null}
         {ask.reviewOf ? <ReviewedPrButton url={ask.reviewOf} /> : null}
         {ask.repoIds.length ? (
           <Button

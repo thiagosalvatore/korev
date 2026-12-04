@@ -714,6 +714,7 @@ export interface Settings {
   deleteBranchOnArchive: boolean;
   archiveOnMerge: boolean;
   archiveReviews: boolean;
+  explainReviews: boolean;
   reReviews: ReReviews;
   keepPrsReady: boolean;
   createPrWith: CreatePrWith;

@@ -1269,6 +1269,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     ask.reviewOf = pr.url;
     store.save();
     ctx.emitState();
+    if (store.state.settings.explainReviews)
+      ctx.background(
+        explainers.start({ kind: 'pr', repoId, number: prNumber }),
+      );
     const { prompts } = await loadRepoConfig(repo, repo.path);
     const sent = await sendPrompt(
       session,

@@ -1224,6 +1224,15 @@ test('reviews a pull request from the inbox in one click', async () => {
     await snap(window, '18b-pull-request-review-started');
     await row.getByRole('button', { name: 'Open review' }).click();
     await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
+
+    await window.getByRole('button', { name: 'Explain', exact: true }).click();
+    await expect(
+      window.getByText('The README now says how to install the app.'),
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole('button', { name: 'Ask #42 Add install steps' }),
+    ).toBeVisible();
+    await waitForAgentsToFinish(window);
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });
