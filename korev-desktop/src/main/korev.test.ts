@@ -4008,8 +4008,17 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await korev.api.repoSlashCommands(repo.id)).toContain('pr-review');
   });
 
+  it('refuses spotlight when the repo has not turned it on', async () => {
+    const workspace = await createWorkspace();
+
+    expect(await korev.api.toggleSpotlight(workspace.id)).toMatchObject({
+      ok: false,
+    });
+  });
+
   it('mirrors tracked workspace changes into the root checkout with spotlight, then restores it', async () => {
     const workspace = await createWorkspace();
+    await korev.api.updateRepo(workspace.repoId, { spotlightTesting: true });
     await writeFile(
       path.join(workspace.path, 'README.md'),
       '# changed in the workspace\n',

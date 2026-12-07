@@ -17,11 +17,11 @@ import {
   type PromptKind,
   type Repo,
   type RepoConfig,
-  type RepoConfigSource,
   type RepoPrompts,
   type RepoScripts,
   type Skill,
 } from '../shared/model';
+import type { RepoLayer } from '../shared/repo-settings';
 import { api } from './bridge';
 import { DRAG_REGION, TRAFFIC_LIGHT_GUTTER } from './layout';
 import { Row, TextSetting } from './settings/controls';
@@ -270,14 +270,13 @@ function IncludeFilesSettings({ repo }: { repo: Repo }) {
   );
 }
 
-const SOURCE_NOTICE: Record<RepoConfigSource, string | null> = {
-  app: null,
-  'korev.json':
-    'This repository has a korev.json. Its scripts replace the ones below.',
+const FILE_NOTICE: Partial<Record<RepoLayer, string>> = {
+  'settings.local.toml':
+    'This repository has .korev/settings.local.toml. Each value it sets replaces the one below.',
   'settings.toml':
-    'This repository has .korev/settings.toml. Its scripts, run scripts, preview URLs, prompts and git options replace the ones below.',
+    'This repository has .korev/settings.toml. Each value it sets replaces the one below.',
   conductor:
-    "This repository has Conductor's .conductor/settings.toml and no .korev/settings.toml. Its scripts, run scripts, preview URLs, prompts and git options replace the ones below.",
+    "This repository has Conductor's .conductor/settings.toml and no .korev/settings.toml. Each value it sets replaces the one below.",
 };
 
 function ConfigSourceNotice({ repo }: { repo: Repo }) {
@@ -285,7 +284,11 @@ function ConfigSourceNotice({ repo }: { repo: Repo }) {
   useEffect(() => {
     void api.repoConfig(repo.id).then(setConfig);
   }, [repo.id, repo.scripts]);
-  const notice = config ? SOURCE_NOTICE[config.source] : null;
+  const notice = config
+    ? Object.values(config.sources)
+        .map((layer) => FILE_NOTICE[layer])
+        .find(Boolean)
+    : null;
   if (!config || !notice) return null;
   return (
     <div className="mb-3 rounded-md bg-accent-subtle px-3 py-2 text-xs text-accent-text">
@@ -434,9 +437,8 @@ function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
       <div className="py-4">
         <div className="text-sm font-medium text-fg-1">Scripts</div>
         <p className="mt-0.5 mb-3 text-xs text-fg-3">
-          A <span className="font-mono">.korev/settings.toml</span> (or{' '}
-          <span className="font-mono">korev.json</span>) in the repository
-          overrides these. Scripts get KOREV_WORKSPACE_NAME,
+          A <span className="font-mono">.korev/settings.toml</span> in the
+          repository overrides these. Scripts get KOREV_WORKSPACE_NAME,
           KOREV_WORKSPACE_PATH, KOREV_ROOT_PATH, KOREV_DEFAULT_BRANCH,
           KOREV_WORKSPACE_ID and KOREV_PORT (the first of 10 ports).
         </p>

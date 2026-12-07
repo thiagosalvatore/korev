@@ -1130,7 +1130,7 @@ export function createChats(
       const suggestion = await suggestName(
         ctx,
         text,
-        await renameBranchPrompt(repo),
+        await renameBranchPrompt(ctx, repo),
       );
       if (!suggestion || !isPlaceholderBranch(workspace)) return;
       if (await hasUpstream(ctx.git, workspace.path)) return;

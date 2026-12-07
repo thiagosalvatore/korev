@@ -1,4 +1,5 @@
 import type { ExplainerRef } from './explainer';
+import type { RepoLayer, RepoSettingKey } from './repo-settings';
 
 export type AgentKind = 'claude' | 'codex' | 'opencode' | 'antigravity';
 
@@ -153,7 +154,6 @@ export interface RunScript {
   id: string;
   command: string;
   cwd: string | null;
-  icon: string;
   isDefault: boolean;
 }
 
@@ -162,14 +162,18 @@ export interface PreviewUrl {
   url: string;
 }
 
-export type RepoConfigSource =
-  | 'settings.toml'
-  | 'korev.json'
-  | 'conductor'
-  | 'app';
+export interface BranchPrefix {
+  type: 'github' | 'none' | 'custom';
+  value: string;
+}
+
+export interface RepoGitSettings {
+  archiveOnMerge?: boolean;
+  deleteBranchOnArchive?: boolean;
+  branchPrefix?: BranchPrefix;
+}
 
 export interface RepoConfig {
-  source: RepoConfigSource;
   setup: string;
   archive: string;
   runMode: RepoScripts['runMode'];
@@ -179,11 +183,12 @@ export interface RepoConfig {
   fileIncludeGlobs: string | null;
   environment: Record<string, string>;
   prompts: RepoPrompts;
-  archiveOnMerge: boolean | null;
-  deleteBranchOnArchive: boolean | null;
-  branchPrefix: string | null;
+  archiveOnMerge: boolean;
+  deleteBranchOnArchive: boolean;
+  branchPrefix: BranchPrefix;
   spotlightTesting: boolean;
   worktreePoolSize: number;
+  sources: Record<RepoSettingKey, RepoLayer>;
 }
 
 export interface Repo {
@@ -196,6 +201,10 @@ export interface Repo {
   prompts?: RepoPrompts;
   fileIncludeGlobs?: string;
   worktreePoolSize?: number;
+  environment?: Record<string, string>;
+  previewUrls?: PreviewUrl[];
+  autoRunAfterSetup?: boolean;
+  git?: RepoGitSettings;
   folderId?: string | null;
 }
 
