@@ -110,6 +110,7 @@ export interface UiState {
   historyOpen: boolean;
   collapsedLinked: string[];
   collapsedAsks: string[];
+  collapsedReviews: string[];
   hiddenNavEntries: string[];
   compactNav: boolean;
   workspaces: Record<string, WorkspaceUi>;
@@ -141,6 +142,7 @@ const INITIAL: UiState = {
   historyOpen: false,
   collapsedLinked: [],
   collapsedAsks: [],
+  collapsedReviews: [],
   hiddenNavEntries: [],
   compactNav: false,
   workspaces: {},

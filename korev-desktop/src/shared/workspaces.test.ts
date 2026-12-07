@@ -330,6 +330,25 @@ describe('askSections', () => {
     expect(ids(sections.byRepo.get('web'))).toEqual(['new-web', 'old-web']);
     expect(ids(sections.byRepo.get('api'))).toEqual(['api']);
   });
+
+  it('keeps pull request reviews apart from the Asks of their repository', () => {
+    const sections = askSections({
+      askChats: [
+        ask('question', ['web']),
+        {
+          ...ask('review', ['web']),
+          reviewOf: 'https://github.com/a/web/pull/1',
+        },
+      ],
+    });
+
+    expect(sections.byRepo.get('web')?.map((entry) => entry.id)).toEqual([
+      'question',
+    ]);
+    expect(sections.reviews.get('web')?.map((entry) => entry.id)).toEqual([
+      'review',
+    ]);
+  });
 });
 
 describe('asksWaitingForYou', () => {

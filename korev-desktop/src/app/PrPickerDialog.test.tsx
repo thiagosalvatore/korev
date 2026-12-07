@@ -8,8 +8,6 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState } from '../shared/model';
-import { NEW_ASK_DRAFT_KEY } from './actions';
-import { loadDraft } from './chat/Composer';
 import { PrPickerDialog } from './PrPickerDialog';
 import { getUi, resetUiForTests, setUi } from './ui-store';
 
@@ -33,18 +31,17 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function mockKorev(prompts: Record<string, string>) {
-  window.korev = {
-    call: vi.fn(async (method: string) => {
-      if (method === 'listPullRequests') return [pullRequest];
-      if (method === 'repoConfig') return { prompts };
-      return null;
-    }),
-    on: () => () => {},
-  } as unknown as Window['korev'];
-}
+const call = vi.fn(async (method: string) => {
+  if (method === 'listPullRequests') return [pullRequest];
+  if (method === 'reviewPullRequest')
+    return { ok: true, value: { askChatId: 'review-1' } };
+  return null;
+});
 
-beforeEach(() => mockKorev({}));
+beforeEach(() => {
+  call.mockClear();
+  window.korev = { call, on: () => () => {} } as unknown as Window['korev'];
+});
 
 function openReviewPicker() {
   act(() => setUi({ prPicker: 'review' }));
@@ -60,7 +57,7 @@ async function pickPullRequest() {
 }
 
 describe('PrPickerDialog', () => {
-  it('opens a new Ask about the picked pull request to review it', async () => {
+  it('starts a review of the picked pull request and opens its chat', async () => {
     openReviewPicker();
 
     expect(
@@ -68,25 +65,7 @@ describe('PrPickerDialog', () => {
     ).toBeTruthy();
     await pickPullRequest();
 
-    expect(getUi().page).toMatchObject({
-      kind: 'ask',
-      askChatId: null,
-      repoIds: ['r1'],
-    });
-    expect(loadDraft(NEW_ASK_DRAFT_KEY)).toBe(
-      'Review pull request #42 Add install steps. ',
-    );
-  });
-
-  it('adds the code review prompt of the repository to the review', async () => {
-    mockKorev({
-      code_review: 'Use the /review skill to review these changes.',
-    });
-    openReviewPicker();
-    await pickPullRequest();
-
-    expect(loadDraft(NEW_ASK_DRAFT_KEY)).toBe(
-      'Review pull request #42 Add install steps. Use the /review skill to review these changes. ',
-    );
+    expect(call).toHaveBeenCalledWith('reviewPullRequest', ['r1', 42]);
+    expect(getUi().page).toMatchObject({ kind: 'ask', askChatId: 'review-1' });
   });
 });

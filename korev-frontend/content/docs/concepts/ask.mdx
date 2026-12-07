@@ -24,6 +24,7 @@ One Ask chat can cover several repositories. Pick them in the repository picker 
 Korev titles each Ask chat with Claude Haiku after your first message, so you can find it later in the sidebar:
 
 - An Ask chat about one repository sits in that repository, under **Asks**. Click **Asks** to fold the list.
+- A pull request review sits in its repository, under **Reviews**, so you can tell it apart from your questions. Click **Reviews** to fold the list.
 - An Ask chat about two or more repositories sits in **Across repos**, above the repositories. Its row shows the icon and name of each repository.
 - An Ask chat without a repository sits in **No repository**, after the repositories.
 
@@ -31,9 +32,9 @@ Each list puts the chat with the latest message first and shows how long ago eac
 
 ## Review a pull request
 
-Press **Review a pull request** on the Ask page, press ⌘⇧R, or choose **Review a pull request…** in the command palette. Pick a pull request, or paste its link. Korev opens a new Ask about that pull request's repository, with `Review pull request #<number> <title>.` already in the composer. If the repository has a [Code review prompt](../guides/configure-your-repository.mdx#prompts), Korev adds it after that line.
+Press **Review a pull request** on the Ask page, press ⌘⇧R, or choose **Review a pull request…** in the command palette. Pick a pull request, or paste its link. Korev opens a review chat named **Review #N title** under **Reviews** in the sidebar and starts the review at once. This is the same review as the **Review** button in the [pull request inbox](../guides/pull-request-inbox.mdx). If you already review that pull request, Korev opens its chat and does not start a new review. The review uses your [review model](./agents-and-modes.mdx#review-model) and the repository's [Code review prompt](../guides/configure-your-repository.mdx#prompts), if it has one.
 
-Add what to look at, such as "check the error handling", or type `/` to run a review skill. Then send it. The agent reads the pull request with `gh pr view` and `gh pr diff`. To post the review on GitHub, ask the agent to do it. You approve the `gh` command first.
+The agent reads the pull request with `gh pr view` and `gh pr diff`. Reply in the chat to ask about something else, or type `/` to run a review skill. To post the review on GitHub, ask the agent to do it. You approve the `gh` command first.
 
 To understand a pull request before you review it, use [Explain a pull request](../guides/explain-a-pull-request.mdx).
 

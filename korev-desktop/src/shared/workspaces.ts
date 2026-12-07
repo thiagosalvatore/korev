@@ -151,24 +151,26 @@ export function asksNewestFirst(state: Pick<AppState, 'askChats'>): AskChat[] {
 export interface AskSections {
   acrossRepos: AskChat[];
   byRepo: Map<string, AskChat[]>;
+  reviews: Map<string, AskChat[]>;
   noRepo: AskChat[];
+}
+
+function addTo(map: Map<string, AskChat[]>, repoId: string, ask: AskChat) {
+  map.set(repoId, [...(map.get(repoId) ?? []), ask]);
 }
 
 export function askSections(state: Pick<AppState, 'askChats'>): AskSections {
   const sections: AskSections = {
     acrossRepos: [],
     byRepo: new Map(),
+    reviews: new Map(),
     noRepo: [],
   };
   for (const ask of asksNewestFirst(state)) {
     const [repoId, ...others] = ask.repoIds;
     if (!repoId) sections.noRepo.push(ask);
     else if (others.length) sections.acrossRepos.push(ask);
-    else
-      sections.byRepo.set(repoId, [
-        ...(sections.byRepo.get(repoId) ?? []),
-        ask,
-      ]);
+    else addTo(ask.reviewOf ? sections.reviews : sections.byRepo, repoId, ask);
   }
   return sections;
 }

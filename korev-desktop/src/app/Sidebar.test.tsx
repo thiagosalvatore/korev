@@ -424,6 +424,36 @@ describe('Sidebar Ask chats', () => {
     ).toBeNull();
   });
 
+  it('shows a pull request review under Reviews, not Asks, and folds it', () => {
+    const review = {
+      ...state.askChats[0],
+      id: 'a2',
+      session: { id: 'as2', title: 'Review #42 Add docs', agent: 'claude' },
+      reviewOf: 'https://github.com/acme/web/pull/42',
+    };
+    render(
+      <Sidebar
+        state={{ ...state, askChats: [...state.askChats, review] } as AppState}
+      />,
+    );
+    const reviews = screen.getByRole('group', { name: 'Reviews' });
+    expect(
+      within(reviews).getByRole('button', { name: 'Review #42 Add docs' }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('group', { name: 'Asks' })).queryByRole(
+        'button',
+        { name: /Review #42/ },
+      ),
+    ).toBeNull();
+
+    fireEvent.click(within(reviews).getByRole('button', { expanded: true }));
+
+    expect(
+      screen.queryByRole('button', { name: 'Review #42 Add docs' }),
+    ).toBeNull();
+  });
+
   it('folds the Asks of a repository', () => {
     render(<Sidebar state={state} />);
 
