@@ -8,7 +8,7 @@ import {
   parsePrThreads,
   parseReviewStatus,
   parseUnansweredThreads,
-  reReviewKey,
+  reCheckDue,
   reviewFinished,
   reviewPrompt,
   reviewReplyInstruction,
@@ -628,49 +628,45 @@ describe('review reply instruction', () => {
 });
 
 describe('review status', () => {
-  interface ReviewThreadFixture {
-    opener: string;
-    latest?: string;
-    resolved?: boolean;
+  interface ReplyFixture {
+    author: string;
+    at: string;
     bot?: boolean;
+  }
+
+  function author({ author, bot }: ReplyFixture) {
+    return { login: author, __typename: bot ? 'Bot' : 'User' };
   }
 
   function reviewResponse({
     state = 'OPEN',
+    headRefOid = 'head1',
     review = null as { id: string; state: string; oid: string } | null,
-    requested = [] as string[],
-    threads = [] as ReviewThreadFixture[],
+    threadReplies = [] as ReplyFixture[],
+    comments = [] as ReplyFixture[],
   } = {}) {
     return JSON.stringify({
       data: {
         viewer: { login: 'me' },
         resource: {
           state,
-          headRefOid: 'head1',
+          headRefOid,
           viewerLatestReview: review && {
             id: review.id,
             state: review.state,
             commit: { oid: review.oid },
           },
-          reviewRequests: {
-            nodes: requested.map((login) => ({
-              requestedReviewer: { login },
+          reviewThreads: {
+            nodes: threadReplies.map((reply) => ({
+              latest: {
+                nodes: [{ author: author(reply), createdAt: reply.at }],
+              },
             })),
           },
-          reviewThreads: {
-            nodes: threads.map(({ resolved = false, opener, latest, bot }) => ({
-              isResolved: resolved,
-              opener: { nodes: [{ author: { login: opener } }] },
-              latest: {
-                nodes: [
-                  {
-                    author: {
-                      login: latest ?? opener,
-                      __typename: bot ? 'Bot' : 'User',
-                    },
-                  },
-                ],
-              },
+          comments: {
+            nodes: comments.map((reply) => ({
+              author: author(reply),
+              createdAt: reply.at,
             })),
           },
         },
@@ -678,11 +674,26 @@ describe('review status', () => {
     });
   }
 
-  it('reads your latest review and whether you are requested again', () => {
+  const seen = {
+    headRefOid: 'head1',
+    lastReplyAt: '2026-12-01T10:00:00Z',
+    pending: false,
+  };
+
+  function dueWith(options: Parameters<typeof reviewResponse>[0]) {
+    const status = parseReviewStatus(reviewResponse(options));
+    return !!status && reCheckDue(status, seen);
+  }
+
+  it('reads your latest review and the newest reply from someone else', () => {
     const status = parseReviewStatus(
       reviewResponse({
         review: { id: 'r1', state: 'CHANGES_REQUESTED', oid: 'old1' },
-        requested: ['someone', 'me'],
+        threadReplies: [{ author: 'author', at: '2026-12-02T10:00:00Z' }],
+        comments: [
+          { author: 'author', at: '2026-12-03T10:00:00Z' },
+          { author: 'me', at: '2026-12-04T10:00:00Z' },
+        ],
       }),
     );
 
@@ -690,8 +701,7 @@ describe('review status', () => {
       state: 'OPEN',
       headRefOid: 'head1',
       latestReview: { id: 'r1', state: 'CHANGES_REQUESTED', commitOid: 'old1' },
-      reRequested: true,
-      threadsAnswered: false,
+      lastReplyAt: '2026-12-03T10:00:00Z',
     });
   });
 
@@ -709,51 +719,41 @@ describe('review status', () => {
     expect(closed && reviewFinished(closed)).toBe(true);
   });
 
-  it('asks for a re-check once per re-request round', () => {
-    const changesRequested = {
-      review: { id: 'r1', state: 'CHANGES_REQUESTED', oid: 'old1' },
-    };
-    const reRequested = parseReviewStatus(
-      reviewResponse({ ...changesRequested, requested: ['me'] }),
-    );
-    const notRequested = parseReviewStatus(reviewResponse(changesRequested));
-    const approved = parseReviewStatus(
-      reviewResponse({
-        review: { id: 'r1', state: 'APPROVED', oid: 'old1' },
-        requested: ['me'],
+  it('re-checks when new commits land, even without a review of yours on GitHub', () => {
+    expect(dueWith({ headRefOid: 'head2' })).toBe(true);
+    expect(dueWith({ headRefOid: 'head1' })).toBe(false);
+    expect(dueWith({ headRefOid: 'head2', state: 'MERGED' })).toBe(false);
+    expect(
+      dueWith({
+        headRefOid: 'head2',
+        review: { id: 'r1', state: 'APPROVED', oid: 'head1' },
       }),
-    );
-
-    expect(reRequested && reReviewKey(reRequested)).toBe('r1@head1');
-    expect(notRequested && reReviewKey(notRequested)).toBeNull();
-    expect(approved && reReviewKey(approved)).toBeNull();
+    ).toBe(false);
   });
 
-  it('asks for a re-check once the author resolves or answers every comment you left', () => {
-    const changesRequested = {
-      review: { id: 'r1', state: 'CHANGES_REQUESTED', oid: 'old1' },
-    };
-    const keyWith = (threads: ReviewThreadFixture[]) => {
-      const status = parseReviewStatus(
-        reviewResponse({ ...changesRequested, threads }),
-      );
-      return status && reReviewKey(status);
-    };
+  it('re-checks when someone replies after you last looked', () => {
+    expect(
+      dueWith({
+        threadReplies: [{ author: 'author', at: '2026-12-02T10:00:00Z' }],
+      }),
+    ).toBe(true);
+    expect(
+      dueWith({ comments: [{ author: 'author', at: '2026-12-02T10:00:00Z' }] }),
+    ).toBe(true);
+    expect(
+      dueWith({ comments: [{ author: 'author', at: '2026-11-30T10:00:00Z' }] }),
+    ).toBe(false);
+  });
 
+  it('ignores replies from bots and from you', () => {
     expect(
-      keyWith([
-        { opener: 'me', resolved: true },
-        { opener: 'me', latest: 'author' },
-        { opener: 'someone' },
-      ]),
-    ).toBe('r1@head1');
-    expect(
-      keyWith([{ opener: 'me', resolved: true }, { opener: 'me' }]),
-    ).toBeNull();
-    expect(
-      keyWith([{ opener: 'me', latest: 'coderabbitai', bot: true }]),
-    ).toBeNull();
-    expect(keyWith([{ opener: 'someone', resolved: true }])).toBeNull();
+      dueWith({
+        threadReplies: [
+          { author: 'coderabbitai', at: '2026-12-02T10:00:00Z', bot: true },
+        ],
+        comments: [{ author: 'me', at: '2026-12-02T10:00:00Z' }],
+      }),
+    ).toBe(false);
   });
 
   it('returns null for a response without a pull request', () => {

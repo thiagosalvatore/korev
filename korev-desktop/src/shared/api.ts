@@ -127,6 +127,7 @@ export interface KorevApi {
   restoreWorkspace(workspaceId: string): Promise<Result>;
   deleteWorkspace(workspaceId: string): Promise<void>;
   focusWorkspaces(workspaceIds: string[]): Promise<void>;
+  focusAsk(askChatId: string | null): Promise<void>;
   createAskChat(repoIds: string[]): Promise<AskChat>;
   openKorevChat(): Promise<AskChat>;
   deleteAskChat(askChatId: string): Promise<void>;
@@ -354,6 +355,7 @@ export interface KorevEvents {
   'terminal-exit': TerminalExit;
   command: AppCommand;
   'focus-workspace': string;
+  'focus-ask': string;
   'open-link': null;
   toast: Toast;
   announce: Announcement;

@@ -18,7 +18,8 @@ import type { Terminals } from './terminals';
 export interface Notice {
   title: string;
   body: string;
-  workspaceId: string;
+  workspaceId?: string;
+  askChatId?: string;
   sessionId?: string;
 }
 

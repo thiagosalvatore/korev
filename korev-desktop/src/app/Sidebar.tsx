@@ -1140,6 +1140,7 @@ function AskRow({
       <span className="text-2xs text-fg-4 group-hover:hidden">
         {timeAgo(ask.lastMessageAt)}
       </span>
+      {ask.unread ? <UnreadDot /> : null}
       <span className="hidden group-hover:flex">
         <IconButton
           icon="trash-2"

@@ -63,12 +63,12 @@ Turn on **Archive reviews when done** in **Settings → Git** to tidy up review 
 
 ### Re-check reviews
 
-Set **Re-check reviews** in **Settings → Git** so you do not have to ask for a second review by hand. When the author of a pull request you reviewed clicks **Re-request review**, or resolves or answers every review comment you left, Korev sends one follow-up message to the review chat. The agent reads only the commits after your last review and the author's answers, and says whether each of its earlier findings is fixed. It does not post anything.
+Set **Re-check reviews** in **Settings → Git** so you do not have to ask for a second review by hand. Korev checks every open review chat's pull request every 2 minutes. When the pull request has new commits, or a new reply from someone other than you, Korev sends one follow-up message to the review chat. You do not need to post a review on GitHub first. The agent reads only the commits since it last looked and the new replies, and says whether each of its earlier findings is fixed. It does not post anything.
 
-- **Re-check and tell me**: the chat shows as waiting for you. You decide what to post.
-- **Re-check and approve**: when the agent says every finding is fixed, Korev runs `gh pr review --approve`. If new commits land while the agent reads, Korev does not approve. With **Archive reviews when done** on, the approval then archives the chat.
+- **Re-check and tell me**: when the agent finishes, Korev plays the notification sound, sends a notification if Korev is in the background, and shows a dot on the review chat in the sidebar until you open it. You decide what to post.
+- **Re-check and approve**: when the agent says every finding is fixed, Korev runs `gh pr review --approve`. Korev approves only a pull request that you already reviewed on GitHub. If new commits land while the agent reads, Korev does not approve. With **Archive reviews when done** on, the approval then archives the chat.
 
-Korev re-checks once for each set of new commits, and only when the author is ready: their request for your review is open, or every comment you left is resolved or has an answer. An answer from a bot does not count. When you reply to a comment, Korev waits for the author to answer it again.
+Replies from bots do not count, and neither do your own. If Korev cannot send the follow-up message, it tries again on the next check. Review chats from before this version start counting from the first check after you update, so they do not all re-check at once.
 
 ## On your phone
 

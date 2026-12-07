@@ -71,6 +71,11 @@ function Shell({ state }: { state: AppState }) {
     void api.focusWorkspaces(visibleIds ? visibleIds.split(',') : []);
   }, [visibleIds]);
 
+  const askChatId = page.kind === 'ask' ? page.askChatId : null;
+  useEffect(() => {
+    void api.focusAsk(askChatId);
+  }, [askChatId]);
+
   return (
     <div className="flex h-screen overflow-hidden bg-app text-fg-1">
       {sidebar ? (
