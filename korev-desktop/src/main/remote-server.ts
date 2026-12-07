@@ -32,7 +32,6 @@ function reachesPhone<E extends keyof KorevEvents>(
   return isScriptRef((payload as KorevEvents['terminal-output']).ref);
 }
 
-export const DEFAULT_REMOTE_PORT = 7420;
 export const HEARTBEAT_MS = 15_000;
 const HEARTBEAT = ': ping\n\n';
 export const LOOPBACK_HOST = '127.0.0.1';

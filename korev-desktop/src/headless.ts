@@ -21,7 +21,8 @@ import {
   type RemoteSettings,
   type Tailnet,
 } from './main/remote-access';
-import { DEFAULT_REMOTE_PORT, LOOPBACK_HOST } from './main/remote-server';
+import { LOOPBACK_HOST } from './main/remote-server';
+import { DEFAULT_REMOTE_PORT } from './shared/settings-registry';
 
 const CLI_DIR = 'cli';
 const DEFAULT_DATA_DIR = '.korev';

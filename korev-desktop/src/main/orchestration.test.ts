@@ -8,7 +8,7 @@ import {
 } from '../shared/model';
 import type { Context } from './context';
 import { createOrchestration, MAX_RUN_DEPTH } from './orchestration';
-import { defaultSettings } from './store';
+import { defaultSettings } from '../shared/settings-registry';
 
 const OK: Result = { ok: true, value: undefined };
 

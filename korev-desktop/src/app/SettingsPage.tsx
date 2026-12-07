@@ -59,6 +59,11 @@ import {
 import { QrCode } from './QrCode';
 import { reportFailure, toast } from './ui/toast';
 import { setUi, useUi } from './ui-store';
+import {
+  MAX_REMOTE_PORT,
+  MIN_REMOTE_PORT,
+  SETTING_DEFINITIONS,
+} from '../shared/settings-registry';
 
 interface Section {
   id: string;
@@ -79,42 +84,14 @@ const SECTIONS: Section[] = [
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: 'keyboard' },
 ];
 
-const THEMES: { value: ThemePreference; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-];
-
-const REVIEW_REPLY_OPTIONS: { value: ReviewReplies; label: string }[] = [
-  { value: 'reply', label: 'Reply on each thread' },
-  { value: 'reply-and-resolve', label: 'Reply and resolve' },
-  { value: 'none', label: "Don't post anything" },
-  { value: 'custom', label: 'Custom' },
-];
-
-const CREATE_PR_WITH_OPTIONS: { value: CreatePrWith; label: string }[] = [
-  { value: 'korev', label: 'Korev' },
-  { value: 'claude-ship', label: 'Claude Ship' },
-];
-
-const RE_REVIEW_OPTIONS: { value: ReReviews; label: string }[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'check', label: 'Re-check and tell me' },
-  { value: 'approve', label: 'Re-check and approve' },
-];
-
-const PR_CHECK_OPTIONS: { value: string; label: string }[] = [
-  { value: '30', label: 'Every 30 seconds' },
-  { value: '60', label: 'Every minute' },
-  { value: '120', label: 'Every 2 minutes' },
-  { value: '300', label: 'Every 5 minutes' },
-];
-
-const DICTATION_LANGUAGES: { value: DictationLanguage; label: string }[] = [
-  { value: 'auto', label: 'Detect' },
-  { value: 'pt', label: 'Português' },
-  { value: 'en', label: 'English' },
-];
+const THEMES = SETTING_DEFINITIONS.theme.options;
+const REVIEW_REPLY_OPTIONS = SETTING_DEFINITIONS.reviewReplies.options;
+const CREATE_PR_WITH_OPTIONS = SETTING_DEFINITIONS.createPrWith.options;
+const RE_REVIEW_OPTIONS = SETTING_DEFINITIONS.reReviews.options;
+const PR_CHECK_OPTIONS = SETTING_DEFINITIONS.prCheckSeconds.options.map(
+  ({ value, label }) => ({ value: String(value), label }),
+);
+const DICTATION_LANGUAGES = SETTING_DEFINITIONS.dictationLanguage.options;
 
 function update(patch: Partial<Settings>) {
   void api.updateSettings(patch);
@@ -1204,19 +1181,19 @@ function Git({ settings }: { settings: Settings }) {
   );
 }
 
-const MIN_PORT = 1024;
-const MAX_PORT = 65535;
-
 function parsePort(text: string): number | null {
   const port = Number(text);
-  const valid = Number.isInteger(port) && port >= MIN_PORT && port <= MAX_PORT;
+  const valid =
+    Number.isInteger(port) &&
+    port >= MIN_REMOTE_PORT &&
+    port <= MAX_REMOTE_PORT;
   return valid ? port : null;
 }
 
 function savePort(text: string) {
   const remotePort = parsePort(text);
   if (remotePort === null) {
-    toast(`Use a port from ${MIN_PORT} to ${MAX_PORT}`, 'danger');
+    toast(`Use a port from ${MIN_REMOTE_PORT} to ${MAX_REMOTE_PORT}`, 'danger');
     return;
   }
   update({ remotePort });

@@ -1,18 +1,20 @@
 import type { CSSProperties } from 'react';
 import type { DarkTheme, LightTheme } from '../shared/model';
+import { SETTING_DEFINITIONS } from '../shared/settings-registry';
 
-export const DARK_THEMES: { id: DarkTheme; label: string }[] = [
-  { id: 'korev', label: 'Korev' },
-  { id: 'graphite', label: 'Graphite' },
-  { id: 'midnight', label: 'Midnight' },
-  { id: 'warm', label: 'Warm' },
-];
+function themeChoices<Id extends string>(
+  options: readonly { value: Id; label: string }[],
+): { id: Id; label: string }[] {
+  return options.map(({ value, label }) => ({ id: value, label }));
+}
 
-export const LIGHT_THEMES: { id: LightTheme; label: string }[] = [
-  { id: 'korev', label: 'Korev' },
-  { id: 'neutral', label: 'Neutral' },
-  { id: 'warm', label: 'Warm' },
-];
+export const DARK_THEMES = themeChoices<DarkTheme>(
+  SETTING_DEFINITIONS.darkTheme.options,
+);
+
+export const LIGHT_THEMES = themeChoices<LightTheme>(
+  SETTING_DEFINITIONS.lightTheme.options,
+);
 
 export const ACCENT_SWATCHES: { label: string; color: string }[] = [
   { label: 'Cobalt', color: '#4a72ff' },
