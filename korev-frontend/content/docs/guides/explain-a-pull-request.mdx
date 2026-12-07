@@ -15,6 +15,10 @@ You can also press **Explain** at the top of a review chat. With **Explain pull 
 
 Korev runs `gh pr view` and `gh pr diff`, then opens a read-only [Ask](../concepts/ask.mdx) chat named after the pull request. Nothing is checked out and the agent cannot change any files. Pick the same pull request again and Korev opens the same chat, as long as no new commits were pushed.
 
+## Explain a pull request you review
+
+When you already have a review chat for the pull request, the explanation opens inside that review chat, not as a separate chat. Switch between **Explanation** and **Chat** at the top. Questions you type on **Explanation** go to the review agent. The explainer still runs as its own agent, so it never mixes with the review. This also applies when you press **Explain** in the pull request inbox or pick the pull request in **Explain a pull request…**.
+
 ## Explain a stack
 
 When the pull request you pick builds on other open pull requests, Korev explains it together with every pull request below it, down to the default branch. Korev finds them by following each pull request's base branch, so this works for GitHub stacks and for branches you stacked by hand.

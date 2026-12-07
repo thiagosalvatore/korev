@@ -15,6 +15,7 @@ import {
   STOP_BEFORE_SWITCHING,
   supportsClaudeShip,
   type AppState,
+  type AskChat,
   type ChatItem,
   type ChatSession,
   type ContextUsage,
@@ -27,6 +28,7 @@ import {
   isClaudeShipLine,
   openClaudeShip,
   openDiff,
+  openAsk,
   openFile,
   selectWorkspace,
 } from '../actions';
@@ -69,6 +71,7 @@ export interface ChatViewProps {
   placeholder?: string;
   repoId?: string | null;
   autoFocus?: boolean;
+  linkedExplainer?: AskChat;
 }
 
 const NO_COMMENTS: DiffComment[] = [];
@@ -158,8 +161,12 @@ export function ChatView({
   placeholder,
   repoId,
   autoFocus = true,
+  linkedExplainer,
 }: ChatViewProps) {
   const items = useTranscript(session.id);
+  const explained =
+    linkedExplainer?.session ?? (session.explainer ? session : null);
+  const explainerItems = useTranscript(explained?.id ?? session.id);
   const { queued, sent } = splitQueued(items ?? []);
   const running = state.runningSessions.includes(session.id);
   const comments = useUi((ui) =>
@@ -177,8 +184,7 @@ export function ChatView({
   const explainerMode = useUi(
     (ui) => (ui.explainers[session.id] ?? EMPTY_EXPLAINER_UI).mode,
   );
-  const explaining =
-    Boolean(session.explainer) && explainerMode === 'explainer';
+  const explaining = Boolean(explained) && explainerMode === 'explainer';
 
   function setExplainerMode(mode: ExplainerMode) {
     updateExplainerUi(session.id, () => ({ mode }));
@@ -225,7 +231,7 @@ export function ChatView({
       openClaudeShip(workspace, text.trim());
       return Promise.resolve(true);
     }
-    if (session.explainer) setExplainerMode('chat');
+    if (explained) setExplainerMode('chat');
     return api
       .send(session.id, {
         text,
@@ -290,7 +296,7 @@ export function ChatView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {session.explainer ? (
+      {explained ? (
         <div className="flex flex-none justify-center pt-3">
           <Tabs
             variant="pill"
@@ -300,13 +306,17 @@ export function ChatView({
           />
         </div>
       ) : null}
-      {session.explainer && explaining ? (
+      {explained?.explainer && explaining ? (
         <ExplainerView
-          sessionId={session.id}
-          explainerRef={session.explainer}
-          items={items}
+          sessionId={explained.id}
+          explainerRef={explained.explainer}
+          items={explainerItems}
           onAsk={prefillComposer}
-          onShowChat={() => setExplainerMode('chat')}
+          onShowChat={
+            linkedExplainer
+              ? () => openAsk(linkedExplainer.id)
+              : () => setExplainerMode('chat')
+          }
           onOpenInDiff={
             workspace ? (file) => openDiff(workspace.id, file) : null
           }
@@ -344,7 +354,7 @@ export function ChatView({
           onRetry={(text) => void send(text)}
           onHandoff={handoff}
           onOpenExplainer={
-            session.explainer ? () => setExplainerMode('explainer') : undefined
+            explained ? () => setExplainerMode('explainer') : undefined
           }
           laneRepos={repos}
           repoUrl={repoUrl}

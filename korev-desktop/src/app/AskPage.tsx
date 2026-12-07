@@ -17,6 +17,7 @@ import { Composer } from './chat/Composer';
 import { ShareChatButton } from './chat/exportConversation';
 import { WideChatButton } from './chat/WideChatButton';
 import { askRepoNames, loadoutChoices, modelChoices } from '../shared/format';
+import { explainerOfReview } from '../shared/workspaces';
 import { useModelChoice } from './hooks';
 import { DRAG_REGION, NO_DRAG, TRAFFIC_LIGHT_GUTTER } from './layout';
 import { RepoPicker } from './RepoPicker';
@@ -174,9 +175,11 @@ function ReviewedPrButton({ url }: { url: string }) {
 }
 
 function ExplainReviewedPrButton({
+  state,
   repoId,
   url,
 }: {
+  state: AppState;
   repoId: string;
   url: string;
 }) {
@@ -193,7 +196,7 @@ function ExplainReviewedPrButton({
       title="Open an explainer that walks through what this pull request changes"
       onClick={async () => {
         setExplaining(true);
-        await explainPullRequest(repoId, number);
+        await explainPullRequest(state, repoId, number);
         setExplaining(false);
       }}
     >
@@ -225,7 +228,11 @@ function AskChatView({ state, ask }: { state: AppState; ask: AskChat }) {
         </span>
         <span className="flex-1" />
         {ask.reviewOf && ask.repoIds[0] ? (
-          <ExplainReviewedPrButton repoId={ask.repoIds[0]} url={ask.reviewOf} />
+          <ExplainReviewedPrButton
+            state={state}
+            repoId={ask.repoIds[0]}
+            url={ask.reviewOf}
+          />
         ) : null}
         {ask.reviewOf ? <ReviewedPrButton url={ask.reviewOf} /> : null}
         {ask.repoIds.length ? (
@@ -267,6 +274,7 @@ function AskChatView({ state, ask }: { state: AppState; ask: AskChat }) {
         repoId={ask.repoIds[0] ?? null}
         session={ask.session}
         placeholder="Ask a follow-up"
+        linkedExplainer={explainerOfReview(state, ask)}
       />
     </div>
   );

@@ -16,6 +16,7 @@ import {
   boardColumn,
   crossRepoLead,
   crossRepoLeads,
+  explainerOfReview,
   folderRuns,
   isAcrossRepos,
   laneRepos,
@@ -348,6 +349,36 @@ describe('askSections', () => {
     expect(sections.reviews.get('web')?.map((entry) => entry.id)).toEqual([
       'review',
     ]);
+  });
+});
+
+describe('explainers of reviews', () => {
+  const url = 'https://github.com/a/web/pull/1';
+  const explaining = (id: string, prUrl: string) =>
+    ({
+      ...ask(id, ['web']),
+      session: { id: `${id}-session`, explainer: { url: prUrl } },
+    }) as AskChat;
+  const review = { ...ask('review', ['web']), reviewOf: url };
+  const state = {
+    askChats: [
+      review,
+      explaining('old', url),
+      explaining('new', url),
+      explaining('other', 'https://github.com/a/web/pull/2'),
+    ],
+  };
+
+  it('finds the newest explainer of a review', () => {
+    expect(explainerOfReview(state, review)?.id).toBe('new');
+  });
+
+  it('hides the explainers of reviewed pull requests from the Asks', () => {
+    expect(
+      askSections(state)
+        .byRepo.get('web')
+        ?.map((a) => a.id),
+    ).toEqual(['other']);
   });
 });
 

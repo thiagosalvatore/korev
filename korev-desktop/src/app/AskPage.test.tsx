@@ -8,7 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState } from '../shared/model';
 import { AskPage } from './AskPage';
-import { resetUiForTests } from './ui-store';
+import { getUi, resetUiForTests } from './ui-store';
 
 const ask = {
   id: 'a1',
@@ -104,5 +104,60 @@ describe('AskPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '#42' }));
 
     expect(window.korev.call).toHaveBeenCalledWith('openExternal', [prUrl]);
+  });
+
+  it('explains the reviewed pull request inside the review chat', async () => {
+    const prUrl = 'https://github.com/acme/korev/pull/42';
+    const review = { ...ask, repoIds: ['r1'], reviewOf: prUrl };
+    const explainer = {
+      ...ask,
+      id: 'a2',
+      repoIds: ['r1'],
+      session: {
+        id: 'as2',
+        title: '#42 Add docs',
+        agent: 'claude',
+        explainer: {
+          target: { kind: 'pr', repoId: 'r1', number: 42 },
+          title: 'Add docs',
+          url: prUrl,
+          revision: 'abc',
+          status: 'writing',
+        },
+      },
+    };
+    responses.startExplainer = {
+      ok: true,
+      value: { sessionId: 'as2', askChatId: 'a2' },
+    };
+    responses.explainer = {
+      ref: explainer.session.explainer,
+      content: null,
+      patch: '',
+      latestRevision: 'abc',
+    };
+    const { rerender } = render(
+      <AskPage
+        state={{ ...state, askChats: [review] } as unknown as AppState}
+        askChatId="a1"
+        repoIds={[]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Explain' }));
+    rerender(
+      <AskPage
+        state={
+          { ...state, askChats: [review, explainer] } as unknown as AppState
+        }
+        askChatId="a1"
+        repoIds={[]}
+      />,
+    );
+
+    expect(
+      await screen.findByText('Writing an explanation of Add docs'),
+    ).toBeTruthy();
+    expect(getUi().page).not.toMatchObject({ askChatId: 'a2' });
   });
 });
