@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChatItem, Result, Workspace } from '../shared/model';
 import type { CommandResult } from './command-runner';
 import type { Context } from './context';
-import { defaultSettings } from './store';
+import { defaultSettings } from '../shared/settings-registry';
 import {
   announcement,
   createVoiceCommands,

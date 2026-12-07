@@ -109,6 +109,52 @@ describe('openStore', () => {
     expect(store.state.workspaces[0].sessions[0].model).toBe('');
   });
 
+  it('replaces saved settings that are not allowed with their defaults', async () => {
+    const store = await openStore(
+      fileSystemWith({
+        settings: {
+          theme: 'purple',
+          reReviews: 'maybe',
+          remotePort: 80,
+          notifications: 'yes',
+          loadout: 'claude:opus',
+        },
+      }),
+      '/user-data',
+      '/home',
+    );
+    expect(store.state.settings).toMatchObject({
+      theme: 'system',
+      reReviews: 'off',
+      remotePort: 7420,
+      notifications: true,
+      loadout: [],
+    });
+  });
+
+  it('keeps saved settings that are allowed', async () => {
+    const store = await openStore(
+      fileSystemWith({
+        settings: {
+          theme: 'dark',
+          reReviews: 'approve',
+          remotePort: 8000,
+          notifications: false,
+          reviewModel: { agent: 'codex', model: 'gpt-5', effort: 'high' },
+        },
+      }),
+      '/user-data',
+      '/home',
+    );
+    expect(store.state.settings).toMatchObject({
+      theme: 'dark',
+      reReviews: 'approve',
+      remotePort: 8000,
+      notifications: false,
+      reviewModel: { agent: 'codex', model: 'gpt-5', effort: 'high' },
+    });
+  });
+
   it('saves the state when two flushes overlap', async () => {
     const userData = await mkdtemp(path.join(tmpdir(), 'korev-store-'));
     try {

@@ -1,8 +1,5 @@
 import path from 'node:path';
 import {
-  AGENT_KINDS,
-  CLAUDE_MODELS,
-  DEFAULT_EFFORT,
   EMPTY_SCRIPTS,
   loadoutKey,
   runScriptsFromText,
@@ -14,18 +11,14 @@ import {
   type OrchestrationRun,
   type Repo,
   type RepoFolder,
-  type WorkspaceFolder,
   type Settings,
+  type WorkspaceFolder,
   type Workspace,
 } from '../shared/model';
-import {
-  DEFAULT_BRIEFING_FOCUS,
-  SYSTEM_BRIEFING_LANGUAGE,
-  type ExplainerContent,
-} from '../shared/explainer';
+import type { ExplainerContent } from '../shared/explainer';
 import { ALL_DAYS } from '../shared/schedule';
 import type { FileSystem } from './file-system';
-import { DEFAULT_REMOTE_PORT } from './remote-server';
+import { allowedSettings, defaultSettings } from '../shared/settings-registry';
 
 const STATE_FILE = 'korev-state.json';
 const LEGACY_CODEX_DEFAULT_MODEL = 'default';
@@ -81,64 +74,6 @@ function interruptedAfterRestart(run: OrchestrationRun): OrchestrationRun {
   };
 }
 
-export function defaultSettings(home: string): Settings {
-  return {
-    theme: 'system',
-    darkTheme: 'korev',
-    lightTheme: 'korev',
-    accentColor: '',
-    defaultAgent: 'claude',
-    defaultModels: {
-      claude: CLAUDE_MODELS[0].id,
-      codex: '',
-      opencode: '',
-      antigravity: '',
-    },
-    branchPrefix: '',
-    workspacesRoot: path.join(home, 'korev', 'workspaces'),
-    defaultEffort: DEFAULT_EFFORT,
-    defaultPlanMode: false,
-    reviewModel: null,
-    explainModel: null,
-    briefingFocus: DEFAULT_BRIEFING_FOCUS,
-    briefingLanguage: SYSTEM_BRIEFING_LANGUAGE,
-    autoRenameBranches: true,
-    queueWhileRunning: true,
-    deleteBranchOnArchive: false,
-    archiveOnMerge: false,
-    archiveReviews: false,
-    explainReviews: false,
-    reReviews: 'off',
-    keepPrsReady: false,
-    createPrWith: 'korev',
-    prCheckSeconds: 30,
-    reviewReplies: 'reply',
-    reviewReplyInstructions: '',
-    toolApprovals: false,
-    askFollowsToolApprovals: false,
-    orchestration: true,
-    loadout: [],
-    snippets: [],
-    editor: 'cursor',
-    notifications: true,
-    notificationSound: true,
-    notificationSoundFile: '',
-    keepAwake: true,
-    keepRunningInBackground: true,
-    signAgentCommits: false,
-    remoteAccess: false,
-    remotePort: DEFAULT_REMOTE_PORT,
-    phoneNotificationsUrl: '',
-    dictationLanguage: 'auto',
-    windowBounds: null,
-    lastSeenVersion: null,
-  };
-}
-
-function isAgentKind(value: unknown): value is AgentKind {
-  return AGENT_KINDS.includes(value as AgentKind);
-}
-
 function isLegacyCodexDefault(agent: AgentKind, model: string) {
   return agent === 'codex' && model === LEGACY_CODEX_DEFAULT_MODEL;
 }
@@ -173,8 +108,7 @@ function restoredSession(session: ChatSession): ChatSession {
 function sanitize(raw: unknown, home: string): PersistedState {
   const value = (raw ?? {}) as Partial<PersistedState>;
   const defaults = defaultSettings(home);
-  const settings = { ...defaults, ...value.settings };
-  if (!isAgentKind(settings.defaultAgent)) settings.defaultAgent = 'claude';
+  const settings = allowedSettings(value.settings, home);
   settings.defaultModels = {
     ...defaults.defaultModels,
     ...settings.defaultModels,
