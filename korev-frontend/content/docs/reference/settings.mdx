@@ -7,28 +7,28 @@ Open Settings with ⌘, or from the bottom of the sidebar. Esc closes it.
 
 ## General
 
-| Setting                             | Default | What it does                                                                                                                                                                                     |
-| ----------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Notifications                       | On      | Notifies you when an agent finishes or needs your input, while the Korev window is not in focus. Click a notification to go to the workspace.                                                    |
-| Phone notifications                 | Empty   | An [ntfy](https://ntfy.sh) topic URL. Korev also sends each notification to this topic, so the ntfy app on your phone shows it. See [Remote access](./remote-access.mdx#phone-notifications).    |
-| Sound                               | On      | Plays a sound with each notification.                                                                                                                                                            |
-| Sound file                          | Glass   | The sound Korev plays. Click **Choose…** to pick an MP3, M4A, WAV or AIFF file, or **Use default** to go back to Glass.                                                                          |
-| Keep Mac awake                      | On      | Keeps the Mac from sleeping while an agent runs.                                                                                                                                                 |
-| Keep agents running after you quit  | On      | Quitting Korev closes its window and leaves running agents and automations going. Korev stays in the menu bar with the number of working agents. Choose **Quit Korev** there to stop everything. |
-| Sign agent commits with a Korev key | Off     | Agents sign their commits with a key in your Mac's Secure Enclave, so signing works while the Mac is locked. See [Sign agent commits](#sign-agent-commits).                                      |
-| Import from Conductor               |         | See [Import from Conductor](../guides/import-from-conductor.mdx).                                                                                                                                |
+### Notifications
 
-### Sign agent commits
+| Setting             | Default | What it does                                                                                                                                                                                  |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Notifications       | On      | Notifies you when an agent finishes or needs your input, while the Korev window is not in focus. Click a notification to go to the workspace.                                                 |
+| Sound               | On      | Plays a sound when an agent finishes or needs your input in a workspace you are not looking at.                                                                                               |
+| Sound file          | Glass   | The sound Korev plays. Click **Choose…** to pick an MP3, M4A, WAV or AIFF file, or **Use default** to go back to Glass.                                                                       |
+| Phone notifications | Empty   | An [ntfy](https://ntfy.sh) topic URL. Korev also sends each notification to this topic, so the ntfy app on your phone shows it. See [Remote access](./remote-access.mdx#phone-notifications). |
 
-Your own signing key may need Touch ID or an unlocked Mac, so an agent's commit fails to sign while you are away. With **Sign agent commits with a Korev key** on, agents use a key that Korev keeps in the Secure Enclave. The key cannot be copied off the Mac. While the Mac is on, any app that runs as you can sign with it.
+### While Korev runs
 
-When you turn it on, Korev:
+| Setting                            | Default | What it does                                                                                                                                                                                     |
+| ---------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Keep Mac awake                     | On      | Keeps the Mac from sleeping while an agent runs.                                                                                                                                                 |
+| Keep agents running after you quit | On      | Quitting Korev closes its window and leaves running agents and automations going. Korev stays in the menu bar with the number of working agents. Choose **Quit Korev** there to stop everything. |
 
-1. Creates the key in `~/Library/Application Support/Korev/signing-key`.
-2. Adds it to your GitHub account as a signing key with `gh`, named `Korev on <your Mac's name>`.
-3. Adds it to the file in your `gpg.ssh.allowedSignersFile` git setting, with your global `user.email`, if that setting is set.
+### Apps
 
-Only Korev's agents and scripts sign with the key. Your own terminal and git config do not change. You can turn the setting on only on the Mac, not from the phone.
+| Setting               | Default | What it does                                                                                                     |
+| --------------------- | ------- | ---------------------------------------------------------------------------------------------------------------- |
+| Open in               | Cursor  | The app ⌘O opens a workspace in. Only installed apps are listed. A workspace's **Open in** menu also changes it. |
+| Import from Conductor |         | See [Import from Conductor](../guides/import-from-conductor.mdx).                                                |
 
 ## Appearance
 
@@ -41,19 +41,24 @@ Each change shows in the window right away.
 | Light theme  | Korev         | The colors in light mode: Korev, Neutral or Warm.                                                                                                               |
 | Accent color | Theme default | The color of the selected item, the primary button and unread dots. Pick a swatch, or any color with the picker. **Theme default** uses the theme's own accent. |
 
-## Default models
+### Layout
 
-| Setting                  | What it does                                                                |
-| ------------------------ | --------------------------------------------------------------------------- |
-| Default agent            | The agent for new chats: Claude Code, Codex, opencode or Antigravity.       |
-| Review model             | The agent, model and effort for **Review** chats. Default: Same as chats.   |
-| Explain model            | The agent, model and effort for explanations. Default: Same as chats.       |
-| Loadout                  | Up to five models pinned to the top of the model picker.                    |
-| Start chats in plan mode | New chats start in [plan mode](../concepts/agents-and-modes.mdx#plan-mode). |
+Korev saves these two with the window layout, not with your other settings. The command palette also toggles them.
+
+| Setting                    | Default | What it does                                                   |
+| -------------------------- | ------- | -------------------------------------------------------------- |
+| Compact sidebar navigation | Off     | Shows the pages at the top of the sidebar as one row of icons. |
+| Wide chat                  | Off     | Lets the chat use the full width of the window.                |
 
 ## Agents
 
-Has one tab per agent. Each tab shows whether the CLI is **Connected**, **Not signed in** or **Not installed**, with its version and account. **Refresh** checks again, for example after you sign in. A connected agent's tab also sets its default model and effort. Korev lists models only for connected agents.
+| Setting       | Default     | What it does                                                          |
+| ------------- | ----------- | --------------------------------------------------------------------- |
+| Default agent | Claude Code | The agent for new chats: Claude Code, Codex, opencode or Antigravity. |
+
+Below it is one tab per agent. Each tab shows whether the CLI is **Connected**, **Not signed in** or **Not installed**, with its version and account. **Refresh** checks again, for example after you sign in. A connected agent's tab also sets its default model and effort. Korev lists models only for connected agents.
+
+### Permissions
 
 | Setting                            | Default | What it does                                                                                                                                    |
 | ---------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,33 +66,34 @@ Has one tab per agent. Each tab shows whether the CLI is **Connected**, **Not si
 | Ask chats follow the same behavior | Off     | Shows when **Ask before tool calls** is off. Ask chats run commands without asking too. See [Permissions](../concepts/permissions.mdx).         |
 | Let agents coordinate other agents | On      | Workspace agents get the `korev` command to start and message workers in linked workspaces. See [Orchestration](../concepts/orchestration.mdx). |
 
-## Git
+### Commits
 
-| Setting                        | Default              | What it does                                                                                                                                                                 |
-| ------------------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Branch prefix                  | Your GitHub login    | The part before `/` in new branch names.                                                                                                                                     |
-| Name workspaces from the task  | On                   | Claude Haiku names new workspaces from the task.                                                                                                                             |
-| Check pull requests            | Every 30 seconds     | How often Korev asks GitHub about the pull request of a workspace whose agent is working. Other workspaces are checked 4 times less often.                                   |
-| Archive on merge               | Off                  | Archives a workspace when its pull request merges.                                                                                                                           |
-| Archive reviews when done      | Off                  | Archives a review chat from the pull request inbox once you approve the pull request, or when it merges or closes.                                                           |
-| Explain pull requests I review | Off                  | When you start a review from the pull request inbox, the phone or `korev review start`, also opens an explainer chat for the pull request.                                   |
-| Re-check reviews               | Off                  | When an author asks for your review again, sends the new changes to the review chat. **Re-check and approve** also approves the PR when every finding is fixed.              |
-| Create PRs with                | Korev                | **Claude Ship** makes **Create PR** open Claude Code in a terminal tab with `/ship` typed. See [Claude Ship](../guides/review-and-merge.mdx#claude-ship).                    |
-| Keep PRs ready                 | Off                  | Sends merge conflicts, failing required checks and unanswered review comments to the workspace's agent. See [Keep PRs ready](../guides/review-and-merge.mdx#keep-prs-ready). |
-| Answering reviewers            | Reply on each thread | Shows when **Keep PRs ready** is on. What the agent does on GitHub after it handles a review comment. **Custom** adds a field for your own instruction.                      |
-| Delete branch on archive       | Off                  | Deletes the branch when you archive a workspace.                                                                                                                             |
+| Setting                             | Default | What it does                                                                                                                                                |
+| ----------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign agent commits with a Korev key | Off     | Agents sign their commits with a key in your Mac's Secure Enclave, so signing works while the Mac is locked. See [Sign agent commits](#sign-agent-commits). |
 
-A repository's `[git]` table overrides these. See [Repository config](./repository-config.mdx#git).
+#### Sign agent commits
 
-## Storage
+Your own signing key may need Touch ID or an unlocked Mac, so an agent's commit fails to sign while you are away. With **Sign agent commits with a Korev key** on, agents use a key that Korev keeps in the Secure Enclave. The key cannot be copied off the Mac. While the Mac is on, any app that runs as you can sign with it.
 
-**Workspaces location** is the folder that holds every worktree. Default: `~/korev/workspaces`.
+When you turn it on, Korev:
 
-## Remote access
+1. Creates the key in `~/Library/Application Support/Korev/signing-key`.
+2. Adds it to your GitHub account as a signing key with `gh`, named `Korev on <your Mac's name>`.
+3. Adds it to the file in your `gpg.ssh.allowedSignersFile` git setting, with your global `user.email`, if that setting is set.
 
-Lets a phone on your Tailscale network use Korev. See [Remote access](./remote-access.mdx).
+Only Korev's agents and scripts sign with the key. Your own terminal and git config do not change. You can turn the setting on only on the Mac, not from the phone.
 
-## Voice input
+## Chat
+
+| Setting                              | Default | What it does                                                                                                                                                         |
+| ------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start chats in plan mode             | Off     | New chats start in [plan mode](../concepts/agents-and-modes.mdx#plan-mode). ⇧Tab toggles it per message.                                                             |
+| Queue messages while the agent works | On      | A message you send while Claude Code works waits until it finishes. When off, it steers the agent at once. See [Agents and modes](../concepts/agents-and-modes.mdx). |
+| Loadout                              | None    | Up to five models pinned to the top of the model picker. ⌃⌘1–5 picks them while you type.                                                                            |
+| Snippets                             | None    | Saved text you insert into the composer with ⌘;.                                                                                                                     |
+
+### Voice input
 
 | Setting     | Default | What it does                                                                                       |
 | ----------- | ------- | -------------------------------------------------------------------------------------------------- |
@@ -96,9 +102,64 @@ Lets a phone on your Tailscale network use Korev. See [Remote access](./remote-a
 
 See [Voice input](./composer.mdx#voice-input).
 
-## Snippets
+## Workspaces
 
-Saved text you insert into the composer with ⌘;.
+A repository's `[git]` table overrides **Branch prefix**, **Archive on merge** and **Delete branch on archive**. See [Repository config](./repository-config.mdx#git).
+
+### New workspaces
+
+| Setting                       | Default              | What it does                                                         |
+| ----------------------------- | -------------------- | -------------------------------------------------------------------- |
+| Branch prefix                 | Your GitHub login    | The part before `/` in new branch names.                             |
+| Name workspaces from the task | On                   | Claude Haiku names new workspaces from the task.                     |
+| Workspaces location           | `~/korev/workspaces` | The folder that holds every worktree, as `<location>/<repo>/<task>`. |
+
+### Archiving
+
+| Setting                  | Default | What it does                                       |
+| ------------------------ | ------- | -------------------------------------------------- |
+| Archive on merge         | Off     | Archives a workspace when its pull request merges. |
+| Delete branch on archive | Off     | Deletes the branch when you archive a workspace.   |
+
+## Pull requests
+
+### Your pull requests
+
+| Setting             | Default              | What it does                                                                                                                                                                 |
+| ------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create PRs with     | Korev                | **Claude Ship** makes **Create PR** open Claude Code in a terminal tab with `/ship` typed. See [Claude Ship](../guides/review-and-merge.mdx#claude-ship).                    |
+| Check pull requests | Every 30 seconds     | How often Korev asks GitHub about the pull request of a workspace whose agent is working. Other workspaces are checked 4 times less often.                                   |
+| Keep PRs ready      | Off                  | Sends merge conflicts, failing required checks and unanswered review comments to the workspace's agent. See [Keep PRs ready](../guides/review-and-merge.mdx#keep-prs-ready). |
+| Answering reviewers | Reply on each thread | Shows when **Keep PRs ready** is on. What the agent does on GitHub after it handles a review comment.                                                                        |
+| Custom instruction  | Empty                | Shows when **Answering reviewers** is **Custom**. Tells the agent how to answer reviewers.                                                                                   |
+
+### Pull requests you review
+
+| Setting                        | Default          | What it does                                                                                                                                                    |
+| ------------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Review model                   | Same as chats    | The agent, model and effort for **Review** chats.                                                                                                               |
+| Re-check reviews               | Off              | When an author asks for your review again, sends the new changes to the review chat. **Re-check and approve** also approves the PR when every finding is fixed. |
+| Archive reviews when done      | Off              | Archives a review chat from the pull request inbox once you approve the pull request, or when it merges or closes.                                              |
+| Explain pull requests I review | Off              | When you start a review from the pull request inbox, the phone or `korev review start`, also opens an explainer chat for the pull request.                      |
+| Explain model                  | Same as chats    | The agent, model and effort for explanations.                                                                                                                   |
+| Audio briefing focus           | Seven areas      | What the spoken briefing of an explanation reviews, in this order. See [Explain a pull request](../guides/explain-a-pull-request.mdx).                          |
+| Audio briefing language        | Same as this Mac | The language the briefing is written and read in.                                                                                                               |
+
+## Remote access
+
+Lets a phone on your Tailscale network use Korev. See [Remote access](./remote-access.mdx).
+
+| Setting           | Default | What it does                                                                                   |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| Remote access     | Off     | Starts the server the Korev phone app connects to.                                             |
+| Tailscale         |         | Shows only when Korev needs you to sign in to Tailscale.                                       |
+| Port              | 7420    | The port the server listens on, from 1024 to 65535. Remote access restarts when you change it. |
+| Pair a device     |         | Shows a QR code to scan with the Korev app.                                                    |
+| Connected devices |         | The paired phones. **Revoke all** unpairs them.                                                |
+
+## Keyboard shortcuts
+
+Lists every shortcut, grouped by menu. See [Keyboard shortcuts](./keyboard-shortcuts.mdx).
 
 ## Repositories
 

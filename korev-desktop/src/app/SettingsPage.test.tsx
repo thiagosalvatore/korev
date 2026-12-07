@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAUDE_MODELS, type AppState } from '../shared/model';
+import { defaultSettings } from '../shared/settings-registry';
 import { SettingsPage } from './SettingsPage';
 import { resetUiForTests } from './ui-store';
 import { Toaster } from './ui/toast';
@@ -43,19 +44,8 @@ const STATE = {
     },
     { agent: 'codex', version: null, account: null, models: [] },
   ],
-  settings: {
-    defaultAgent: 'claude',
-    defaultModels: { claude: CLAUDE_MODELS[0].id, codex: '' },
-    defaultEffort: { claude: 'high', codex: 'medium' },
-    reviewModel: null,
-    explainModel: null,
-    briefingFocus: '',
-    briefingLanguage: '',
-    loadout: [],
-    toolApprovals: false,
-    askFollowsToolApprovals: false,
-    orchestration: true,
-  },
+  editors: [],
+  settings: defaultSettings('/home'),
 } as unknown as AppState;
 
 describe('Agents settings', () => {
@@ -68,7 +58,7 @@ describe('Agents settings', () => {
   });
 
   it('keeps the explain model apart from the review model', () => {
-    render(<SettingsPage state={STATE} section="models" />);
+    render(<SettingsPage state={STATE} section="pull-requests" />);
 
     fireEvent.change(screen.getByLabelText('Explain model'), {
       target: { value: 'claude:claude-sonnet-5-5' },
@@ -86,7 +76,7 @@ describe('Agents settings', () => {
   });
 
   it('offers the languages of the voices on this Mac for the audio briefing', () => {
-    render(<SettingsPage state={STATE} section="models" />);
+    render(<SettingsPage state={STATE} section="pull-requests" />);
     const select = screen.getByLabelText('Audio briefing language');
 
     fireEvent.change(select, { target: { value: 'pt-BR' } });
@@ -315,5 +305,19 @@ describe('Repository settings', () => {
     rerender(<SettingsPage state={repoState()} section="repo:repo-1" />);
 
     expect(field.value).toBe(draft);
+  });
+});
+
+describe('Settings search', () => {
+  it('shows matching settings from every section', () => {
+    render(<SettingsPage state={STATE} section="general" />);
+
+    fireEvent.change(screen.getByLabelText('Search settings'), {
+      target: { value: 'archive' },
+    });
+
+    expect(screen.getByText('Archive on merge')).toBeTruthy();
+    expect(screen.getByText('Archive reviews when done')).toBeTruthy();
+    expect(screen.queryByText('Keep Mac awake')).toBeNull();
   });
 });

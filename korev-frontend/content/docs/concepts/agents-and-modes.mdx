@@ -14,7 +14,7 @@ Korev runs four agents:
 
 Korev finds them on your PATH and uses their own sign-in. MCP servers, skills and other agent config also come from each CLI's own config.
 
-Pick the default agent in **Settings → Default models → Default agent**.
+Pick the default agent in **Settings → Agents → Default agent**.
 
 ## Chats
 
@@ -36,7 +36,7 @@ Use the chips under the composer:
 
 opencode and Antigravity have no effort or fast mode in Korev, so Korev hides those chips in their chats.
 
-**Loadout** (Settings → Default models) pins up to five models to the top of the picker. Press ⌃⌘1 to ⌃⌘5 to pick one.
+**Loadout** (Settings → Chat) pins up to five models to the top of the picker. Press ⌃⌘1 to ⌃⌘5 to pick one.
 
 You can switch a chat to the other agent from the model picker. Stop the agent first. Korev sends the conversation so far to the new agent.
 
@@ -57,7 +57,7 @@ When the agent finishes a plan, the chat shows **Plan ready for review**. Claude
 
 Codex runs in its read-only sandbox in plan mode. opencode runs as its `plan` agent, which cannot edit files but can run commands. Antigravity runs with `--mode plan` and writes its plan to an `implementation_plan.md` file, which Korev shows as the plan. When you approve a Codex, opencode or Antigravity plan, Korev sends "Implement the plan." with plan mode off.
 
-To start every chat in plan mode, turn on **Settings → Default models → Start chats in plan mode**.
+To start every chat in plan mode, turn on **Settings → Chat → Start chats in plan mode**.
 
 ## Read the chat
 
@@ -71,7 +71,7 @@ To start every chat in plan mode, turn on **Settings → Default models → Star
 - **Queue**: a message you send while the agent runs waits until the agent finishes. Queued messages show above the message box. When the turn ends, Korev sends them.
 - **Send now**: click the arrow on a queued message to send it at once. Claude Code reads it during its turn and steers its work. The other agents cannot read a message during a turn, so Korev stops the turn and sends the message.
 - **Remove**: click × on a queued message to delete it. Korev does not send it.
-- **Always steer**: turn off **Settings → Agents → Queue messages while the agent works**. Then a message you send to Claude Code steers it at once. The other agents always queue.
+- **Always steer**: turn off **Settings → Chat → Queue messages while the agent works**. Then a message you send to Claude Code steers it at once. The other agents always queue.
 - **Stop**: press the stop button or ⌘⇧⌫.
 
 ## What opencode does not do yet
@@ -92,8 +92,8 @@ To start every chat in plan mode, turn on **Settings → Default models → Star
 
 ## Review model
 
-The **Review** button in the Changes tab opens a review chat. **Settings → Default models → Review model** picks its agent, model and effort. The default is **Same as chats**.
+The **Review** button in the Changes tab opens a review chat. **Settings → Pull requests → Review model** picks its agent, model and effort. The default is **Same as chats**.
 
 ## Explain model
 
-[Explanations](../guides/explain-a-pull-request.mdx) use their own setting, **Settings → Default models → Explain model**, so you can explain with a faster or cheaper model than you review with. The default is **Same as chats**. A large stack of pull requests can take several minutes on the strongest model.
+[Explanations](../guides/explain-a-pull-request.mdx) use their own setting, **Settings → Pull requests → Explain model**, so you can explain with a faster or cheaper model than you review with. The default is **Same as chats**. A large stack of pull requests can take several minutes on the strongest model.
