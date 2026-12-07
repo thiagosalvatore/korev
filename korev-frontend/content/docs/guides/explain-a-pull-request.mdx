@@ -11,7 +11,7 @@ An explanation tells you what a change does and why, in plain words, for someone
 2. Pick the repository if you have more than one.
 3. Pick a pull request. **Waiting for your review** lists the pull requests that ask for your review. **Opened by you** lists yours. Type to search, or paste a link to a pull request.
 
-You can also press **Explain** at the top of a review chat. With **Explain pull requests I review** on in **Settings → Git**, Korev opens the explainer each time you start a review from the pull request inbox, the phone or `korev review start`.
+You can also press **Explain** at the top of a review chat. With **Explain pull requests I review** on in **Settings → Pull requests**, Korev opens the explainer each time you start a review from the pull request inbox, the phone or `korev review start`.
 
 Korev runs `gh pr view` and `gh pr diff`, then opens a read-only [Ask](../concepts/ask.mdx) chat named after the pull request. Nothing is checked out and the agent cannot change any files. Pick the same pull request again and Korev opens the same chat, as long as no new commits were pushed.
 
@@ -63,7 +63,7 @@ Press **Play** to start. Click a chapter to go to it, or use the arrows next to 
 
 The briefing keeps playing when you open another chat or page, or switch to another app. While it plays, a card above **Add repository** in the sidebar shows the explanation and the current chapter. Use it to pause or stop. Click the name to go back to the explanation. When you open the explanation again, the briefing continues from where you paused it.
 
-Set what the briefing covers in **Settings → Models**:
+Set what the briefing covers in **Settings → Pull requests**:
 
 - **Audio briefing focus**: the review areas, in order, with commas between them. The default is architectural decisions, scalability, clean code, DRY, edge cases and error handling, tests, and security. Clear the field to go back to the default.
 - **Audio briefing language**: the language of the briefing. The list shows the languages that have a voice on your Mac. **Same as this Mac** uses your system language. Code names and file paths stay as they are.

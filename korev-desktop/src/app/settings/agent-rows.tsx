@@ -1,0 +1,232 @@
+import { useState } from 'react';
+import { Button, cn, Select, Switch, Tabs } from '../../design-system';
+import {
+  AGENT_KINDS,
+  AGENT_LABELS,
+  effortLevels,
+  isAgentReady,
+  type AgentAvailability,
+  type AgentKind,
+  type AppState,
+} from '../../shared/model';
+import { settingRow } from '../../shared/settings-registry';
+import { api } from '../bridge';
+import { reportFailure, toast } from '../ui/toast';
+import { Row, update } from './controls';
+
+function agentEntry(state: AppState, agent: AgentKind) {
+  return state.agents.find((entry) => entry.agent === agent);
+}
+
+type AgentStatus = 'checking' | 'missing' | 'signed-out' | 'connected';
+
+const AGENT_STATUS: Record<AgentStatus, { label: string; dot: string }> = {
+  checking: { label: 'Checking…', dot: 'bg-fg-4' },
+  missing: { label: 'Not installed', dot: 'bg-danger' },
+  'signed-out': { label: 'Not signed in', dot: 'bg-warning' },
+  connected: { label: 'Connected', dot: 'bg-success' },
+};
+
+const SIGN_IN_COMMANDS: Record<AgentKind, string> = {
+  claude: 'claude auth login',
+  codex: 'codex login',
+  opencode: 'opencode auth login',
+  antigravity: 'agy',
+};
+
+function agentStatus(entry: AgentAvailability | undefined): AgentStatus {
+  if (!entry) return 'checking';
+  if (!entry.version) return 'missing';
+  return entry.account ? 'connected' : 'signed-out';
+}
+
+function AgentDetails({ entry }: { entry: AgentAvailability }) {
+  const details = [
+    ['Version', entry.version],
+    ['Login method', entry.account?.method],
+    ['Email', entry.account?.email],
+    ['Organization', entry.account?.organization],
+  ].filter((detail): detail is [string, string] => Boolean(detail[1]));
+  if (!details.length) return null;
+  return (
+    <dl className="m-0 overflow-hidden rounded-sm border border-border-1 text-sm">
+      {details.map(([label, value]) => (
+        <div
+          key={label}
+          className="flex border-b border-border-1 last:border-b-0"
+        >
+          <dt className="w-40 flex-none bg-inset px-3 py-2 text-fg-3">
+            {label}
+          </dt>
+          <dd className="m-0 min-w-0 truncate px-3 py-2 text-fg-1">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function AgentModel({
+  state,
+  entry,
+}: {
+  state: AppState;
+  entry: AgentAvailability;
+}) {
+  const { settings } = state;
+  const { agent } = entry;
+  const label = AGENT_LABELS[agent];
+  const efforts = effortLevels(
+    agent,
+    entry.models,
+    settings.defaultModels[agent],
+  );
+  return (
+    <Row
+      title="Default model"
+      description="Used for new chats with this agent."
+    >
+      <div className="flex gap-2">
+        <Select
+          ariaLabel={`${label} model`}
+          className="w-44"
+          options={entry.models.map((model) => ({
+            value: model.id,
+            label: model.label,
+          }))}
+          value={settings.defaultModels[agent]}
+          onChange={(model) =>
+            update({
+              defaultModels: { ...settings.defaultModels, [agent]: model },
+            })
+          }
+        />
+        {efforts.length ? (
+          <Select
+            ariaLabel={`${label} effort`}
+            className="w-28"
+            options={[...efforts]}
+            value={settings.defaultEffort[agent]}
+            onChange={(effort) =>
+              update({
+                defaultEffort: { ...settings.defaultEffort, [agent]: effort },
+              })
+            }
+          />
+        ) : null}
+      </div>
+    </Row>
+  );
+}
+
+function AgentSetup({
+  agent,
+  status,
+}: {
+  agent: AgentKind;
+  status: AgentStatus;
+}) {
+  if (status === 'missing')
+    return (
+      <p className="my-4 text-xs text-fg-3">
+        Install the {AGENT_LABELS[agent]} CLI so it is on your PATH, then press
+        Refresh.
+      </p>
+    );
+  if (status === 'signed-out')
+    return (
+      <p className="my-4 text-xs text-fg-3">
+        Run <code className="font-mono">{SIGN_IN_COMMANDS[agent]}</code> in a
+        terminal, then press Refresh.
+      </p>
+    );
+  return null;
+}
+
+function AgentTab({ state, agent }: { state: AppState; agent: AgentKind }) {
+  const entry = agentEntry(state, agent);
+  const status = agentStatus(entry);
+  return (
+    <div className="border-b border-border-1">
+      <div className="flex items-center justify-between py-4">
+        <span className="inline-flex items-center gap-2 text-sm text-fg-1">
+          <span
+            className={cn('size-2 rounded-full', AGENT_STATUS[status].dot)}
+          />
+          {AGENT_STATUS[status].label}
+        </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="rotate-cw"
+          onClick={() => api.refreshAgents()}
+        >
+          Refresh
+        </Button>
+      </div>
+      {entry ? <AgentDetails entry={entry} /> : null}
+      {entry && status === 'connected' ? (
+        <AgentModel state={state} entry={entry} />
+      ) : (
+        <AgentSetup agent={agent} status={status} />
+      )}
+    </div>
+  );
+}
+
+export function AgentModelsRow({ state }: { state: AppState }) {
+  const [agent, setAgent] = useState<AgentKind>(AGENT_KINDS[0]);
+  return (
+    <div className="pt-2">
+      <Tabs
+        tabs={AGENT_KINDS.map((kind) => ({
+          id: kind,
+          label: AGENT_LABELS[kind],
+        }))}
+        value={agent}
+        onChange={(id) => setAgent(id as AgentKind)}
+      />
+      <AgentTab state={state} agent={agent} />
+    </div>
+  );
+}
+
+export function DefaultAgentRow({ state }: { state: AppState }) {
+  const { label, description } = settingRow('defaultAgent');
+  const { settings } = state;
+  const agents = AGENT_KINDS.filter((agent) => {
+    const entry = agentEntry(state, agent);
+    return agent === settings.defaultAgent || (entry && isAgentReady(entry));
+  });
+  return (
+    <Row title={label} description={description}>
+      <Select
+        ariaLabel={label}
+        className="w-48"
+        options={agents.map((agent) => ({
+          value: agent,
+          label: AGENT_LABELS[agent],
+        }))}
+        value={settings.defaultAgent}
+        onChange={(agent) => update({ defaultAgent: agent as AgentKind })}
+      />
+    </Row>
+  );
+}
+
+async function setCommitSigning(signAgentCommits: boolean) {
+  if (!signAgentCommits) return update({ signAgentCommits });
+  if (reportFailure(await api.enableCommitSigning()))
+    toast('Agent commits are now signed with the Korev key', 'success');
+}
+
+export function SignAgentCommitsRow({ state }: { state: AppState }) {
+  const { label, description } = settingRow('signAgentCommits');
+  return (
+    <Row title={label} description={description}>
+      <Switch
+        checked={state.settings.signAgentCommits}
+        onChange={(signAgentCommits) => void setCommitSigning(signAgentCommits)}
+      />
+    </Row>
+  );
+}

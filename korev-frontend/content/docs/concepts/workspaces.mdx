@@ -7,7 +7,7 @@ A workspace is a [git worktree](https://git-scm.com/docs/git-worktree) on its ow
 
 ## Where workspaces live
 
-Korev puts each worktree at `<workspaces location>/<repo>/<workspace name>`. The default location is `~/korev/workspaces`. Change it in **Settings → Storage → Workspaces location**. A repository with a [worktree pool](../guides/configure-your-repository.mdx#reuse-worktrees) keeps its worktrees at `<workspaces location>/<repo>/.pool/<n>` instead.
+Korev puts each worktree at `<workspaces location>/<repo>/<workspace name>`. The default location is `~/korev/workspaces`. Change it in **Settings → Workspaces → Workspaces location**. A repository with a [worktree pool](../guides/configure-your-repository.mdx#reuse-worktrees) keeps its worktrees at `<workspaces location>/<repo>/.pool/<n>` instead.
 
 All worktrees share the main checkout's `.git` folder, so they share commits, branches and remotes.
 
@@ -15,7 +15,7 @@ All worktrees share the main checkout's `.git` folder, so they share commits, br
 
 Korev names a workspace from the first five words of the task, up to 40 characters. A name that is already taken gets `-2`, `-3` and so on.
 
-When **Settings → Git → Name workspaces from the task** is on (the default), Claude Haiku suggests a short name of two to four words. A workspace created without a task is named `workspace`. Korev renames its branch after your first message, if the branch was not pushed yet.
+When **Settings → Workspaces → Name workspaces from the task** is on (the default), Claude Haiku suggests a short name of two to four words. A workspace created without a task is named `workspace`. Korev renames its branch after your first message, if the branch was not pushed yet.
 
 To give a workspace your own name, choose **Rename** in its **…** menu in the sidebar. Korev shows that name in place of the workspace name. The branch and the worktree folder do not change. Linked workspaces share the name.
 
@@ -24,7 +24,7 @@ To give a workspace your own name, choose **Rename** in its **…** menu in the 
 The branch is `<prefix>/<name>`. Korev takes the prefix from the first of these that is set:
 
 1. `[git] branch_prefix_type` and `branch_prefix` in the [repository config](../reference/repository-config.mdx). `branch_prefix_type = "none"` means no prefix.
-2. **Settings → Git → Branch prefix**.
+2. **Settings → Workspaces → Branch prefix**.
 3. Your GitHub login, from `gh`.
 4. Your `git config user.name`, or `korev` if that is empty.
 
@@ -100,8 +100,8 @@ The command palette also searches the chats of every workspace, archived ones to
 3. Saves a snapshot of the files.
 4. Removes the worktree. A pooled worktree stays on disk, and the next new workspace reuses it.
 
-The branch stays unless **Settings → Git → Delete branch on archive** is on.
+The branch stays unless **Settings → Workspaces → Delete branch on archive** is on.
 
-**Archive on merge** (Settings → Git, or `[git] archive_on_merge`) archives a workspace when its pull request merges. Korev checks every 2 minutes, or right after an agent turn, and waits while an agent is running.
+**Archive on merge** (Settings → Workspaces, or `[git] archive_on_merge`) archives a workspace when its pull request merges. Korev checks every 2 minutes, or right after an agent turn, and waits while an agent is running.
 
 Archived workspaces are listed under **History**. **Unarchive** adds the worktree back, restores the snapshot, gives it new ports and runs setup again. **Delete** removes an archived workspace and its chat transcripts. It does not delete the branch.

@@ -29,7 +29,7 @@ Korev shows "A git hook failed in", the workspace name and the error. A git hook
 
 ## Agent commits fail to sign while the Mac is locked
 
-The agent's chat says "Commit signing failed, probably because your Mac is locked." Your signing key needs Touch ID or an unlocked Mac. Turn on **Settings → General → Sign agent commits with a Korev key**. See [Sign agent commits](./settings.mdx#sign-agent-commits).
+The agent's chat says "Commit signing failed, probably because your Mac is locked." Your signing key needs Touch ID or an unlocked Mac. Turn on **Settings → Agents → Sign agent commits with a Korev key**. See [Sign agent commits](./settings.mdx#sign-agent-commits).
 
 If Korev asks for a GitHub scope when you turn it on, run `gh auth refresh -h github.com -s admin:ssh_signing_key`, then turn the setting on again.
 
@@ -39,7 +39,7 @@ Korev takes `SSH_AUTH_SOCK` and the certificate variables from your login shell.
 
 ## Workspaces are named from the first words of the task
 
-Korev names workspaces and Ask chats with Claude Haiku through the `claude` CLI. Without `claude`, or with **Settings → Git → Name workspaces from the task** off, it uses the first words of the task.
+Korev names workspaces and Ask chats with Claude Haiku through the `claude` CLI. Without `claude`, or with **Settings → Workspaces → Name workspaces from the task** off, it uses the first words of the task.
 
 ## My MCP servers are missing
 
