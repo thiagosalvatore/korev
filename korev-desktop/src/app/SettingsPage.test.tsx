@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAUDE_MODELS, type AppState } from '../shared/model';
+import { resolveRepoConfig } from '../main/repo-config';
 import { defaultSettings } from '../shared/settings-registry';
 import { SettingsPage } from './SettingsPage';
 import { resetUiForTests } from './ui-store';
@@ -271,40 +272,97 @@ describe('Appearance settings', () => {
 });
 
 describe('Repository settings', () => {
+  const REPO = {
+    id: 'repo-1',
+    name: 'korev',
+    path: '/Users/dev/korev',
+    defaultBranch: 'main',
+    scripts: {
+      setup: 'npm ci',
+      run: [],
+      archive: '',
+      runMode: 'concurrent',
+    },
+    prompts: { general: 'Be brief.' },
+  } as const;
   const repoState = () =>
-    ({
-      ...STATE,
-      workspaces: [],
-      repos: [
+    ({ ...STATE, workspaces: [], repos: [REPO] }) as unknown as AppState;
+
+  function serveRepoConfig(sharedToml: string | null = null) {
+    const view = {
+      ...resolveRepoConfig(
+        { ...REPO, scripts: { ...REPO.scripts, run: [] } },
         {
-          id: 'repo-1',
-          name: 'korev',
-          path: '/Users/dev/korev',
-          defaultBranch: 'main',
-          scripts: {
-            setup: 'npm ci',
-            run: [],
-            archive: '',
-            runMode: 'concurrent',
-          },
-          prompts: { general: 'Be brief.' },
+          sharedToml,
+          localToml: null,
+          conductorSharedToml: null,
+          conductorLocalToml: null,
         },
-      ],
-    }) as unknown as AppState;
+        {
+          archiveOnMerge: false,
+          deleteBranchOnArchive: false,
+          branchPrefix: '',
+        },
+      ),
+      korevJson: false,
+      commentsInSettingsFile: false,
+    };
+    vi.mocked(window.korev.call).mockImplementation(async (method) =>
+      method === 'repoConfig' ? view : { ok: true, value: undefined },
+    );
+  }
 
   it.each([
     ['General prompt', 'Be brief. Use tabs.'],
     ['Setup script', 'npm ci && make'],
-  ])('keeps the unsaved %s when unchanged state arrives', (label, draft) => {
-    const { rerender } = render(
-      <SettingsPage state={repoState()} section="repo:repo-1" />,
+  ])(
+    'keeps the unsaved %s when unchanged state arrives',
+    async (label, draft) => {
+      serveRepoConfig();
+      const { rerender } = render(
+        <SettingsPage state={repoState()} section="repo:repo-1" />,
+      );
+      const field = (await screen.findByLabelText(
+        label,
+      )) as HTMLTextAreaElement;
+
+      fireEvent.change(field, { target: { value: draft } });
+      rerender(<SettingsPage state={repoState()} section="repo:repo-1" />);
+
+      expect(field.value).toBe(draft);
+    },
+  );
+
+  it('keeps a value from settings.toml read-only and saves edits to the file', async () => {
+    serveRepoConfig('[scripts]\nsetup = "pnpm install"\n');
+    render(
+      <>
+        <SettingsPage state={repoState()} section="repo:repo-1" />
+        <Toaster />
+      </>,
     );
-    const field = screen.getByLabelText(label) as HTMLTextAreaElement;
 
-    fireEvent.change(field, { target: { value: draft } });
-    rerender(<SettingsPage state={repoState()} section="repo:repo-1" />);
+    const setup = (await screen.findByLabelText(
+      'Setup script',
+    )) as HTMLTextAreaElement;
+    expect(setup.readOnly).toBe(true);
+    expect(setup.value).toBe('pnpm install');
 
-    expect(field.value).toBe(draft);
+    fireEvent.change(screen.getByLabelText('Archive script'), {
+      target: { value: './archive.sh' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'More save options' }));
+    fireEvent.click(await screen.findByText('Save to .korev/settings.toml'));
+
+    expect(window.korev.call).toHaveBeenCalledWith('saveRepoSettings', [
+      'repo-1',
+      { archive: './archive.sh' },
+      'file',
+    ]);
+    expect(
+      await screen.findByText('Saved. Commit it to share with your team.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
   });
 });
 

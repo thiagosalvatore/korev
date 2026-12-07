@@ -1,10 +1,16 @@
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { parse as parseToml } from 'smol-toml';
-import type { PromptKind, RepoConfig, RepoPrompts } from '../shared/model';
+import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
+import type {
+  PromptKind,
+  RepoConfig,
+  RepoPrompts,
+  Result,
+} from '../shared/model';
 import {
   PROMPT_KINDS,
   isTable,
+  table,
   REPO_SETTING_KEYS,
   REPO_SETTINGS,
   type AppRepoSettings,
@@ -13,6 +19,8 @@ import {
   type RepoSettingDef,
   type RepoSettingKey,
   type RepoSettingValues,
+  type RepoSettingsPatch,
+  type RepoSettingsView,
   type Table,
 } from '../shared/repo-settings';
 
@@ -29,6 +37,12 @@ const SHARED_SETTINGS_FILE = '.korev/settings.toml';
 const LOCAL_SETTINGS_FILE = '.korev/settings.local.toml';
 const CONDUCTOR_SHARED_SETTINGS_FILE = '.conductor/settings.toml';
 const CONDUCTOR_LOCAL_SETTINGS_FILE = '.conductor/settings.local.toml';
+const KOREV_JSON_FILE = 'korev.json';
+const LAYER_FILES: Partial<Record<RepoLayer, string>> = {
+  'settings.local.toml': LOCAL_SETTINGS_FILE,
+  'settings.toml': SHARED_SETTINGS_FILE,
+  conductor: CONDUCTOR_SHARED_SETTINGS_FILE,
+};
 const PORT_OFFSET = /\$\(\(\s*KOREV_PORT\s*\+\s*(\d)\s*\)\)/g;
 const PORT_VARIABLE = /\$\{?KOREV_PORT\}?/g;
 
@@ -167,10 +181,7 @@ async function readOptional(dir: string, file: string): Promise<string | null> {
   return readFile(path.join(dir, file), 'utf8').catch(() => null);
 }
 
-export async function loadRepoConfig(
-  repo: AppRepoSettings & { path: string },
-  globals: GlobalRepoDefaults,
-): Promise<RepoConfig> {
+async function readRepoFiles(dir: string): Promise<RepoConfigFiles> {
   const [sharedToml, localToml, conductorSharedToml, conductorLocalToml] =
     await Promise.all(
       [
@@ -178,12 +189,121 @@ export async function loadRepoConfig(
         LOCAL_SETTINGS_FILE,
         CONDUCTOR_SHARED_SETTINGS_FILE,
         CONDUCTOR_LOCAL_SETTINGS_FILE,
-      ].map((file) => readOptional(repo.path, file)),
+      ].map((file) => readOptional(dir, file)),
     );
-  return resolveRepoConfig(
-    repo,
-    { sharedToml, localToml, conductorSharedToml, conductorLocalToml },
-    globals,
+  return { sharedToml, localToml, conductorSharedToml, conductorLocalToml };
+}
+
+export async function loadRepoConfig(
+  repo: AppRepoSettings & { path: string },
+  globals: GlobalRepoDefaults,
+): Promise<RepoConfig> {
+  return resolveRepoConfig(repo, await readRepoFiles(repo.path), globals);
+}
+
+export async function loadRepoSettingsView(
+  repo: AppRepoSettings & { path: string },
+  globals: GlobalRepoDefaults,
+): Promise<RepoSettingsView> {
+  const files = await readRepoFiles(repo.path);
+  const korevJson = await readOptional(repo.path, KOREV_JSON_FILE);
+  return {
+    ...resolveRepoConfig(repo, files, globals),
+    korevJson: korevJson !== null,
+    commentsInSettingsFile: files.sharedToml?.includes('#') ?? false,
+  };
+}
+
+export function repoSettingsFile(
+  repoPath: string,
+  layer: RepoLayer,
+): string | null {
+  const file = LAYER_FILES[layer];
+  return file ? path.join(repoPath, file) : null;
+}
+
+export function applyRepoSettings(
+  repo: AppRepoSettings,
+  patch: RepoSettingsPatch,
+): void {
+  for (const [key, value] of Object.entries(patch)) {
+    const def = REPO_SETTINGS[key as RepoSettingKey] as RepoSettingDef<unknown>;
+    def.toApp(repo, value ?? undefined);
+  }
+}
+
+function tomlEntries(patch: RepoSettingsPatch): Record<string, unknown> {
+  return Object.assign(
+    {},
+    ...Object.entries(patch).map(([key, value]) => {
+      const def = REPO_SETTINGS[
+        key as RepoSettingKey
+      ] as RepoSettingDef<unknown>;
+      const stored = value ?? undefined;
+      return def.toToml?.(stored) ?? { [def.toml]: stored };
+    }),
+  );
+}
+
+function setAt(settings: Table, dottedPath: string, value: unknown): void {
+  const keys = dottedPath.split('.');
+  const leaf = keys.pop() as string;
+  let node = settings;
+  for (const key of keys) {
+    if (!isTable(node[key])) node[key] = {};
+    node = node[key] as Table;
+  }
+  if (value === undefined || value === null || value === '') delete node[leaf];
+  else node[leaf] = value;
+}
+
+async function writeSettingsFile(
+  repoPath: string,
+  entries: Record<string, unknown>,
+): Promise<Result> {
+  const source = await readOptional(repoPath, SHARED_SETTINGS_FILE);
+  const settings = source === null ? {} : parseTomlSafely(source);
+  if (!settings)
+    return {
+      ok: false,
+      message: `${SHARED_SETTINGS_FILE} is not valid TOML. Fix it, then save again.`,
+    };
+  for (const [dottedPath, value] of Object.entries(entries))
+    setAt(settings, dottedPath, value);
+  const file = path.join(repoPath, SHARED_SETTINGS_FILE);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, stringifyToml(settings) + '\n');
+  return { ok: true, value: undefined };
+}
+
+export function saveRepoFile(
+  repoPath: string,
+  patch: RepoSettingsPatch,
+): Promise<Result> {
+  return writeSettingsFile(repoPath, tomlEntries(patch));
+}
+
+export async function convertKorevJson(repoPath: string): Promise<Result> {
+  const source = await readOptional(repoPath, KOREV_JSON_FILE);
+  let json: Table;
+  try {
+    json = table(JSON.parse(source ?? ''));
+  } catch {
+    return { ok: false, message: `${KOREV_JSON_FILE} is not valid JSON.` };
+  }
+  const scripts = table(json.scripts);
+  const entries = {
+    'scripts.setup': scripts.setup,
+    'scripts.archive': scripts.archive,
+    'scripts.run': scripts.run,
+    'scripts.run_mode': json.runScriptMode,
+    worktree_pool_size: json.worktreePoolSize,
+  };
+  return writeSettingsFile(
+    repoPath,
+    Object.fromEntries(
+      Object.entries(entries).filter(([, value]) => value !== undefined),
+    ),
   );
 }
 
