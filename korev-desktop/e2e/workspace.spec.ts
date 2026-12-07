@@ -1247,8 +1247,14 @@ test('reviews a pull request from the inbox in one click', async () => {
       window.getByText('The README now says how to install the app.'),
     ).toBeVisible();
     await expect(
+      sidebar.getByRole('button', { name: 'Review #42 Add install steps' }),
+    ).toHaveAttribute('aria-current', 'page');
+    await expect(
       sidebar.getByRole('button', { name: 'Ask #42 Add install steps' }),
-    ).toBeVisible();
+    ).toHaveCount(0);
+    await snap(window, '18c-pull-request-review-explained');
+    await window.getByRole('tab', { name: 'Chat' }).click();
+    await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {
     await app.close();

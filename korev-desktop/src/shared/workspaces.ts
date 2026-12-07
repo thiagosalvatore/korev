@@ -144,7 +144,39 @@ function newestFirst(asks: AskChat[]): AskChat[] {
 
 export function asksNewestFirst(state: Pick<AppState, 'askChats'>): AskChat[] {
   return newestFirst(
-    state.askChats.filter((ask) => !ask.automationRun && !ask.archivedAt),
+    state.askChats.filter(
+      (ask) =>
+        !ask.automationRun && !ask.archivedAt && !reviewExplainedBy(state, ask),
+    ),
+  );
+}
+
+export function reviewExplainedBy(
+  state: Pick<AppState, 'askChats'>,
+  ask: AskChat,
+): AskChat | undefined {
+  const url = ask.session.explainer?.url;
+  return url ? reviewChatOf(state, url) : undefined;
+}
+
+export function explainerOfReview(
+  state: Pick<AppState, 'askChats'>,
+  review: AskChat,
+): AskChat | undefined {
+  if (!review.reviewOf) return undefined;
+  return state.askChats.findLast(
+    (ask) => ask.session.explainer?.url === review.reviewOf,
+  );
+}
+
+export function reviewOfPullRequest(
+  state: Pick<AppState, 'askChats'>,
+  repoId: string,
+  number: number,
+): AskChat | undefined {
+  return state.askChats.find(
+    (ask) =>
+      ask.repoIds[0] === repoId && ask.reviewOf?.endsWith(`/pull/${number}`),
   );
 }
 

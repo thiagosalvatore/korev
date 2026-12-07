@@ -229,7 +229,7 @@ function RowActions({ state, pr }: { state: AppState; pr: InboxPullRequest }) {
         icon="book-open"
         label="Explain"
         title="Open an explainer that walks through what this pull request changes"
-        onClick={() => explainPullRequest(pr.repoId, pr.number)}
+        onClick={() => explainPullRequest(state, pr.repoId, pr.number)}
       />
       <IconButton
         size="sm"

@@ -15,7 +15,12 @@ import type {
 } from '../shared/model';
 import { linkRepoId, type NewWorkspaceLink } from '../shared/korev-link';
 import { supportsClaudeShip } from '../shared/model';
-import { activeWorkspaces, workspaceLabel } from '../shared/workspaces';
+import {
+  activeWorkspaces,
+  reviewExplainedBy,
+  reviewOfPullRequest,
+  workspaceLabel,
+} from '../shared/workspaces';
 import { api } from './bridge';
 import { saveDraft } from './chat/Composer';
 import {
@@ -373,7 +378,17 @@ export function openPrPicker(purpose: PrPickerPurpose) {
   setUi({ prPicker: purpose });
 }
 
+function showExplanationIn(review: AskChat) {
+  updateExplainerUi(review.session.id, () => ({ mode: 'explainer' }));
+  openAsk(review.id);
+}
+
 export function openExplanation(state: AppState, sessionId: string) {
+  const explainerChat = state.askChats.find(
+    (entry) => entry.session.id === sessionId,
+  );
+  const review = explainerChat && reviewExplainedBy(state, explainerChat);
+  if (review) return showExplanationIn(review);
   updateExplainerUi(sessionId, () => ({ mode: 'explainer' }));
   const workspace = state.workspaces.find((ws) =>
     ws.sessions.some((session) => session.id === sessionId),
@@ -387,10 +402,16 @@ export function openExplanation(state: AppState, sessionId: string) {
   if (ask) openAsk(ask.id);
 }
 
-export async function explainPullRequest(repoId: string, number: number) {
+export async function explainPullRequest(
+  state: AppState,
+  repoId: string,
+  number: number,
+) {
   const started = await api.startExplainer({ kind: 'pr', repoId, number });
   if (!reportFailure(started)) return;
   setUi({ prPicker: null });
+  const review = reviewOfPullRequest(state, repoId, number);
+  if (review) return showExplanationIn(review);
   openAsk(started.value.askChatId);
 }
 

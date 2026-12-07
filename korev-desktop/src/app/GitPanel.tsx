@@ -360,10 +360,12 @@ function Changes({
 }
 
 function PrCard({
+  state,
   workspace,
   pr,
   worktree,
 }: {
+  state: AppState;
   workspace: Workspace;
   pr: PrStatus;
   worktree: GitWorktree | null;
@@ -451,7 +453,7 @@ function PrCard({
             onClick={() =>
               pr.headRefName === workspace.branch
                 ? explainWorkspace(workspace)
-                : explainPullRequest(workspace.repoId, pr.number)
+                : explainPullRequest(state, workspace.repoId, pr.number)
             }
           >
             Explain
@@ -502,6 +504,7 @@ function PullRequest({
       <div className="flex flex-col gap-3 p-3">
         {openFirst(prs).map((pr) => (
           <PrSection
+            state={state}
             key={pr.url}
             workspace={workspace}
             pr={pr}
@@ -532,17 +535,19 @@ function openFirst(prs: PrStatus[]): PrStatus[] {
 }
 
 function PrSection({
+  state,
   workspace,
   pr,
   worktree,
 }: {
+  state: AppState;
   workspace: Workspace;
   pr: PrStatus;
   worktree: GitWorktree | null;
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <PrCard workspace={workspace} pr={pr} worktree={worktree} />
+      <PrCard state={state} workspace={workspace} pr={pr} worktree={worktree} />
       <div>
         <div className="mb-1 type-overline text-fg-4">Checks</div>
         {pr.checks.length ? (

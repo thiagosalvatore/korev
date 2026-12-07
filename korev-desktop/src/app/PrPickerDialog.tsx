@@ -35,7 +35,7 @@ interface Purpose {
   title: string;
   description: string;
   verb: string;
-  choose(option: Option): Promise<void> | void;
+  choose(state: AppState, option: Option): Promise<void> | void;
 }
 
 const PURPOSES: Record<PrPickerPurpose, Purpose> = {
@@ -44,14 +44,15 @@ const PURPOSES: Record<PrPickerPurpose, Purpose> = {
     description:
       'Korev reads the pull request and explains it in plain words, step by step. Nothing is checked out or changed.',
     verb: 'explain',
-    choose: (option) => explainPullRequest(option.repoId, option.number),
+    choose: (state, option) =>
+      explainPullRequest(state, option.repoId, option.number),
   },
   review: {
     title: 'Review a pull request',
     description:
       'Korev reviews the pull request in its own chat, under Reviews in the sidebar. Nothing is checked out or changed.',
     verb: 'review',
-    choose: (option) => reviewPullRequest(option.repoId, option.number),
+    choose: (_state, option) => reviewPullRequest(option.repoId, option.number),
   },
 };
 
@@ -173,7 +174,7 @@ function PrPicker({ state, purpose }: { state: AppState; purpose: Purpose }) {
   async function choose(option: Option | undefined) {
     if (!option || starting !== null) return;
     setStarting(option.number);
-    await purpose.choose(option);
+    await purpose.choose(state, option);
     setStarting(null);
   }
 
