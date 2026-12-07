@@ -691,7 +691,8 @@ type FoldList =
   | 'expandedRepos'
   | 'collapsedFolders'
   | 'collapsedLinked'
-  | 'collapsedAsks';
+  | 'collapsedAsks'
+  | 'collapsedReviews';
 
 function useCollapsed(key: FoldList, id: string) {
   const listed = useUi((ui) => ui[key].includes(id));
@@ -1102,7 +1103,7 @@ function AskRow({
       role="button"
       tabIndex={0}
       aria-current={selected ? 'page' : undefined}
-      aria-label={`Ask ${ask.session.title}`}
+      aria-label={ask.reviewOf ? ask.session.title : `Ask ${ask.session.title}`}
       {...draggable(ASK_DRAG_TYPE, ask.id)}
       onClick={() => openAsk(ask.id)}
       onKeyDown={(event) => {
@@ -1117,7 +1118,13 @@ function AskRow({
         <WaitingIcon />
       ) : (
         <Icon
-          name={running ? 'loader-circle' : 'message-square'}
+          name={
+            running
+              ? 'loader-circle'
+              : ask.reviewOf
+                ? 'git-pull-request'
+                : 'message-square'
+          }
           size={14}
           className={cn(running ? 'text-accent-text' : 'text-fg-4')}
         />
@@ -1215,18 +1222,33 @@ function FoldChevron({ collapsed }: { collapsed: boolean }) {
   );
 }
 
+const ASKS_FOLD = {
+  label: 'Asks',
+  icon: 'messages-square',
+  list: 'collapsedAsks',
+} as const;
+
+const REVIEWS_FOLD = {
+  label: 'Reviews',
+  icon: 'git-pull-request',
+  list: 'collapsedReviews',
+} as const;
+
 function AsksFold({
   state,
   repoId,
   asks,
+  fold,
 }: {
   state: AppState;
   repoId: string;
   asks: AskChat[];
+  fold: typeof ASKS_FOLD | typeof REVIEWS_FOLD;
 }) {
-  const [collapsed, toggle] = useCollapsed('collapsedAsks', repoId);
+  const [collapsed, toggle] = useCollapsed(fold.list, repoId);
+  if (!asks.length) return null;
   return (
-    <div role="group" aria-label="Asks" className="flex flex-col gap-0.5">
+    <div role="group" aria-label={fold.label} className="flex flex-col gap-0.5">
       <button
         type="button"
         aria-expanded={!collapsed}
@@ -1234,8 +1256,8 @@ function AsksFold({
         onClick={toggle}
       >
         <FoldChevron collapsed={collapsed} />
-        <Icon name="messages-square" size={13} />
-        <span>Asks</span>
+        <Icon name={fold.icon} size={13} />
+        <span>{fold.label}</span>
         <span className="font-mono text-2xs text-fg-4">{asks.length}</span>
         {collapsed ? (
           <HiddenWaitingDot state={state} workspaces={[]} asks={asks} />
@@ -1307,6 +1329,7 @@ function RepoGroup({
   folderId,
   workspaces,
   asks,
+  reviews,
   acrossRepos,
   selectedId,
   indexOf,
@@ -1316,6 +1339,7 @@ function RepoGroup({
   folderId: string | null;
   workspaces: Workspace[];
   asks: AskChat[];
+  reviews: AskChat[];
   acrossRepos: AcrossReposCounts;
   selectedId: string | null;
   indexOf: (workspace: Workspace) => number;
@@ -1323,6 +1347,7 @@ function RepoGroup({
   const hasWork =
     workspaces.length > 0 ||
     asks.length > 0 ||
+    reviews.length > 0 ||
     acrossRepos.linked > 0 ||
     acrossRepos.asks > 0;
   const [collapsed, toggle] = useCollapsed(
@@ -1477,9 +1502,18 @@ function RepoGroup({
               New workspace
             </button>
           ) : null}
-          {asks.length ? (
-            <AsksFold state={state} repoId={repo.id} asks={asks} />
-          ) : null}
+          <AsksFold
+            state={state}
+            repoId={repo.id}
+            asks={asks}
+            fold={ASKS_FOLD}
+          />
+          <AsksFold
+            state={state}
+            repoId={repo.id}
+            asks={reviews}
+            fold={REVIEWS_FOLD}
+          />
           <AlsoAcrossRepos counts={acrossRepos} />
         </div>
       )}
@@ -1981,6 +2015,7 @@ export function Sidebar({ state }: { state: AppState }) {
   const workspacesOf = (repo: Repo) =>
     active.filter((ws) => ws.repoId === repo.id && !isAcrossRepos(leads, ws));
   const asksOf = (repo: Repo) => asks.byRepo.get(repo.id) ?? [];
+  const reviewsOf = (repo: Repo) => asks.reviews.get(repo.id) ?? [];
   return (
     <nav
       aria-label="Workspaces"
@@ -2026,6 +2061,7 @@ export function Sidebar({ state }: { state: AppState }) {
                 folderId={folder?.id ?? null}
                 workspaces={workspacesOf(repo)}
                 asks={asksOf(repo)}
+                reviews={reviewsOf(repo)}
                 acrossRepos={acrossReposIn(state, repo.id)}
                 selectedId={selectedId}
                 indexOf={indexOf}
@@ -2037,7 +2073,10 @@ export function Sidebar({ state }: { state: AppState }) {
                 state={state}
                 folder={folder}
                 workspaces={repos.flatMap(workspacesOf)}
-                asks={repos.flatMap(asksOf)}
+                asks={repos.flatMap((repo) => [
+                  ...asksOf(repo),
+                  ...reviewsOf(repo),
+                ])}
               >
                 {groups}
               </FolderSection>

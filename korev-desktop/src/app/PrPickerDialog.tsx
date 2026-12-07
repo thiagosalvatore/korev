@@ -49,9 +49,9 @@ const PURPOSES: Record<PrPickerPurpose, Purpose> = {
   review: {
     title: 'Review a pull request',
     description:
-      'Korev starts an Ask about the pull request. Say what to review, or run a review skill with /. Nothing is checked out or changed.',
+      'Korev reviews the pull request in its own chat, under Reviews in the sidebar. Nothing is checked out or changed.',
     verb: 'review',
-    choose: (option) => reviewPullRequest(option.repoId, option.label),
+    choose: (option) => reviewPullRequest(option.repoId, option.number),
   },
 };
 

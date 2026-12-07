@@ -1233,7 +1233,9 @@ test('reviews a pull request from the inbox in one click', async () => {
 
     await expect(window.getByText('Started a review of #42')).toBeVisible();
     await expect(
-      sidebar.getByRole('button', { name: 'Ask Review #42 Add install steps' }),
+      sidebar
+        .getByRole('group', { name: 'Reviews' })
+        .getByRole('button', { name: 'Review #42 Add install steps' }),
     ).toBeVisible();
     await waitForAgentsToFinish(window);
     await snap(window, '18b-pull-request-review-started');
@@ -1254,7 +1256,7 @@ test('reviews a pull request from the inbox in one click', async () => {
   }
 });
 
-test("starts an Ask to review a teammate's pull request", async () => {
+test("reviews a teammate's pull request picked with the shortcut", async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
   const { app, window } = await launchWithFakeGh(home);
   try {
@@ -1282,13 +1284,14 @@ test("starts an Ask to review a teammate's pull request", async () => {
     await picker.getByRole('option', { name: /#42 Add install steps/ }).click();
 
     await expect(picker).toBeHidden();
-    const message = window.getByRole('textbox', { name: 'Message' });
-    await expect(message).toBeFocused();
-    await message.pressSequentially('Check the wording.');
-    await expect(message).toHaveValue(
-      'Review pull request #42 Add install steps. Check the wording.',
-    );
+    await expect(
+      sidebar
+        .getByRole('group', { name: 'Reviews' })
+        .getByRole('button', { name: 'Review #42 Add install steps' }),
+    ).toHaveAttribute('aria-current', 'page');
+    await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
     await snap(window, '17-review-pr');
+    await waitForAgentsToFinish(window);
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });

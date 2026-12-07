@@ -51,17 +51,18 @@ Three columns:
     hidden while it is empty. Cross-repo groups come first in ⌘1–9 order, so the numbers follow
     the rows on screen.
   - **A repository group** has its workspaces, then its Ask chats under a foldable **Asks** row
-    (`messages-square`, count, `max-h-56` scroll), then "Also in N linked, M Ask above" in
+    (`messages-square`, count, `max-h-56` scroll), then its pull request reviews under a foldable
+    **Reviews** row (`git-pull-request`, same layout), then "Also in N linked, M Ask above" in
     `text-xs fg-4` when the repository is part of Across repos. A repository with any of these
     starts open.
   - **No repository** follows the repositories while an Ask chat has no repository. Its avatar is
     a dashed box.
-  - **Ask chat rows**: `message-square` (`fg-4`) when idle, the loading ring while the agent
+  - **Ask chat rows**: `message-square` (`fg-4`) when idle (`git-pull-request` for a review), the loading ring while the agent
     works, `message-circle-question` (`warning`) only while it waits for you. Line 2 shows the
     repositories, with their avatars, only in Across repos.
   - **Repository avatars** show the repository icon, or the first letters of up to two parts of
     the name (`acme-web` → AW), so repositories with the same first letter stay apart.
-  - A collapsed repository, folder, workspace folder or Asks row shows a `size-1.5` dot after its
+  - A collapsed repository, folder, workspace folder Asks or Reviews row shows a `size-1.5` dot after its
     chevron when something under it waits for you: `warning` for Needs you or a waiting Ask chat,
     `accent` for Done only.
 - **Centre**: the workspace header (workspace name, branch, target branch, Open in, PR number,

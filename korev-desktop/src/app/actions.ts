@@ -394,13 +394,11 @@ export async function explainPullRequest(repoId: string, number: number) {
   openAsk(started.value.askChatId);
 }
 
-export async function reviewPullRequest(repoId: string, label: string) {
-  const { prompts } = await api.repoConfig(repoId);
-  const reviewInstructions = prompts.code_review?.trim();
-  const prefill = `Review pull request ${label}. ${reviewInstructions ? `${reviewInstructions} ` : ''}`;
-  saveDraft(NEW_ASK_DRAFT_KEY, prefill);
+export async function reviewPullRequest(repoId: string, number: number) {
+  const started = await api.reviewPullRequest(repoId, number);
+  if (!reportFailure(started)) return;
   setUi({ prPicker: null });
-  openAsk(null, [repoId], prefill);
+  openAsk(started.value.askChatId);
 }
 
 export async function mergePr(workspace: Workspace, pr: PrStatus) {
