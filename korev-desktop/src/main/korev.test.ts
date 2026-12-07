@@ -2068,32 +2068,51 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect((await askOf())?.archivedAt).toBeUndefined();
   });
 
-  describe('when the author re-requests your review', () => {
+  describe('when the pull request you review moves', () => {
     const url = 'https://github.com/acme/web/pull/42';
+    const reviewedAt = '2026-12-01T10:00:00Z';
 
     async function reviewedChat() {
       await korev.shutdown();
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       korev = await openKorev();
       const repo = await addRepo();
-      openPr = { number: 42, url, title: 'Add install steps', state: 'OPEN' };
+      openPr = {
+        number: 42,
+        url,
+        title: 'Add install steps',
+        state: 'OPEN',
+        headRefOid: 'head1',
+      };
       const started = await korev.api.reviewPullRequest(repo.id, 42);
       if (!started.ok) throw new Error(started.message);
       const ask = (await korev.api.getState()).askChats.find(
         (entry) => entry.id === started.value.askChatId,
       )!;
       await waitForTurn(ask.session.id);
+      return ask;
+    }
+
+    function prMoves({
+      headRefOid = 'head1',
+      review = null as string | null,
+      repliedAt = [] as string[],
+    } = {}) {
       reviewsByUrl[url] = {
         state: 'OPEN',
-        headRefOid: 'head2',
-        viewerLatestReview: {
+        headRefOid,
+        viewerLatestReview: review && {
           id: 'r1',
-          state: 'CHANGES_REQUESTED',
+          state: review,
           commit: { oid: 'head1' },
         },
-        reviewRequests: { nodes: [{ requestedReviewer: { login: 'me' } }] },
+        comments: {
+          nodes: repliedAt.map((createdAt) => ({
+            author: { login: 'author', __typename: 'User' },
+            createdAt,
+          })),
+        },
       };
-      return ask.session.id;
     }
 
     async function prompts(sessionId: string) {
@@ -2102,62 +2121,120 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       );
     }
 
-    async function pollUntilReChecked(sessionId: string) {
+    async function pollUntilPrompts(sessionId: string, count: number) {
       await waitFor(async () => {
         pollAfterIdle();
-        return (await prompts(sessionId)).length === 2;
+        return (await prompts(sessionId)).length === count;
       });
       await waitForTurn(sessionId);
     }
 
-    it('re-checks the changes once and approves when every finding is addressed', async () => {
-      const sessionId = await reviewedChat();
-      await korev.api.updateSettings({ reReviews: 'approve' });
+    async function askOf(askChatId: string) {
+      return (await korev.api.getState()).askChats.find(
+        (entry) => entry.id === askChatId,
+      );
+    }
 
-      await pollUntilReChecked(sessionId);
+    it('re-checks new commits even without a review of yours on GitHub', async () => {
+      const ask = await reviewedChat();
+      await korev.api.updateSettings({ reReviews: 'check' });
+      prMoves({ headRefOid: 'head2' });
+
+      await pollUntilPrompts(ask.session.id, 2);
+
+      const sent = await prompts(ask.session.id);
+      expect(sent[1].kind === 'user' && sent[1].text).toEqual(
+        expect.stringContaining('compare/head1...head2'),
+      );
+      expect(ghReviews).toEqual([]);
+    });
+
+    it('re-checks each new reply at the same commit', async () => {
+      const ask = await reviewedChat();
+      await korev.api.updateSettings({ reReviews: 'check' });
+      prMoves({ repliedAt: ['2099-01-01T10:00:00Z'] });
+      await pollUntilPrompts(ask.session.id, 2);
+
+      prMoves({ repliedAt: ['2099-01-01T10:00:00Z', '2099-01-02T10:00:00Z'] });
+      await pollUntilPrompts(ask.session.id, 3);
+
+      const sent = await prompts(ask.session.id);
+      expect(sent[2].kind === 'user' && sent[2].text).toEqual(
+        expect.stringContaining('new replies'),
+      );
+    });
+
+    it('approves when every finding is addressed and you reviewed on GitHub', async () => {
+      const ask = await reviewedChat();
+      await korev.api.updateSettings({ reReviews: 'approve' });
+      prMoves({ headRefOid: 'head2', review: 'CHANGES_REQUESTED' });
+
+      await pollUntilPrompts(ask.session.id, 2);
       await waitFor(async () => ghReviews.length > 0);
       pollAfterIdle();
       pollAfterIdle();
 
-      const sent = await prompts(sessionId);
-      expect(sent).toHaveLength(2);
-      expect(sent[1].kind === 'user' && sent[1].text).toEqual(
-        expect.stringContaining('compare/head1...head2'),
-      );
+      expect(await prompts(ask.session.id)).toHaveLength(2);
       expect(ghReviews).toEqual([['pr', 'review', url, '--approve']]);
     });
 
-    it('does not approve when only asked to re-check', async () => {
-      const sessionId = await reviewedChat();
-      await korev.api.updateSettings({ reReviews: 'check' });
+    it('does not approve a pull request you never reviewed on GitHub', async () => {
+      const ask = await reviewedChat();
+      await korev.api.updateSettings({ reReviews: 'approve' });
+      prMoves({ headRefOid: 'head2' });
 
-      await pollUntilReChecked(sessionId);
+      await pollUntilPrompts(ask.session.id, 2);
+      await waitFor(async () =>
+        emit.mock.calls.some(
+          ([event, payload]) =>
+            event === 'toast' &&
+            String((payload as { title: string }).title).includes(
+              'did not approve',
+            ),
+        ),
+      );
 
       expect(ghReviews).toEqual([]);
     });
 
-    it('re-checks without a re-request once every comment you left is resolved', async () => {
-      const sessionId = await reviewedChat();
-      reviewsByUrl[url] = {
-        ...reviewsByUrl[url],
-        reviewRequests: { nodes: [] },
-        reviewThreads: {
-          nodes: [
-            {
-              isResolved: true,
-              opener: { nodes: [{ author: { login: 'me' } }] },
-              latest: {
-                nodes: [{ author: { login: 'me', __typename: 'User' } }],
-              },
-            },
-          ],
-        },
-      };
+    it('only records where an older review chat stands on its first poll', async () => {
+      const ask = await reviewedChat();
+      const state = await korev.api.getState();
+      delete state.askChats.find((entry) => entry.id === ask.id)!.reReview;
       await korev.api.updateSettings({ reReviews: 'check' });
+      prMoves({ headRefOid: 'head2', repliedAt: [reviewedAt] });
 
-      await pollUntilReChecked(sessionId);
+      await waitFor(async () => {
+        pollAfterIdle();
+        return (await askOf(ask.id))?.reReview?.headRefOid === 'head2';
+      });
 
-      expect(ghReviews).toEqual([]);
+      expect(await prompts(ask.session.id)).toHaveLength(1);
+      expect((await askOf(ask.id))?.reReview).toEqual({
+        headRefOid: 'head2',
+        lastReplyAt: reviewedAt,
+        pending: false,
+      });
+    });
+
+    it('tells you when a re-check finishes until you open the chat', async () => {
+      const ask = await reviewedChat();
+      await korev.api.updateSettings({ reReviews: 'check' });
+      windowFocused = false;
+      prMoves({ headRefOid: 'head2' });
+
+      await pollUntilPrompts(ask.session.id, 2);
+      await waitFor(async () => !!(await askOf(ask.id))?.unread);
+
+      expect(notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Review #42 Add install steps',
+          askChatId: ask.id,
+        }),
+      );
+      expect(playSound).toHaveBeenCalled();
+      await korev.api.focusAsk(ask.id);
+      expect((await askOf(ask.id))?.unread).toBeUndefined();
     });
   });
 
@@ -2188,7 +2265,13 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     prsByNumber = Object.fromEntries(
       numbers.map((number) => [
         String(number),
-        { number, url: urlOf(number), title: `PR ${number}`, state: 'OPEN' },
+        {
+          number,
+          url: urlOf(number),
+          title: `PR ${number}`,
+          state: 'OPEN',
+          headRefOid: 'head1',
+        },
       ]),
     );
     const reviewSessions: string[] = [];

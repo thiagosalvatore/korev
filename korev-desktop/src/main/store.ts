@@ -239,6 +239,10 @@ function sanitize(raw: unknown, home: string): PersistedState {
         ...ask,
         session: restoredSession(ask.session),
         lastMessageAt: ask.lastMessageAt ?? ask.createdAt,
+        reReview:
+          ask.reReview && 'lastReplyAt' in ask.reReview
+            ? ask.reReview
+            : undefined,
       }),
     ),
     runs: (Array.isArray(value.runs) ? value.runs : []).map(

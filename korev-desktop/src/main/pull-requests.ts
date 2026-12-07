@@ -8,6 +8,7 @@ import {
   type PrComment,
   type PrStatus,
   type PrThread,
+  type ReReview,
   type RepoPrompts,
   type ReviewReplies,
   type Settings,
@@ -96,23 +97,18 @@ const PR_THREADS_QUERY = `query($url: URI!) {
 }`;
 const GHOST_AUTHOR = 'ghost';
 const BOT_TYPENAME = 'Bot';
-const MAX_REVIEW_REQUESTS = 100;
+const RECENT_CONVERSATION_COMMENTS = 20;
+const REPLY_FIELDS = 'author { login __typename } createdAt';
 const REVIEW_STATUS_QUERY = `query($url: URI!) {
   viewer { login }
   resource(url: $url) {
     ... on PullRequest {
       state headRefOid
       viewerLatestReview { id state commit { oid } }
-      reviewRequests(first: ${MAX_REVIEW_REQUESTS}) {
-        nodes { requestedReviewer { ... on User { login } } }
-      }
       reviewThreads(first: ${THREADS_PAGE_SIZE}) {
-        nodes {
-          isResolved
-          opener: comments(first: 1) { nodes { author { login } } }
-          latest: comments(last: 1) { nodes { author { login __typename } } }
-        }
+        nodes { latest: comments(last: 1) { nodes { ${REPLY_FIELDS} } } }
       }
+      comments(last: ${RECENT_CONVERSATION_COMMENTS}) { nodes { ${REPLY_FIELDS} } }
     }
   }
 }`;
@@ -504,18 +500,12 @@ export interface ReviewStatus {
   state: PrStatus['state'];
   headRefOid: string;
   latestReview: { id: string; state: string; commitOid: string } | null;
-  reRequested: boolean;
-  threadsAnswered: boolean;
+  lastReplyAt: string;
 }
 
-interface ThreadAuthor {
+interface ReviewStatusReply {
   author?: { login?: string; __typename?: string } | null;
-}
-
-interface ReviewStatusThread {
-  isResolved?: boolean;
-  opener?: { nodes: ThreadAuthor[] };
-  latest?: { nodes: ThreadAuthor[] };
+  createdAt?: string;
 }
 
 interface ReviewStatusResponse {
@@ -529,37 +519,29 @@ interface ReviewStatusResponse {
         state: string;
         commit?: { oid?: string } | null;
       } | null;
-      reviewRequests?: {
-        nodes: { requestedReviewer?: { login?: string } | null }[];
-      };
-      reviewThreads?: { nodes: ReviewStatusThread[] };
+      reviewThreads?: { nodes: { latest?: { nodes: ReviewStatusReply[] } }[] };
+      comments?: { nodes: ReviewStatusReply[] };
     } | null;
   };
 }
 
-function answeredByOthers(thread: ReviewStatusThread, viewer: string): boolean {
-  const author = thread.latest?.nodes[0]?.author;
-  return (
-    !!author?.login &&
-    author.login !== viewer &&
-    author.__typename !== BOT_TYPENAME
-  );
+function lastReplyAt(
+  replies: ReviewStatusReply[],
+  viewer: string | undefined,
+): string {
+  return replies
+    .filter(
+      ({ author }) =>
+        !!author?.login &&
+        author.login !== viewer &&
+        author.__typename !== BOT_TYPENAME,
+    )
+    .map((reply) => str(reply.createdAt))
+    .reduce((newest, at) => (timeOf(at) > timeOf(newest) ? at : newest), '');
 }
 
-function threadsAnswered(
-  threads: ReviewStatusThread[],
-  viewer: string | undefined,
-): boolean {
-  if (!viewer) return false;
-  const yours = threads.filter(
-    (thread) => thread.opener?.nodes[0]?.author?.login === viewer,
-  );
-  return (
-    yours.length > 0 &&
-    yours.every(
-      (thread) => thread.isResolved || answeredByOthers(thread, viewer),
-    )
-  );
+function timeOf(isoTime: string): number {
+  return isoTime ? Date.parse(isoTime) : 0;
 }
 
 export function parseReviewStatus(json: string): ReviewStatus | null {
@@ -583,10 +565,15 @@ export function parseReviewStatus(json: string): ReviewStatus | null {
           commitOid: str(review.commit?.oid),
         }
       : null,
-    reRequested: (pr.reviewRequests?.nodes ?? []).some(
-      (request) => !!viewer && request.requestedReviewer?.login === viewer,
+    lastReplyAt: lastReplyAt(
+      [
+        ...(pr.reviewThreads?.nodes ?? []).flatMap(
+          (thread) => thread.latest?.nodes ?? [],
+        ),
+        ...(pr.comments?.nodes ?? []),
+      ],
+      viewer,
     ),
-    threadsAnswered: threadsAnswered(pr.reviewThreads?.nodes ?? [], viewer),
   };
 }
 
@@ -594,12 +581,26 @@ export function reviewFinished(status: ReviewStatus): boolean {
   return status.state !== 'OPEN' || status.latestReview?.state === 'APPROVED';
 }
 
-export function reReviewKey(status: ReviewStatus): string | null {
-  const review = status.latestReview;
-  const authorReady = status.reRequested || status.threadsAnswered;
-  if (status.state !== 'OPEN' || !authorReady) return null;
-  if (!review || review.state === 'APPROVED') return null;
-  return `${review.id}@${status.headRefOid}`;
+export function seenAt(status: ReviewStatus, pending = false): ReReview {
+  return {
+    headRefOid: status.headRefOid,
+    lastReplyAt: status.lastReplyAt,
+    pending,
+  };
+}
+
+function hasNewCommits(status: ReviewStatus, seen: ReReview): boolean {
+  return status.headRefOid !== seen.headRefOid;
+}
+
+function hasNewReplies(status: ReviewStatus, seen: ReReview): boolean {
+  return timeOf(status.lastReplyAt) > timeOf(seen.lastReplyAt);
+}
+
+export function reCheckDue(status: ReviewStatus, seen: ReReview): boolean {
+  if (status.state !== 'OPEN') return false;
+  if (status.latestReview?.state === 'APPROVED') return false;
+  return hasNewCommits(status, seen) || hasNewReplies(status, seen);
 }
 
 export async function fetchReviewStatus(
@@ -842,43 +843,67 @@ const REVIEW_FENCE = 'korev-review';
 const GITHUB_PR_URL =
   /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/;
 
-function changesSince(url: string, status: ReviewStatus): string {
+function changesSince(
+  url: string,
+  status: ReviewStatus,
+  seen: ReReview,
+): string {
+  if (!hasNewCommits(status, seen))
+    return 'There are no new commits since you last looked.';
   const fullDiff = `\`gh pr diff ${url}\``;
-  const reviewed = status.latestReview?.commitOid;
   const repo = GITHUB_PR_URL.exec(url)?.[1];
-  if (!reviewed || !repo) return `Read the changes with ${fullDiff}.`;
-  return `Your last review was on commit ${reviewed}. Read only what changed since then with \`gh api repos/${repo}/compare/${reviewed}...${status.headRefOid} --jq '.files[] | .filename, .patch'\`. If that fails, for example after a force push, read ${fullDiff}.`;
+  if (!seen.headRefOid || !repo) return `Read the changes with ${fullDiff}.`;
+  return `You last looked at commit ${seen.headRefOid}. Read only what changed since then with \`gh api repos/${repo}/compare/${seen.headRefOid}...${status.headRefOid} --jq '.files[] | .filename, .patch'\`. If that fails, for example after a force push, read ${fullDiff}.`;
 }
 
-function repliesToReview(url: string): string {
+function repliesToReview(url: string, seen: ReReview): string {
   const [, repo, number] = GITHUB_PR_URL.exec(url) ?? [];
-  if (!repo) return 'Read their replies to your review comments.';
-  return `Read their replies to your review comments with \`gh api repos/${repo}/pulls/${number}/comments --paginate --jq '.[] | {path, line, user: .user.login, body, in_reply_to_id}'\`.`;
+  if (!repo) return 'Read the replies on the pull request.';
+  const newSince = seen.lastReplyAt
+    ? ` Replies created after ${seen.lastReplyAt} are new since you last looked.`
+    : '';
+  return `Read the replies to review comments with \`gh api repos/${repo}/pulls/${number}/comments --paginate --jq '.[] | {path, line, user: .user.login, body, in_reply_to_id, created_at}'\` and the conversation with \`gh api repos/${repo}/issues/${number}/comments --paginate --jq '.[] | {user: .user.login, body, created_at}'\`.${newSince}`;
 }
 
-function followUpLines(url: string, status: ReviewStatus): string[] {
+function followUpLines(
+  url: string,
+  status: ReviewStatus,
+  seen: ReReview,
+): string[] {
   return [
-    changesSince(url, status),
-    repliesToReview(url),
+    changesSince(url, status, seen),
+    repliesToReview(url, seen),
     "For each finding you listed earlier in this chat, say whether the new commits or the author's replies address it. Do not edit files and do not post a review.",
   ];
 }
 
-export function reviewAgainPrompt(url: string, status: ReviewStatus): string {
+export function reviewAgainPrompt(
+  url: string,
+  status: ReviewStatus,
+  seen: ReReview,
+): string {
   return [
     `The user asked you to review pull request ${url} again.`,
-    ...followUpLines(url, status),
+    ...followUpLines(url, status, seen),
   ].join('\n');
+}
+
+function whatMoved(status: ReviewStatus, seen: ReReview): string {
+  const commits = hasNewCommits(status, seen);
+  if (commits && hasNewReplies(status, seen))
+    return 'new commits and new replies';
+  return commits ? 'new commits' : 'new replies';
 }
 
 export function reReviewPrompt(
   url: string,
   status: ReviewStatus,
+  seen: ReReview,
   approve: boolean,
 ): string {
   return [
-    `The author responded to your review on pull request ${url}.`,
-    ...followUpLines(url, status),
+    `Pull request ${url} has ${whatMoved(status, seen)} since you last looked.`,
+    ...followUpLines(url, status, seen),
     approve
       ? `End your reply with exactly one fenced block that starts with \`\`\`${REVIEW_FENCE} and holds {"addressed": true} when every finding is addressed and nothing new needs a fix, or {"addressed": false} otherwise.`
       : null,

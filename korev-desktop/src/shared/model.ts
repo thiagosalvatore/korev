@@ -648,12 +648,13 @@ export interface AskChat {
   reviewOf?: string;
   archivedAt?: string;
   reReview?: ReReview;
+  unread?: boolean;
   korev?: boolean;
 }
 
 export interface ReReview {
-  key: string;
   headRefOid: string;
+  lastReplyAt: string;
   pending: boolean;
 }
 

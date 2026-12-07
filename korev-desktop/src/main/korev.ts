@@ -91,8 +91,9 @@ import {
   fetchReviewStatus,
   findingsAddressed,
   approvePr,
-  reReviewKey,
+  reCheckDue,
   reReviewPrompt,
+  seenAt,
   reviewAgainPrompt,
   type ReviewStatus,
   onPrBranch,
@@ -288,6 +289,12 @@ export interface Korev {
   emitState(): void;
   shutdown(): Promise<void>;
 }
+
+const NOTHING_SEEN: ReReview = {
+  headRefOid: '',
+  lastReplyAt: '',
+  pending: false,
+};
 
 const IDLE: WorkspaceRuntime = {
   status: 'idle',
@@ -680,6 +687,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   const lastPrPoll = new Map<string, number>();
   const claudeShipRefs = new Set<string>();
   let lastReviewPoll = 0;
+  let focusedAskChatId: string | null = null;
 
   function idlePrPollMs() {
     return (
@@ -740,7 +748,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     );
     if (!status || ctx.runningSessions.has(ask.session.id)) return;
     if (archiveReviews && reviewFinished(status)) return archiveReview(ask);
-    if (reReviews !== 'off') await reReviewIfRequested(ask, status);
+    if (reReviews !== 'off') await reCheckIfMoved(ask, status);
   }
 
   function reviewCwd(ask: AskChat) {
@@ -755,19 +763,21 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     });
   }
 
-  async function reReviewIfRequested(ask: AskChat, status: ReviewStatus) {
-    const key = reReviewKey(status);
-    if (!key || key === ask.reReview?.key || !ask.reviewOf) return;
-    const reReview = { key, headRefOid: status.headRefOid, pending: true };
-    ask.reReview = reReview;
-    saveAndEmit();
+  async function reCheckIfMoved(ask: AskChat, status: ReviewStatus) {
+    const seen = ask.reReview;
+    if (!seen) {
+      ask.reReview = seenAt(status);
+      saveAndEmit();
+      return;
+    }
+    if (!ask.reviewOf || !reCheckDue(status, seen)) return;
+    ask.reReview = seenAt(status, true);
     const approve = store.state.settings.reReviews === 'approve';
     const sent = await sendReviewPrompt(
       ask,
-      reReviewPrompt(ask.reviewOf, status, approve),
-    );
-    if (sent.ok) return;
-    reReview.pending = false;
+      reReviewPrompt(ask.reviewOf, status, seen, approve),
+    ).catch((error: unknown) => fail(errorMessage(error)));
+    if (!sent.ok) ask.reReview = seen;
     saveAndEmit();
   }
 
@@ -788,10 +798,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     if (!status) return fail(`Could not read ${ask.reviewOf} from GitHub`);
     if (status.state !== 'OPEN')
       return fail(`${ask.reviewOf} is ${status.state.toLowerCase()}`);
-    const key = reReviewKey(status);
-    if (key)
-      ask.reReview = { key, headRefOid: status.headRefOid, pending: false };
-    return sendReviewPrompt(ask, reviewAgainPrompt(ask.reviewOf, status));
+    const sent = await sendReviewPrompt(
+      ask,
+      reviewAgainPrompt(ask.reviewOf, status, ask.reReview ?? NOTHING_SEEN),
+    );
+    if (sent.ok) ask.reReview = seenAt(status);
+    saveAndEmit();
+    return sent;
   }
 
   function reviewTurnFinished(session: ChatSession, outcome: TurnOutcome) {
@@ -801,10 +814,27 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const reReview = ask?.reReview;
     if (!ask || !reReview?.pending) return;
     reReview.pending = false;
+    if (!outcome.stopped) alertReChecked(ask);
     saveAndEmit();
     if (outcome.stopped || !findingsAddressed(outcome.reply)) return;
     if (store.state.settings.reReviews !== 'approve') return;
     ctx.background(approveReviewed(ask, reReview));
+  }
+
+  function alertReChecked(ask: AskChat) {
+    const watching = deps.isWindowFocused() && focusedAskChatId === ask.id;
+    if (watching) return;
+    ask.unread = true;
+    const { settings } = store.state;
+    if (settings.notificationSound)
+      deps.playSound(settings.notificationSoundFile);
+    if (!deps.isWindowFocused())
+      deps.notify({
+        title: ask.session.title,
+        body: 'Korev re-checked the new commits and replies.',
+        askChatId: ask.id,
+        sessionId: ask.session.id,
+      });
   }
 
   async function approveReviewed(ask: AskChat, reReview: ReReview) {
@@ -815,7 +845,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       reviewCwd(ask),
       ask.reviewOf,
     );
-    if (status?.headRefOid !== reReview.headRefOid) {
+    if (!status?.latestReview) {
+      deps.emit('toast', {
+        title: `Korev did not approve ${ask.session.title}: you have not reviewed it on GitHub yet.`,
+        tone: 'neutral',
+      });
+      return;
+    }
+    if (status.headRefOid !== reReview.headRefOid) {
       deps.emit('toast', {
         title: `New commits landed while Korev re-checked ${ask.session.title}. It did not approve.`,
         tone: 'neutral',
@@ -1267,6 +1304,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     };
     const ask = addAskChat([repoId], session);
     ask.reviewOf = pr.url;
+    ask.reReview = {
+      headRefOid: pr.headRefOid,
+      lastReplyAt: deps.now().toISOString(),
+      pending: false,
+    };
     store.save();
     ctx.emitState();
     if (store.state.settings.explainReviews)
@@ -1682,6 +1724,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     restoreWorkspace: (workspaceId) => restoreWorkspace(ctx, workspaceId),
     deleteWorkspace: (workspaceId) => deleteWorkspace(ctx, workspaceId),
+    async focusAsk(askChatId) {
+      focusedAskChatId = askChatId;
+      const ask = store.state.askChats.find((entry) => entry.id === askChatId);
+      if (!ask?.unread) return;
+      delete ask.unread;
+      saveAndEmit();
+    },
     async focusWorkspaces(workspaceIds) {
       ctx.focusedWorkspaceIds = workspaceIds;
       const unread = workspaceIds

@@ -290,10 +290,13 @@ function showNotice(korev: () => Korev | null, notice: Notice) {
     showMainWindow();
     const window = mainWindow();
     if (!window) return;
-    window.webContents.send(
-      eventChannel('focus-workspace'),
-      notice.workspaceId,
-    );
+    if (notice.askChatId)
+      window.webContents.send(eventChannel('focus-ask'), notice.askChatId);
+    else
+      window.webContents.send(
+        eventChannel('focus-workspace'),
+        notice.workspaceId,
+      );
   });
   notification.show();
 }

@@ -18,6 +18,7 @@ import {
   mergePr,
   newChat,
   newChatInPane,
+  openAsk,
   openDiff,
   openSearch,
   openIn,
@@ -182,10 +183,12 @@ export function useCommands(state: AppState | null) {
     const stopFocus = on('focus-workspace', (workspaceId) =>
       selectWorkspace(workspaceId),
     );
+    const stopFocusAsk = on('focus-ask', (askChatId) => openAsk(askChatId));
     const stopToasts = on('toast', ({ title, tone }) => toast(title, tone));
     return () => {
       stopCommands();
       stopFocus();
+      stopFocusAsk();
       stopToasts();
     };
   }, []);
