@@ -6,6 +6,7 @@ import {
   type PromptKind,
   type Repo,
   type RepoConfig,
+  type RepoGitSettings,
   type RunScript,
   type Settings,
 } from './model';
@@ -61,6 +62,36 @@ export interface RepoSettingDef<T> {
   fromApp: (repo: AppRepoSettings) => T | undefined;
   fromGlobal?: (settings: GlobalRepoDefaults) => T;
   default: T;
+  toApp: (repo: AppRepoSettings, value: T | undefined) => void;
+  toToml?: (value: T | undefined) => Record<string, unknown>;
+}
+
+export type RepoSettingsPatch = {
+  [K in RepoSettingKey]?: RepoSettingValues[K] | null;
+};
+
+export type RepoSettingsTarget = 'app' | 'file';
+
+export type RepoSettingsView = RepoConfig & {
+  korevJson: boolean;
+  commentsInSettingsFile: boolean;
+};
+
+export const FILE_LAYERS: readonly RepoLayer[] = [
+  'settings.local.toml',
+  'settings.toml',
+  'conductor',
+];
+
+export function repoSettingValue<K extends RepoSettingKey>(
+  config: RepoConfig,
+  key: K,
+): RepoSettingValues[K] {
+  if (key.startsWith('prompts.')) {
+    const kind = key.slice('prompts.'.length) as PromptKind;
+    return (config.prompts[kind] ?? '') as RepoSettingValues[K];
+  }
+  return config[key as keyof RepoConfig] as RepoSettingValues[K];
 }
 
 export function table(value: unknown): Table {
@@ -203,6 +234,41 @@ function globalBranchPrefix(settings: GlobalRepoDefaults): BranchPrefix {
 
 const GITHUB_PREFIX: BranchPrefix = { type: 'github', value: '' };
 
+const BRANCH_PREFIX_TYPES: Record<BranchPrefix['type'], string> = {
+  github: 'github_username',
+  none: 'none',
+  custom: 'custom',
+};
+
+function branchPrefixToml(prefix: BranchPrefix | undefined) {
+  return {
+    'git.branch_prefix_type': prefix && BRANCH_PREFIX_TYPES[prefix.type],
+    'git.branch_prefix': prefix?.type === 'custom' ? prefix.value : undefined,
+  };
+}
+
+function runScriptsToml(scripts: RunScript[] | undefined) {
+  const named = scripts?.filter((script) => script.command.trim()) ?? [];
+  return {
+    'scripts.run': named.length
+      ? Object.fromEntries(
+          named.map((script) => [
+            script.id.trim(),
+            script.cwd
+              ? { command: script.command, options: { cwd: script.cwd } }
+              : { command: script.command },
+          ]),
+        )
+      : undefined,
+  };
+}
+
+function setGit<K extends keyof RepoGitSettings>(key: K) {
+  return (repo: AppRepoSettings, value: RepoGitSettings[K] | undefined) => {
+    repo.git = { ...repo.git, [key]: value };
+  };
+}
+
 const promptSettings = Object.fromEntries(
   PROMPT_KINDS.map((kind) => [
     `prompts.${kind}`,
@@ -211,6 +277,9 @@ const promptSettings = Object.fromEntries(
       fromToml: (raw: unknown) => filled(text(raw)),
       fromApp: (repo: AppRepoSettings) => filled(repo.prompts?.[kind]),
       default: '',
+      toApp: (repo: AppRepoSettings, value: string | undefined) => {
+        repo.prompts = { ...repo.prompts, [kind]: filled(value) };
+      },
     },
   ]),
 ) as Record<PromptKey, RepoSettingDef<string>>;
@@ -223,12 +292,18 @@ export const REPO_SETTINGS: {
     fromToml: text,
     fromApp: (repo) => filled(repo.scripts.setup),
     default: '',
+    toApp: (repo, value) => {
+      repo.scripts.setup = value ?? '';
+    },
   },
   archive: {
     toml: 'scripts.archive',
     fromToml: text,
     fromApp: (repo) => filled(repo.scripts.archive),
     default: '',
+    toApp: (repo, value) => {
+      repo.scripts.archive = value ?? '';
+    },
   },
   runMode: {
     toml: 'scripts.run_mode',
@@ -236,36 +311,58 @@ export const REPO_SETTINGS: {
     fromApp: (repo) =>
       repo.scripts.runMode === 'nonconcurrent' ? 'nonconcurrent' : undefined,
     default: 'concurrent',
+    toApp: (repo, value) => {
+      repo.scripts.runMode = value ?? 'concurrent';
+    },
   },
   runScripts: {
     toml: 'scripts.run',
     fromToml: runScriptsFrom,
     fromApp: (repo) => appRunScripts(repo.scripts.run),
     default: [],
+    toApp: (repo, value) => {
+      repo.scripts.run = (value ?? []).map((script) => ({
+        name: script.id.trim(),
+        command: script.command,
+      }));
+    },
+    toToml: runScriptsToml,
   },
   autoRunAfterSetup: {
     toml: 'scripts.auto_run_after_setup',
     fromToml: flag,
     fromApp: (repo) => repo.autoRunAfterSetup,
     default: false,
+    toApp: (repo, value) => {
+      repo.autoRunAfterSetup = value;
+    },
   },
   previewUrls: {
     toml: 'preview_urls',
     fromToml: previewUrlsFrom,
     fromApp: (repo) => repo.previewUrls,
     default: [],
+    toApp: (repo, value) => {
+      repo.previewUrls = value;
+    },
   },
   fileIncludeGlobs: {
     toml: 'file_include_globs',
     fromToml: text,
     fromApp: (repo) => repo.fileIncludeGlobs || undefined,
     default: null,
+    toApp: (repo, value) => {
+      repo.fileIncludeGlobs = value?.trim() || undefined;
+    },
   },
   environment: {
     toml: 'environment_variables',
     fromToml: environmentFrom,
     fromApp: (repo) => repo.environment,
     default: {},
+    toApp: (repo, value) => {
+      repo.environment = value;
+    },
   },
   archiveOnMerge: {
     toml: 'git.archive_on_merge',
@@ -273,6 +370,7 @@ export const REPO_SETTINGS: {
     fromApp: (repo) => repo.git?.archiveOnMerge,
     fromGlobal: (settings) => settings.archiveOnMerge,
     default: false,
+    toApp: setGit('archiveOnMerge'),
   },
   deleteBranchOnArchive: {
     toml: 'git.delete_branch_on_archive',
@@ -280,6 +378,7 @@ export const REPO_SETTINGS: {
     fromApp: (repo) => repo.git?.deleteBranchOnArchive,
     fromGlobal: (settings) => settings.deleteBranchOnArchive,
     default: false,
+    toApp: setGit('deleteBranchOnArchive'),
   },
   branchPrefix: {
     toml: 'git',
@@ -287,18 +386,26 @@ export const REPO_SETTINGS: {
     fromApp: (repo) => repo.git?.branchPrefix,
     fromGlobal: globalBranchPrefix,
     default: GITHUB_PREFIX,
+    toApp: setGit('branchPrefix'),
+    toToml: branchPrefixToml,
   },
   spotlightTesting: {
     toml: 'spotlight_testing',
     fromToml: flag,
     fromApp: (repo) => repo.spotlightTesting,
     default: false,
+    toApp: (repo, value) => {
+      repo.spotlightTesting = value;
+    },
   },
   worktreePoolSize: {
     toml: 'worktree_pool_size',
     fromToml: poolSize,
     fromApp: (repo) => poolSize(repo.worktreePoolSize),
     default: 0,
+    toApp: (repo, value) => {
+      repo.worktreePoolSize = value;
+    },
   },
   ...promptSettings,
 };

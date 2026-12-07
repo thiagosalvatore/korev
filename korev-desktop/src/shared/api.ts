@@ -30,8 +30,6 @@ import type {
   PrThread,
   Repo,
   RepoFolder,
-  RepoPrompts,
-  RepoScripts,
   Result,
   ScriptKind,
   SendOptions,
@@ -48,6 +46,12 @@ import type {
 } from './model';
 import type { Explainer, ExplainerOpened, ExplainerTarget } from './explainer';
 import type { NewWorkspaceLink } from './korev-link';
+import type {
+  RepoLayer,
+  RepoSettingsPatch,
+  RepoSettingsTarget,
+  RepoSettingsView,
+} from './repo-settings';
 
 export interface KorevApi {
   getState(): Promise<AppState>;
@@ -57,18 +61,15 @@ export interface KorevApi {
   importFromConductor(): Promise<{ repos: number; settings: number }>;
   chooseNotificationSound(): Promise<void>;
   removeRepo(repoId: string): Promise<void>;
-  updateRepo(
+  updateRepo(repoId: string, patch: { defaultBranch?: string }): Promise<void>;
+  saveRepoSettings(
     repoId: string,
-    patch: {
-      defaultBranch?: string;
-      spotlightTesting?: boolean;
-      prompts?: RepoPrompts;
-      fileIncludeGlobs?: string;
-      worktreePoolSize?: number;
-    },
-  ): Promise<void>;
+    patch: RepoSettingsPatch,
+    target: RepoSettingsTarget,
+  ): Promise<Result>;
+  convertKorevJson(repoId: string): Promise<Result>;
+  openRepoSettingsFile(repoId: string, layer: RepoLayer): Promise<void>;
   toggleSpotlight(workspaceId: string): Promise<Result>;
-  updateRepoScripts(repoId: string, scripts: RepoScripts): Promise<void>;
   createFolder(name: string): Promise<RepoFolder>;
   renameFolder(folderId: string, name: string): Promise<void>;
   deleteFolder(folderId: string): Promise<void>;
@@ -106,7 +107,7 @@ export interface KorevApi {
   setKeepPrReady(workspaceId: string, keep: boolean): Promise<void>;
   renameWorkspace(workspaceId: string, label: string): Promise<void>;
   workspaceConfig(workspaceId: string): Promise<RepoConfig>;
-  repoConfig(repoId: string): Promise<RepoConfig>;
+  repoConfig(repoId: string): Promise<RepoSettingsView>;
   listSkills(repoId: string): Promise<Skill[]>;
   repoIcon(repoId: string): Promise<string | null>;
   repoGithubUrl(repoId: string): Promise<string | null>;

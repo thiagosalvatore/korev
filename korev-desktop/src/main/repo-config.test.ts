@@ -1,13 +1,15 @@
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_SCRIPTS } from '../shared/model';
 import type { AppRepoSettings } from '../shared/repo-settings';
 import {
+  convertKorevJson,
   expandPort,
   loadRepoConfig,
   resolveRepoConfig,
+  saveRepoFile,
   type RepoConfigFiles,
 } from './repo-config';
 
@@ -234,13 +236,15 @@ describe('repo config', () => {
     );
   });
 
-  it('reads the repo folder and ignores korev.json', async () => {
+  async function repoWithSettings(toml: string) {
     const dir = await mkdtemp(path.join(tmpdir(), 'korev-repo-config-'));
     await mkdir(path.join(dir, '.korev'));
-    await writeFile(
-      path.join(dir, '.korev', 'settings.toml'),
-      '[scripts]\narchive = "./archive.sh"\n',
-    );
+    await writeFile(path.join(dir, '.korev', 'settings.toml'), toml);
+    return dir;
+  }
+
+  it('reads the repo folder and ignores korev.json', async () => {
+    const dir = await repoWithSettings('[scripts]\narchive = "./archive.sh"\n');
     await writeFile(
       path.join(dir, 'korev.json'),
       JSON.stringify({ scripts: { setup: 'from-json' } }),
@@ -248,6 +252,59 @@ describe('repo config', () => {
     const config = await loadRepoConfig({ ...APP, path: dir }, GLOBALS);
     expect(config.archive).toBe('./archive.sh');
     expect(config.setup).toBe('app-setup');
+  });
+
+  it('saves to settings.toml, keeping the keys it does not change', async () => {
+    const dir = await repoWithSettings(
+      '[scripts]\nsetup = "pnpm install"\n[git]\narchive_on_merge = true\n',
+    );
+
+    const saved = await saveRepoFile(dir, {
+      archive: './archive.sh',
+      branchPrefix: { type: 'custom', value: 'agent' },
+    });
+
+    expect(saved.ok).toBe(true);
+    const config = await loadRepoConfig({ ...APP, path: dir }, GLOBALS);
+    expect(config).toMatchObject({
+      setup: 'pnpm install',
+      archive: './archive.sh',
+      archiveOnMerge: true,
+      branchPrefix: { type: 'custom', value: 'agent' },
+    });
+    expect(config.sources.archive).toBe('settings.toml');
+  });
+
+  it('refuses to overwrite a settings.toml it cannot parse', async () => {
+    const dir = await repoWithSettings('[scripts\n');
+
+    expect((await saveRepoFile(dir, { archive: 'x' })).ok).toBe(false);
+    expect(
+      await readFile(path.join(dir, '.korev', 'settings.toml'), 'utf8'),
+    ).toBe('[scripts\n');
+  });
+
+  it('converts korev.json to settings.toml, keeping the keys it does not set', async () => {
+    const dir = await repoWithSettings('[scripts]\narchive = "./archive.sh"\n');
+    await writeFile(
+      path.join(dir, 'korev.json'),
+      JSON.stringify({
+        scripts: { setup: 'npm ci', run: { web: { command: 'npm start' } } },
+        runScriptMode: 'nonconcurrent',
+        worktreePoolSize: 2,
+      }),
+    );
+
+    expect((await convertKorevJson(dir)).ok).toBe(true);
+    expect(
+      await loadRepoConfig({ scripts: EMPTY_SCRIPTS, path: dir }, GLOBALS),
+    ).toMatchObject({
+      setup: 'npm ci',
+      archive: './archive.sh',
+      runScripts: [{ id: 'web', command: 'npm start' }],
+      runMode: 'nonconcurrent',
+      worktreePoolSize: 2,
+    });
   });
 
   it('expands port placeholders in preview URLs', () => {

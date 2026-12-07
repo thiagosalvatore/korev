@@ -107,7 +107,15 @@ import {
   reviewPrompt,
   reviewReplyInstruction,
 } from './pull-requests';
-import { expandPort, poolSize, withPrompt } from './repo-config';
+import {
+  applyRepoSettings,
+  convertKorevJson,
+  expandPort,
+  loadRepoSettingsView,
+  repoSettingsFile,
+  saveRepoFile,
+  withPrompt,
+} from './repo-config';
 import { commandNames, listSkills, pluginCommands } from './skills';
 import { listInbox, listIssues, listPullRequests } from './sources';
 import { rangeFileDiff, rangeFiles, searchFiles } from './git-review';
@@ -1507,21 +1515,21 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const repo = ctx.repo(repoId);
       if (patch.defaultBranch?.trim())
         repo.defaultBranch = patch.defaultBranch.trim();
-      if (patch.spotlightTesting !== undefined)
-        repo.spotlightTesting = patch.spotlightTesting;
-      if (patch.prompts) repo.prompts = patch.prompts;
-      if (patch.fileIncludeGlobs !== undefined)
-        repo.fileIncludeGlobs = patch.fileIncludeGlobs.trim();
-      const worktreePoolSize = poolSize(patch.worktreePoolSize);
-      if (worktreePoolSize !== undefined)
-        repo.worktreePoolSize = worktreePoolSize;
       store.save();
       ctx.emitState();
     },
-    async updateRepoScripts(repoId, scripts) {
-      ctx.repo(repoId).scripts = scripts;
+    async saveRepoSettings(repoId, patch, target) {
+      const repo = ctx.repo(repoId);
+      if (target === 'file') return saveRepoFile(repo.path, patch);
+      applyRepoSettings(repo, patch);
       store.save();
       ctx.emitState();
+      return ok(undefined);
+    },
+    convertKorevJson: (repoId) => convertKorevJson(ctx.repo(repoId).path),
+    async openRepoSettingsFile(repoId, layer) {
+      const file = repoSettingsFile(ctx.repo(repoId).path, layer);
+      if (file) await deps.openPath(file);
     },
     async createFolder(name) {
       const created = { id: deps.newId(), name: name.trim() };
@@ -1680,7 +1688,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         })),
       };
     },
-    repoConfig: (repoId) => repoConfig(ctx, ctx.repo(repoId)),
+    repoConfig: (repoId) =>
+      loadRepoSettingsView(ctx.repo(repoId), store.state.settings),
     listSkills: (repoId) => listSkills(deps.home, ctx.repo(repoId).path),
     async repoIcon(repoId) {
       const repoPath = ctx.repo(repoId).path;

@@ -11,7 +11,7 @@ Korev resolves each key on its own. It takes the value from the first of these t
 
 1. `.korev/settings.local.toml`.
 2. `.korev/settings.toml`. When neither `.korev` file exists, Korev reads `.conductor/settings.local.toml` and then `.conductor/settings.toml` in their place. They use the same format.
-3. The value in **Settings → Repositories → your repo**, which is stored on your Mac.
+3. The value in **Settings → Repositories → your repo**, saved with **Save on this Mac**.
 4. For the `[git]` keys only, the matching option in the app settings.
 5. The default.
 
@@ -19,7 +19,7 @@ So a `.korev/settings.toml` that sets only `[scripts] setup` keeps the run scrip
 
 Korev always reads these files from the repository folder you added, not from the workspace's worktree. A change to `.korev/settings.toml` takes effect when you save it, without a commit, in every workspace of the repository.
 
-Korev does not read `korev.json`. Move its keys to `.korev/settings.toml`: `scripts.setup`, `scripts.run` and `scripts.archive` keep their names, `runScriptMode` becomes `scripts.run_mode`, and `worktreePoolSize` becomes `worktree_pool_size`.
+Korev does not read `korev.json`. The repository page in Settings has a **Convert to .korev/settings.toml** button that moves its keys for you. To do it by hand, move its keys to `.korev/settings.toml`: `scripts.setup`, `scripts.run` and `scripts.archive` keep their names, `runScriptMode` becomes `scripts.run_mode`, and `worktreePoolSize` becomes `worktree_pool_size`.
 
 ## Full example
 

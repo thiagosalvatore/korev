@@ -23,7 +23,6 @@ import type { Notice } from './context';
 import { nodeFileSystem } from './file-system';
 import {
   DEFAULT_EFFORT,
-  EMPTY_SCRIPTS,
   type AppState,
   type ScriptKind,
   type SendOptions,
@@ -1672,10 +1671,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       { mode: 0o755 },
     );
     const repo = await addRepo();
-    await korev.api.updateRepoScripts(repo.id, {
-      ...repo.scripts,
-      setup: 'npm ci',
-    });
+    await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'app');
     spawned.length = 0;
 
     const workspace = await createWorkspace(task('hooked'));
@@ -1959,9 +1955,11 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
   it('reviews a pull request in an Ask chat with the repository review prompt, once', async () => {
     const repo = await addRepo();
-    await korev.api.updateRepo(repo.id, {
-      prompts: { code_review: 'Use the house review skill.' },
-    });
+    await korev.api.saveRepoSettings(
+      repo.id,
+      { 'prompts.code_review': 'Use the house review skill.' },
+      'app',
+    );
     openPr = {
       number: 42,
       url: 'https://github.com/acme/web/pull/42',
@@ -2964,7 +2962,11 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
   async function usePool(size: number) {
     const repo = await addRepo();
-    await korev.api.updateRepo(repo.id, { worktreePoolSize: size });
+    await korev.api.saveRepoSettings(
+      repo.id,
+      { worktreePoolSize: size },
+      'app',
+    );
     return repo;
   }
 
@@ -3179,9 +3181,11 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       path.join(repoPath, '.gitignore'),
       '.env\nconfig/*.local.json\n',
     );
-    await korev.api.updateRepo((await addRepo()).id, {
-      fileIncludeGlobs: 'config/*.local.json',
-    });
+    await korev.api.saveRepoSettings(
+      (await addRepo()).id,
+      { fileIncludeGlobs: 'config/*.local.json' },
+      'app',
+    );
 
     const workspace = await createWorkspace();
 
@@ -3351,10 +3355,15 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
   it('reads a script terminal for the phone but never a shell', async () => {
     const workspace = await createWorkspace();
-    await korev.api.updateRepoScripts(workspace.repoId, {
-      ...EMPTY_SCRIPTS,
-      run: [{ name: 'dev', command: 'npm run dev' }],
-    });
+    await korev.api.saveRepoSettings(
+      workspace.repoId,
+      {
+        runScripts: [
+          { id: 'dev', command: 'npm run dev', cwd: null, isDefault: true },
+        ],
+      },
+      'app',
+    );
     const shellRef = `${workspace.id}:shell`;
     await korev.api.openTerminal(shellRef, workspace.id, 'shell', {
       cols: 80,
@@ -3376,10 +3385,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
   it('keeps the workspace working when its setup script finishes during a turn', async () => {
     const repo = await addRepo();
-    await korev.api.updateRepoScripts(repo.id, {
-      ...repo.scripts,
-      setup: 'npm ci',
-    });
+    await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'app');
     ptyExits.length = 0;
     const created = await korev.api.createWorkspaces([repo.id], {
       text: 'hold-turn',
@@ -3408,10 +3414,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
   it('keeps the workspace working when its setup script fails during a turn', async () => {
     const repo = await addRepo();
-    await korev.api.updateRepoScripts(repo.id, {
-      ...repo.scripts,
-      setup: 'npm ci',
-    });
+    await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'app');
     ptyExits.length = 0;
     const created = await korev.api.createWorkspaces([repo.id], {
       text: 'hold-turn',
@@ -4018,7 +4021,11 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
   it('mirrors tracked workspace changes into the root checkout with spotlight, then restores it', async () => {
     const workspace = await createWorkspace();
-    await korev.api.updateRepo(workspace.repoId, { spotlightTesting: true });
+    await korev.api.saveRepoSettings(
+      workspace.repoId,
+      { spotlightTesting: true },
+      'app',
+    );
     await writeFile(
       path.join(workspace.path, 'README.md'),
       '# changed in the workspace\n',

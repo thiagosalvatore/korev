@@ -8,9 +8,18 @@ description: 'Tell Korev how to set up a new workspace, how to run your app in i
 You can set this up in two places:
 
 - **In the repository.** Put a `.korev/settings.toml` in the repository and commit it. Everyone who uses Korev on the repository gets the same setup. A `.korev/settings.local.toml` next to it overrides it for you only; add it to `.gitignore`.
-- **In the app.** Open **Settings → Repositories → your repo → Scripts**. These scripts are only on your Mac.
+- **In the app.** Open **Settings → Repositories → your repo**. Every key of `.korev/settings.toml` has a control there.
 
 Korev resolves each value on its own. A key that the repository file sets wins, and every key it does not set comes from the app. Korev reads the file from the repository folder you added, so a change applies to every workspace as soon as you save it. See the [repository config reference](../reference/repository-config.mdx) for every key and the full order.
+
+Each control on the repository page shows where its value comes from: **Default**, **Global**, **This Mac**, **settings.toml**, **settings.local.toml** or **.conductor**. A value that a file sets is read-only; click **Open file** to change it. A value stored on this Mac has a **Reset** button.
+
+When you change a value, a save bar shows at the bottom of the page:
+
+- **Save on this Mac** keeps the change in Korev, for you only.
+- Open the arrow next to it and choose **Save to .korev/settings.toml** to write the change into the repository file. Commit the file to share it with your team. Korev rewrites the whole file, so it asks first when the file has comments, because they are removed.
+
+If the repository still has a `korev.json`, the page shows a notice with a **Convert to .korev/settings.toml** button. It writes the keys of `korev.json` into `.korev/settings.toml` and leaves `korev.json` for you to delete.
 
 ## Setup script
 
@@ -39,7 +48,7 @@ command = "pnpm storybook -p $((KOREV_PORT + 1))"
 
 - Use `$KOREV_PORT` so two workspaces never use the same port. Each workspace has ten ports from `$KOREV_PORT`.
 - With more than one run script, the **Run** button has a menu. The one with `default = true` runs when you press ⌘R. Without a default, the first one runs.
-- In the app, **Settings → Repositories → your repo → Scripts** has a **Run scripts** list. Give each script a name, for example `backend`, `frontend` or `mobile`. The first one runs when you press ⌘R.
+- In the app, **Settings → Repositories → your repo → Run** has a **Run scripts** list. Give each script a name, for example `backend`, `frontend` or `mobile`. The first one runs when you press ⌘R.
 - `auto_run_after_setup = true` under `[scripts]` starts the default run script when setup succeeds.
 - `run_mode = "nonconcurrent"` under `[scripts]` stops the run scripts in your other workspaces of this repository when you start one.
 
@@ -68,7 +77,7 @@ archive = "./scripts/archive.sh"
 
 A new worktree has only the files that git tracks. Korev copies gitignored files from the main checkout into each new workspace. By default it copies `.env*` files.
 
-To choose the files on your Mac only, open **Settings → Repositories → your repo → Files to copy**. Put one entry per line. An entry can be a file name, such as `.env` or `config/secrets.json`, or a pattern, such as `*.local.json`. Entries use `.gitignore` syntax.
+To choose the files on your Mac only, open **Settings → Repositories → your repo → New workspaces → Files to copy**. Put one entry per line. An entry can be a file name, such as `.env` or `config/secrets.json`, or a pattern, such as `*.local.json`. Entries use `.gitignore` syntax.
 
 To share the list with everyone, put it in `file_include_globs`:
 
@@ -86,7 +95,7 @@ Each new workspace gets a new worktree, so its setup script installs everything 
 worktree_pool_size = 4
 ```
 
-Or set **Settings → Repositories → your repo → Worktree pool**. A new workspace takes a free worktree from the pool, switches it to a new branch from the latest base branch, and removes the files git does not ignore. Gitignored files, such as `node_modules` or a virtualenv, stay, so setup has little to do. Korev skips a free worktree that has uncommitted changes. When every worktree in the pool is in use and the pool is full, the workspace gets its own worktree, as without a pool.
+Or set **Settings → Repositories → your repo → New workspaces → Worktree pool**. A new workspace takes a free worktree from the pool, switches it to a new branch from the latest base branch, and removes the files git does not ignore. Gitignored files, such as `node_modules` or a virtualenv, stay, so setup has little to do. Korev skips a free worktree that has uncommitted changes. When every worktree in the pool is in use and the pool is full, the workspace gets its own worktree, as without a pool.
 
 Archiving a workspace from the pool keeps its worktree and frees it for the next workspace. Its uncommitted work is saved, and **Restore** brings it back in a free worktree.
 
