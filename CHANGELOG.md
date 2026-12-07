@@ -4,6 +4,20 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-07
+
+Pull request reviews now have their own place in the sidebar, show the explanation inside the review chat, and check again when the pull request changes.
+
+### New
+
+- **Reviews have their own fold.** Review chats now show under **Reviews** in each repository, next to **Asks**. **Review a pull request** (⌘⇧R) now starts the same review as the **Review** button in the pull request inbox, and opens the review chat.
+- **Explanation inside the review chat.** **Explain** in a review chat now opens an **Explanation** tab in that chat. Korev does not add a new chat to the sidebar. A question that you type on the **Explanation** tab goes to the review agent.
+- **Know when a re-check is done.** When a re-check finishes, Korev plays the notification sound and shows the unread dot on the review chat. If the Korev window is not in focus, Korev also sends a notification.
+
+### Fixed
+
+- Most review chats did not check the pull request again. Now each open review checks again when the pull request has new commits, or a new reply from someone who is not you. You do not need to post a review on GitHub. Korev approves a pull request only when you already have a review on it on GitHub.
+
 ## [0.44.0] - 2026-12-04
 
 The spoken briefing now keeps playing while you work in other chats, and a review chat can open the explanation of its pull request.
