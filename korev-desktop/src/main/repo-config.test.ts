@@ -1,22 +1,44 @@
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_SCRIPTS } from '../shared/model';
-import { expandPort, resolveRepoConfig } from './repo-config';
+import type { AppRepoSettings } from '../shared/repo-settings';
+import {
+  expandPort,
+  loadRepoConfig,
+  resolveRepoConfig,
+  type RepoConfigFiles,
+} from './repo-config';
 
-const APP = {
+const APP: AppRepoSettings = {
   scripts: {
     ...EMPTY_SCRIPTS,
     setup: 'app-setup',
+    archive: 'app-archive',
     run: [{ name: 'run', command: 'app-run' }],
   },
   prompts: {},
 };
-const NO_FILES = {
+const GLOBALS = {
+  archiveOnMerge: true,
+  deleteBranchOnArchive: false,
+  branchPrefix: '',
+};
+const NO_FILES: RepoConfigFiles = {
   sharedToml: null,
   localToml: null,
-  jsonConfig: null,
   conductorSharedToml: null,
   conductorLocalToml: null,
 };
+
+function resolve(
+  files: Partial<RepoConfigFiles>,
+  app: AppRepoSettings = APP,
+  globals = GLOBALS,
+) {
+  return resolveRepoConfig(app, { ...NO_FILES, ...files }, globals);
+}
 
 const SHARED = `
 file_include_globs = ".env*\\nconfig/*.local.json"
@@ -30,7 +52,6 @@ run_mode = "nonconcurrent"
 command = "pnpm dev"
 args = ["--port", "$KOREV_PORT"]
 options = { cwd = "apps/web" }
-icon = "globe"
 
 [scripts.run.api]
 command = "pnpm api"
@@ -59,10 +80,9 @@ branch_prefix = "agent"
 `;
 
 describe('repo config', () => {
-  it('reads .korev/settings.toml and ignores the app scripts', () => {
-    const config = resolveRepoConfig(APP, { ...NO_FILES, sharedToml: SHARED });
+  it('reads every key of .korev/settings.toml', () => {
+    const config = resolve({ sharedToml: SHARED });
     expect(config).toMatchObject({
-      source: 'settings.toml',
       setup: 'pnpm install',
       archive: './archive.sh',
       runMode: 'nonconcurrent',
@@ -71,93 +91,101 @@ describe('repo config', () => {
       environment: { API_URL: 'http://localhost:3000', DEBUG: '1' },
       prompts: { create_pr: 'Use the PR template.' },
       archiveOnMerge: true,
-      branchPrefix: 'agent',
+      branchPrefix: { type: 'custom', value: 'agent' },
     });
     expect(config.runScripts).toEqual([
       {
         id: 'web',
         command: 'pnpm dev --port $KOREV_PORT',
         cwd: 'apps/web',
-        icon: 'globe',
         isDefault: false,
       },
-      {
-        id: 'api',
-        command: 'pnpm api',
-        cwd: null,
-        icon: 'play',
-        isDefault: true,
-      },
+      { id: 'api', command: 'pnpm api', cwd: null, isDefault: true },
     ]);
   });
 
-  it('lets settings.local.toml override and hide shared scripts', () => {
-    const localToml =
-      '[scripts]\nsetup = "npm ci"\n[scripts.run.web]\nhide = true\n';
-    const config = resolveRepoConfig(APP, {
-      ...NO_FILES,
+  it.each([
+    {
+      name: 'a file that sets only setup leaves archive to the app',
+      files: { sharedToml: '[scripts]\nsetup = "echo hi"\n' },
+      app: APP,
+      expected: {
+        setup: ['echo hi', 'settings.toml'],
+        archive: ['app-archive', 'app'],
+        runScripts: [
+          [{ id: 'run', command: 'app-run', cwd: null, isDefault: true }],
+          'app',
+        ],
+      },
+    },
+    {
+      name: 'settings.local.toml beats settings.toml',
+      files: {
+        sharedToml: '[scripts]\nsetup = "pnpm install"\narchive = "a.sh"\n',
+        localToml: '[scripts]\nsetup = "npm ci"\n',
+      },
+      app: APP,
+      expected: {
+        setup: ['npm ci', 'settings.local.toml'],
+        archive: ['a.sh', 'settings.toml'],
+      },
+    },
+    {
+      name: 'the [git] keys fall back to the global settings',
+      files: { sharedToml: '[git]\ndelete_branch_on_archive = true\n' },
+      app: { ...APP, git: { archiveOnMerge: false } },
+      expected: {
+        deleteBranchOnArchive: [true, 'settings.toml'],
+        archiveOnMerge: [false, 'app'],
+        branchPrefix: [{ type: 'github', value: '' }, 'global'],
+      },
+    },
+    {
+      name: 'run_mode = "concurrent" overrides the app',
+      files: { sharedToml: '[scripts]\nrun_mode = "concurrent"\n' },
+      app: {
+        ...APP,
+        scripts: { ...APP.scripts, runMode: 'nonconcurrent' as const },
+      },
+      expected: { runMode: ['concurrent', 'settings.toml'] },
+    },
+    {
+      name: 'branch_prefix_type = "github_username" uses the GitHub login',
+      files: { sharedToml: '[git]\nbranch_prefix_type = "github_username"\n' },
+      app: APP,
+      expected: {
+        branchPrefix: [{ type: 'github', value: '' }, 'settings.toml'],
+      },
+    },
+    {
+      name: 'a value the file does not set falls back to the default',
+      files: {},
+      app: { scripts: EMPTY_SCRIPTS },
+      expected: { worktreePoolSize: [0, 'default'], setup: ['', 'default'] },
+    },
+  ])('$name', ({ files, app, expected }) => {
+    const config = resolve(files, app);
+    for (const [key, [value, layer]] of Object.entries(expected)) {
+      expect(config[key as keyof typeof config]).toEqual(value);
+      expect(config.sources[key as keyof typeof config.sources]).toBe(layer);
+    }
+  });
+
+  it('lets settings.local.toml hide a shared run script', () => {
+    const config = resolve({
       sharedToml: SHARED,
-      localToml,
+      localToml: '[scripts.run.web]\nhide = true\n',
     });
-    expect(config.setup).toBe('npm ci');
     expect(config.runScripts.map((script) => script.id)).toEqual(['api']);
+    expect(config.sources.runScripts).toBe('settings.local.toml');
   });
 
-  it('falls back to korev.json, then to the app scripts', () => {
-    const jsonConfig = JSON.stringify({
-      scripts: { setup: 'npm ci', run: 'npm start' },
-      runScriptMode: 'nonconcurrent',
-    });
-    expect(resolveRepoConfig(APP, { ...NO_FILES, jsonConfig })).toMatchObject({
-      source: 'korev.json',
-      setup: 'npm ci',
-      runMode: 'nonconcurrent',
-      runScripts: [{ id: 'run', command: 'npm start', isDefault: true }],
-    });
-    expect(resolveRepoConfig(APP, NO_FILES)).toMatchObject({
-      source: 'app',
-      setup: 'app-setup',
-      runScripts: [{ id: 'run', command: 'app-run' }],
-    });
-  });
-
-  it('uses the app file list unless the settings file sets file_include_globs', () => {
-    const app = { ...APP, fileIncludeGlobs: '.env\nconfig/secrets.json' };
-    expect(resolveRepoConfig(app, NO_FILES).fileIncludeGlobs).toBe(
-      '.env\nconfig/secrets.json',
-    );
-    expect(
-      resolveRepoConfig(app, { ...NO_FILES, sharedToml: '[scripts]\n' })
-        .fileIncludeGlobs,
-    ).toBe('.env\nconfig/secrets.json');
-    expect(
-      resolveRepoConfig(app, { ...NO_FILES, sharedToml: SHARED })
-        .fileIncludeGlobs,
-    ).toBe('.env*\nconfig/*.local.json');
-  });
-
-  it('reads the worktree pool size from the settings file, korev.json or the app', () => {
+  it('skips an invalid worktree pool size in the file', () => {
     const app = { ...APP, worktreePoolSize: 3 };
-    expect(resolveRepoConfig(APP, NO_FILES).worktreePoolSize).toBe(0);
-    expect(resolveRepoConfig(app, NO_FILES).worktreePoolSize).toBe(3);
     expect(
-      resolveRepoConfig(app, {
-        ...NO_FILES,
-        sharedToml: 'worktree_pool_size = 5\n',
-      }).worktreePoolSize,
-    ).toBe(5);
-    expect(
-      resolveRepoConfig(app, {
-        ...NO_FILES,
-        sharedToml: 'worktree_pool_size = -1\n',
-      }).worktreePoolSize,
+      resolve({ sharedToml: 'worktree_pool_size = -1\n' }, app)
+        .worktreePoolSize,
     ).toBe(3);
-    expect(
-      resolveRepoConfig(app, {
-        ...NO_FILES,
-        jsonConfig: JSON.stringify({ worktreePoolSize: 4 }),
-      }).worktreePoolSize,
-    ).toBe(4);
   });
 
   it('resolves every named app run script, with the first as the default', () => {
@@ -172,50 +200,19 @@ describe('repo config', () => {
         ],
       },
     };
-    expect(resolveRepoConfig(app, NO_FILES).runScripts).toEqual([
-      {
-        id: 'backend',
-        command: 'make api',
-        cwd: null,
-        icon: 'play',
-        isDefault: true,
-      },
-      {
-        id: 'frontend',
-        command: 'pnpm dev',
-        cwd: null,
-        icon: 'play',
-        isDefault: false,
-      },
+    expect(resolve({}, app).runScripts).toEqual([
+      { id: 'backend', command: 'make api', cwd: null, isDefault: true },
+      { id: 'frontend', command: 'pnpm dev', cwd: null, isDefault: false },
     ]);
   });
 
-  it('reads several run scripts from a korev.json table', () => {
-    const jsonConfig = JSON.stringify({
-      scripts: {
-        run: {
-          web: { command: 'pnpm dev' },
-          api: { command: 'pnpm api', default: true },
-        },
-      },
-    });
-    expect(
-      resolveRepoConfig(APP, { ...NO_FILES, jsonConfig }).runScripts,
-    ).toMatchObject([
-      { id: 'web', command: 'pnpm dev', isDefault: false },
-      { id: 'api', command: 'pnpm api', isDefault: true },
-    ]);
-  });
-
-  it('uses the prompts saved in the app unless the repository sets its own', () => {
+  it('merges the prompts saved in the app with the ones the file sets', () => {
     const app = {
       ...APP,
       prompts: { code_review: 'Use the pr-review skill.', create_pr: 'Short.' },
     };
-    expect(resolveRepoConfig(app, NO_FILES).prompts).toEqual(app.prompts);
-    expect(
-      resolveRepoConfig(app, { ...NO_FILES, sharedToml: SHARED }).prompts,
-    ).toEqual({
+    expect(resolve({}, app).prompts).toEqual(app.prompts);
+    expect(resolve({ sharedToml: SHARED }, app).prompts).toEqual({
       code_review: 'Use the pr-review skill.',
       create_pr: 'Use the PR template.',
     });
@@ -223,24 +220,34 @@ describe('repo config', () => {
 
   it('falls back to .conductor/settings.toml when .korev has no settings', () => {
     const conductorLocalToml = '[scripts]\nsetup = "direnv allow"\n';
-    expect(
-      resolveRepoConfig(APP, {
-        ...NO_FILES,
-        conductorSharedToml: SHARED,
-        conductorLocalToml,
-      }),
-    ).toMatchObject({
-      source: 'conductor',
+    const conductor = resolve({
+      conductorSharedToml: SHARED,
+      conductorLocalToml,
+    });
+    expect(conductor).toMatchObject({
       setup: 'direnv allow',
       archive: './archive.sh',
     });
-    expect(
-      resolveRepoConfig(APP, {
-        ...NO_FILES,
-        sharedToml: SHARED,
-        conductorLocalToml,
-      }),
-    ).toMatchObject({ source: 'settings.toml', setup: 'pnpm install' });
+    expect(conductor.sources.setup).toBe('conductor');
+    expect(resolve({ sharedToml: SHARED, conductorLocalToml }).setup).toBe(
+      'pnpm install',
+    );
+  });
+
+  it('reads the repo folder and ignores korev.json', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'korev-repo-config-'));
+    await mkdir(path.join(dir, '.korev'));
+    await writeFile(
+      path.join(dir, '.korev', 'settings.toml'),
+      '[scripts]\narchive = "./archive.sh"\n',
+    );
+    await writeFile(
+      path.join(dir, 'korev.json'),
+      JSON.stringify({ scripts: { setup: 'from-json' } }),
+    );
+    const config = await loadRepoConfig({ ...APP, path: dir }, GLOBALS);
+    expect(config.archive).toBe('./archive.sh');
+    expect(config.setup).toBe('app-setup');
   });
 
   it('expands port placeholders in preview URLs', () => {

@@ -4,6 +4,16 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **Repository settings combine key by key.** A key in `.korev/settings.toml` replaces only that key, so a file that sets only the setup script keeps the run scripts and archive script from the app. Korev always reads the file from the repository folder you added, so every workspace uses the same values. Korev no longer reads `korev.json`; move its keys to `.korev/settings.toml`.
+
+### Fixed
+
+- `branch_prefix_type = "github_username"` in a repository file now uses your GitHub login.
+- `run_mode = "concurrent"` in a repository file now overrides a run mode saved in the app.
+- The Spotlight button now follows `spotlight_testing = false` in a repository file, and Korev refuses to start spotlight for a repository that has it turned off.
+
 ## [0.45.0] - 2026-12-07
 
 Pull request reviews now have their own place in the sidebar, show the explanation inside the review chat, and check again when the pull request changes.

@@ -10,7 +10,7 @@ You can set this up in two places:
 - **In the repository.** Put a `.korev/settings.toml` in the repository and commit it. Everyone who uses Korev on the repository gets the same setup. A `.korev/settings.local.toml` next to it overrides it for you only; add it to `.gitignore`.
 - **In the app.** Open **Settings → Repositories → your repo → Scripts**. These scripts are only on your Mac.
 
-The repository file wins. When it exists, the settings page shows a notice that its scripts replace the ones in the app. See the [repository config reference](../reference/repository-config.mdx) for every key and the order Korev reads files in.
+Korev resolves each value on its own. A key that the repository file sets wins, and every key it does not set comes from the app. Korev reads the file from the repository folder you added, so a change applies to every workspace as soon as you save it. See the [repository config reference](../reference/repository-config.mdx) for every key and the full order.
 
 ## Setup script
 

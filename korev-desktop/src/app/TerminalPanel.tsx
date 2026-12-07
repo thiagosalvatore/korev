@@ -145,8 +145,7 @@ function SpotlightButton({
   config: RepoConfig | null;
 }) {
   const repo = state.repos.find((entry) => entry.id === workspace.repoId);
-  if (!repo || (!repo.spotlightTesting && !config?.spotlightTesting))
-    return null;
+  if (!repo || !config?.spotlightTesting) return null;
   const active = state.spotlights[repo.id] === workspace.id;
   return (
     <Button

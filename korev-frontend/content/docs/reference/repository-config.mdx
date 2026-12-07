@@ -1,20 +1,25 @@
 ---
 title: Repository config
-description: 'Every key in .korev/settings.toml and korev.json, and the order Korev reads them in.'
+description: 'Every key in .korev/settings.toml, and the order Korev reads settings in.'
 ---
 
 For a guide with examples, see [Configure your repository](../guides/configure-your-repository.mdx).
 
-## Which file Korev reads
+## Where each value comes from
 
-Korev reads the first of these that exists, from the workspace's own checkout:
+Korev resolves each key on its own. It takes the value from the first of these that sets the key:
 
-1. `.korev/settings.toml`, with `.korev/settings.local.toml` merged on top. The local file wins key by key.
-2. `korev.json`.
-3. `.conductor/settings.toml`, with `.conductor/settings.local.toml` merged on top. Same format as `.korev/settings.toml`.
-4. The scripts and prompts in **Settings → Repositories → your repo**.
+1. `.korev/settings.local.toml`.
+2. `.korev/settings.toml`. When neither `.korev` file exists, Korev reads `.conductor/settings.local.toml` and then `.conductor/settings.toml` in their place. They use the same format.
+3. The value in **Settings → Repositories → your repo**, which is stored on your Mac.
+4. For the `[git]` keys only, the matching option in the app settings.
+5. The default.
 
-The branch prefix, the files to copy and the worktree pool size are read from the main checkout, because Korev needs them before the worktree exists.
+So a `.korev/settings.toml` that sets only `[scripts] setup` keeps the run scripts and the archive script from the app. The run scripts count as one value: when a file sets any run script, the app's run scripts are not used. A `[scripts.run.<id>]` table in `settings.local.toml` can change or hide one script of `settings.toml`.
+
+Korev always reads these files from the repository folder you added, not from the workspace's worktree. A change to `.korev/settings.toml` takes effect when you save it, without a commit, in every workspace of the repository.
+
+Korev does not read `korev.json`. Move its keys to `.korev/settings.toml`: `scripts.setup`, `scripts.run` and `scripts.archive` keep their names, `runScriptMode` becomes `scripts.run_mode`, and `worktreePoolSize` becomes `worktree_pool_size`.
 
 ## Full example
 
@@ -57,7 +62,7 @@ branch_prefix = "agent"
 | Key                  | Type   | Meaning                                                                                                                                                                                                                                         |
 | -------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `file_include_globs` | string | Glob patterns, one per line, for gitignored files to copy into new workspaces. A `.worktreeinclude` file in the repository root replaces it. Without either, Korev uses **Files to copy** from the app's repository settings, and then `.env*`. |
-| `spotlight_testing`  | bool   | Shows the **Spotlight** button in each workspace's Run tab. See [Spotlight testing](../guides/spotlight.mdx).                                                                                                                                   |
+| `spotlight_testing`  | bool   | Shows the **Spotlight** button in each workspace's Run tab. `false` turns it off, even when the app setting is on. See [Spotlight testing](../guides/spotlight.mdx).                                                                          |
 | `worktree_pool_size` | int    | How many worktrees Korev keeps and reuses for new workspaces. `0`, the default, creates a new worktree for each workspace. See [Reuse worktrees](../guides/configure-your-repository.mdx#reuse-worktrees).                                      |
 
 ## `[scripts]`
@@ -67,7 +72,7 @@ branch_prefix = "agent"
 | `setup`                | string          | Runs in each new or restored workspace.                                                                     |
 | `archive`              | string          | Runs before Korev removes an archived worktree. Five-minute limit.                                          |
 | `run`                  | string or table | One run script as a string, or several as `[scripts.run.<id>]` tables.                                      |
-| `run_mode`             | string          | `"nonconcurrent"`: starting a run script stops the run scripts in your other workspaces of this repository. |
+| `run_mode`             | string          | `"nonconcurrent"`: starting a run script stops the run scripts in your other workspaces of this repository. `"concurrent"` turns that off. |
 | `auto_run_after_setup` | bool            | Starts the default run script when setup exits with 0.                                                      |
 
 All scripts run as `$SHELL -lc "<command>"` in the worktree.
@@ -79,7 +84,6 @@ All scripts run as `$SHELL -lc "<command>"` in the worktree.
 | `command`      | string           | The command to run.                                                           |
 | `args`         | array of strings | Arguments, quoted and added after `command`.                                  |
 | `options.cwd`  | string           | Folder to run in, relative to the worktree.                                   |
-| `icon`         | string           | Icon in the Run menu. Default `play`.                                         |
 | `default`      | bool             | Runs when you press ⌘R. Without a default, the first script runs.             |
 | `hide`         | bool             | `true` skips the script.                                                      |
 | `available_in` | string or array  | Korev skips the script when this is `"cloud"`, or an array without `"local"`. |
@@ -115,36 +119,7 @@ Each key adds instructions to one prompt that Korev sends to the agent.
 | -------------------------- | ------ | ------------------------------------------------------------- |
 | `archive_on_merge`         | bool   | Archive the workspace when its pull request merges.           |
 | `delete_branch_on_archive` | bool   | Delete the branch when you archive the workspace.             |
-| `branch_prefix_type`       | string | `"custom"` uses `branch_prefix`. `"none"` uses no prefix.     |
+| `branch_prefix_type`       | string | `"custom"` uses `branch_prefix`. `"none"` uses no prefix. `"github_username"` uses your GitHub login. |
 | `branch_prefix`            | string | The branch prefix, used with `branch_prefix_type = "custom"`. |
 
 Each `[git]` key overrides the matching option in **Settings → Workspaces** for this repository.
-
-## `korev.json`
-
-A simpler format. It supports only these keys:
-
-```json
-{
-  "scripts": {
-    "setup": "npm install",
-    "run": "npm run dev -- --port $KOREV_PORT",
-    "archive": "./scripts/archive.sh"
-  },
-  "runScriptMode": "nonconcurrent",
-  "worktreePoolSize": 4
-}
-```
-
-For several run scripts, make `run` an object. Each entry takes the same keys as a `[scripts.run.<id>]` table:
-
-```json
-{
-  "scripts": {
-    "run": {
-      "web": { "command": "pnpm dev", "options": { "cwd": "apps/web" } },
-      "api": { "command": "pnpm api", "default": true }
-    }
-  }
-}
-```

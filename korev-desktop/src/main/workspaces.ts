@@ -160,11 +160,15 @@ export function isUntitled(session: ChatSession): boolean {
   return session.title === NEW_CHAT_TITLE;
 }
 
+export function repoConfig(ctx: Context, repo: Repo): Promise<RepoConfig> {
+  return loadRepoConfig(repo, ctx.store.state.settings);
+}
+
 export function workspaceConfig(
   ctx: Context,
   workspace: Workspace,
 ): Promise<RepoConfig> {
-  return loadRepoConfig(ctx.repo(workspace.repoId), workspace.path);
+  return repoConfig(ctx, ctx.repo(workspace.repoId));
 }
 
 function agentSigningEnv(ctx: Context): NodeJS.ProcessEnv {
@@ -177,7 +181,7 @@ export async function scriptEnv(
   repo: Repo,
   workspace: Workspace,
 ): Promise<NodeJS.ProcessEnv> {
-  const config = await loadRepoConfig(repo, workspace.path);
+  const config = await repoConfig(ctx, repo);
   return {
     ...ctx.deps.env,
     ...config.environment,
@@ -206,10 +210,9 @@ function fetchGithubLogin(ctx: Context): Promise<string | null> {
 }
 
 async function branchPrefix(ctx: Context, repo: Repo): Promise<string> {
-  const config = await loadRepoConfig(repo, repo.path);
-  if (config.branchPrefix !== null) return config.branchPrefix;
-  const custom = ctx.store.state.settings.branchPrefix.trim();
-  if (custom) return custom;
+  const prefix = (await repoConfig(ctx, repo)).branchPrefix;
+  if (prefix.type === 'custom') return prefix.value.trim();
+  if (prefix.type === 'none') return '';
   return (await fetchGithubLogin(ctx)) ?? (await userSlug(ctx.git, repo.path));
 }
 
@@ -218,9 +221,10 @@ export function placeholderBranch(prefix: string, name: string): string {
 }
 
 export async function renameBranchPrompt(
+  ctx: Context,
   repo: Repo,
 ): Promise<string | undefined> {
-  return (await loadRepoConfig(repo, repo.path)).prompts.rename_branch;
+  return (await repoConfig(ctx, repo)).prompts.rename_branch;
 }
 
 export async function askQuickModel(
@@ -327,7 +331,7 @@ async function claimSlot(
   repo: Repo,
   workspace: Workspace,
 ): Promise<SlotClaim> {
-  const size = (await loadRepoConfig(repo, repo.path)).worktreePoolSize;
+  const size = (await repoConfig(ctx, repo)).worktreePoolSize;
   if (!size) return null;
   return claimInTurn(repo, async () => {
     const poolDir = path.join(repoDir(ctx, repo), POOL_DIR);
@@ -402,7 +406,8 @@ async function taskName(
 ) {
   if (!task || !ctx.store.state.settings.autoRenameBranches) return fallback;
   return (
-    (await suggestName(ctx, task, await renameBranchPrompt(repo))) ?? fallback
+    (await suggestName(ctx, task, await renameBranchPrompt(ctx, repo))) ??
+    fallback
   );
 }
 
@@ -556,7 +561,7 @@ function failCreation(
 }
 
 async function copyLocalFiles(ctx: Context, repo: Repo, workspace: Workspace) {
-  const config = await loadRepoConfig(repo, repo.path);
+  const config = await repoConfig(ctx, repo);
   const patterns = await includePatterns(repo.path, config.fileIncludeGlobs);
   await copyIncludedFiles(ctx.git, repo.path, workspace.path, patterns).catch(
     () => [],
@@ -1306,9 +1311,7 @@ export async function archiveWorkspace(
   ctx.setStatus(workspace.id, 'archiving');
   ctx.emitState();
   const config = await workspaceConfig(ctx, workspace);
-  const deleteBranches =
-    config.deleteBranchOnArchive ??
-    ctx.store.state.settings.deleteBranchOnArchive;
+  const deleteBranches = config.deleteBranchOnArchive;
   const strays = await removeStrayWorktrees(ctx, workspace, deleteBranches);
   if (!strays.ok) {
     ctx.setStatus(workspace.id, status, message);

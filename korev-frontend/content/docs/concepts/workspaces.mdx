@@ -23,7 +23,7 @@ To give a workspace your own name, choose **Rename** in its **…** menu in the 
 
 The branch is `<prefix>/<name>`. Korev takes the prefix from the first of these that is set:
 
-1. `[git] branch_prefix_type` and `branch_prefix` in the [repository config](../reference/repository-config.mdx). `branch_prefix_type = "none"` means no prefix.
+1. `[git] branch_prefix_type` and `branch_prefix` in the [repository config](../reference/repository-config.mdx). `branch_prefix_type = "none"` means no prefix, and `"github_username"` skips to step 3.
 2. **Settings → Workspaces → Branch prefix**.
 3. Your GitHub login, from `gh`.
 4. Your `git config user.name`, or `korev` if that is empty.

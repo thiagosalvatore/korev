@@ -107,12 +107,7 @@ import {
   reviewPrompt,
   reviewReplyInstruction,
 } from './pull-requests';
-import {
-  expandPort,
-  loadRepoConfig,
-  poolSize,
-  withPrompt,
-} from './repo-config';
+import { expandPort, poolSize, withPrompt } from './repo-config';
 import { commandNames, listSkills, pluginCommands } from './skills';
 import { listInbox, listIssues, listPullRequests } from './sources';
 import { rangeFileDiff, rangeFiles, searchFiles } from './git-review';
@@ -142,6 +137,7 @@ import {
   scriptEnv,
   startScript,
   switchAgent,
+  repoConfig,
   workspaceConfig,
   type SendTask,
   activeWorkspaces,
@@ -783,7 +779,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
 
   async function sendReviewPrompt(ask: AskChat, prompt: string) {
     const repo = ctx.repo(ask.repoIds[0]);
-    const { prompts } = await loadRepoConfig(repo, repo.path);
+    const { prompts } = await repoConfig(ctx, repo);
     return sendPrompt(ask.session, withPrompt(prompt, prompts.code_review));
   }
 
@@ -875,7 +871,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const workspace = ctx.workspace(workspaceId);
     if (workspace.keepAfterMerge) return;
     const config = await workspaceConfig(ctx, workspace);
-    if (!(config.archiveOnMerge ?? store.state.settings.archiveOnMerge)) return;
+    if (!config.archiveOnMerge) return;
     if (hasRunningSession(workspace)) return;
     const archived = await archive(workspaceId);
     if (!archived.ok) return;
@@ -1315,7 +1311,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       ctx.background(
         explainers.start({ kind: 'pr', repoId, number: prNumber }),
       );
-    const { prompts } = await loadRepoConfig(repo, repo.path);
+    const { prompts } = await repoConfig(ctx, repo);
     const sent = await sendPrompt(
       session,
       withPrompt(inboxReviewPrompt(pr), prompts.code_review),
@@ -1684,8 +1680,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         })),
       };
     },
-    repoConfig: (repoId) =>
-      loadRepoConfig(ctx.repo(repoId), ctx.repo(repoId).path),
+    repoConfig: (repoId) => repoConfig(ctx, ctx.repo(repoId)),
     listSkills: (repoId) => listSkills(deps.home, ctx.repo(repoId).path),
     async repoIcon(repoId) {
       const repoPath = ctx.repo(repoId).path;
@@ -1720,6 +1715,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const repo = ctx.repo(workspace.repoId);
       if (spotlight.active()[repo.id] === workspaceId)
         return spotlight.disable(repo.id);
+      if (!(await repoConfig(ctx, repo)).spotlightTesting)
+        return {
+          ok: false,
+          message: `Spotlight testing is off for ${repo.name}.`,
+        };
       return spotlight.enable(repo, workspace);
     },
     restoreWorkspace: (workspaceId) => restoreWorkspace(ctx, workspaceId),
