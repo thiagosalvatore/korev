@@ -58,6 +58,16 @@ function isModelSetting(value: unknown) {
   );
 }
 
+function isClaudeAccountList(value: unknown) {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (account) =>
+        isRecord(account) && isString(account.id) && isString(account.name),
+    )
+  );
+}
+
 function isSnippetList(value: unknown) {
   return (
     Array.isArray(value) &&
@@ -145,6 +155,17 @@ export const SETTING_DEFINITIONS = {
       codex: '',
       opencode: '',
       antigravity: '',
+    },
+  },
+  claudeAccounts: { default: [], valid: isClaudeAccountList },
+  claudeAccount: {
+    default: null,
+    valid: isNullOrString,
+    row: {
+      label: 'Claude account',
+      description:
+        'The Claude subscription that Claude chats use. Switch it when one account runs out of usage.',
+      control: 'custom',
     },
   },
   branchPrefix: {

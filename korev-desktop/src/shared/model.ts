@@ -711,6 +711,8 @@ export interface Settings {
   accentColor: string;
   defaultAgent: AgentKind;
   defaultModels: Record<AgentKind, string>;
+  claudeAccounts: ClaudeAccount[];
+  claudeAccount: string | null;
   branchPrefix: string;
   workspacesRoot: string;
   defaultEffort: Record<AgentKind, string>;
@@ -770,6 +772,11 @@ export interface ModelSetting {
   agent: AgentKind;
   model: string;
   effort: string;
+}
+
+export interface ClaudeAccount {
+  id: string;
+  name: string;
 }
 
 export interface Snippet {
@@ -1130,7 +1137,22 @@ export interface TurnUsage {
   limits: PlanLimit[];
 }
 
-export type PlanLimits = Partial<Record<AgentKind, PlanLimit[]>>;
+export type PlanLimits = Record<string, PlanLimit[]>;
+
+export function chatClaudeAccount(
+  session: Pick<ChatSession, 'agent'>,
+  settings: Pick<Settings, 'claudeAccount'>,
+): string | null {
+  return session.agent === 'claude' ? settings.claudeAccount : null;
+}
+
+export function planLimitsKey(
+  session: Pick<ChatSession, 'agent'>,
+  settings: Pick<Settings, 'claudeAccount'>,
+): string {
+  const account = chatClaudeAccount(session, settings);
+  return account ? `${session.agent}:${account}` : session.agent;
+}
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed';
 

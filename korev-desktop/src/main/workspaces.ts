@@ -47,6 +47,7 @@ import {
   userSlug,
 } from './git';
 import { askWorktreePath } from './ask-worktrees';
+import { claudeAccountEnv } from './claude-accounts';
 import { signingEnv, signingKey } from './commit-signing';
 import { DEFAULT_SHELL } from './login-path';
 import { loadRepoConfig, withPrompt } from './repo-config';
@@ -235,7 +236,11 @@ export async function askQuickModel(
   const result = await ctx.deps
     .run('claude', [...QUICK_MODEL_ARGS, ...args], {
       cwd: tmpdir(),
-      env: ctx.deps.env,
+      env: await claudeAccountEnv(
+        ctx.claudeTokens,
+        ctx.deps.env,
+        ctx.store.state.settings.claudeAccount,
+      ),
       stdin,
       timeoutMs: NAMING_TIMEOUT_MS,
     })

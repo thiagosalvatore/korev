@@ -15,6 +15,7 @@ import {
   ScanEye,
   TextSearch,
   SquareTerminal,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -98,6 +99,11 @@ const FEATURES: [LucideIcon, string, string][] = [
     TextSearch,
     'Find in terminals',
     'Press ⌘F in any terminal to search its output and step through each match.',
+  ],
+  [
+    UsersRound,
+    'Claude accounts',
+    'Add your personal and team Claude subscriptions, and switch every Claude chat to the other one when an account runs out of usage.',
   ],
 ];
 

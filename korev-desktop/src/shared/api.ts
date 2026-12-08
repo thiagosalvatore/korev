@@ -10,6 +10,7 @@ import type {
   ChatMatch,
   ChatSession,
   ChatUpdate,
+  ClaudeAccount,
   EditorId,
   FileChange,
   FileContents,
@@ -218,6 +219,8 @@ export interface KorevApi {
   openExternal(url: string): Promise<void>;
   updateSettings(patch: Partial<Settings>): Promise<void>;
   enableCommitSigning(): Promise<Result>;
+  addClaudeAccount(name: string, token: string): Promise<Result<ClaudeAccount>>;
+  removeClaudeAccount(accountId: string): Promise<void>;
   remotePairing(): Promise<RemotePairing | null>;
   revokeRemoteDevices(): Promise<void>;
   registerPushToken(token: string): Promise<void>;

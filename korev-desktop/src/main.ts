@@ -10,6 +10,7 @@ import {
   Notification,
   powerMonitor,
   powerSaveBlocker,
+  safeStorage,
   screen,
   shell,
   Tray,
@@ -428,6 +429,10 @@ async function createKorevApp(): Promise<Korev> {
     signer: bundledBinary(SIGNER_BIN_DIR, SIGNER_BINARY),
     cliDir: korevCliDir(),
     fs: nodeFileSystem,
+    secrets: {
+      seal: (text) => safeStorage.encryptString(text),
+      open: (sealed) => safeStorage.decryptString(sealed),
+    },
     spawnPty,
     emit,
     notify: (notice) => {

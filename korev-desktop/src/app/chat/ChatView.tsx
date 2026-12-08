@@ -12,6 +12,7 @@ import {
   picksFor,
   withPick,
   type PickedAnswers,
+  planLimitsKey,
   STOP_BEFORE_SWITCHING,
   supportsClaudeShip,
   type AppState,
@@ -437,7 +438,9 @@ export function ChatView({
               autoFocus={autoFocus && !explaining}
               usage={{
                 context: latestContext(items),
-                limits: state.planLimits[session.agent] ?? [],
+                limits:
+                  state.planLimits[planLimitsKey(session, state.settings)] ??
+                  [],
               }}
               onModelChange={changeModel}
               onEffortChange={(effort) =>

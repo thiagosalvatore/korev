@@ -10,6 +10,7 @@ import {
   type WorkspaceStatus,
 } from '../shared/model';
 import type { AgentAccess } from './agent-server';
+import type { ClaudeTokens } from './claude-accounts';
 import type { CommandRunner } from './command-runner';
 import type { Git } from './git';
 import type { Store } from './store';
@@ -48,6 +49,7 @@ export interface Context {
   git: Git;
   terminals: Terminals;
   agentAccess: AgentAccess;
+  claudeTokens: ClaudeTokens;
   runningSessions: Set<string>;
   creationRetries: Map<string, () => Promise<void>>;
   planLimits: PlanLimits;

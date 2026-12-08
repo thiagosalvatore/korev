@@ -3,10 +3,12 @@ import path from 'node:path';
 import { planFileName } from '../shared/message';
 import { workspaceLabel } from '../shared/workspaces';
 import {
+  chatClaudeAccount,
   conversationText,
   finishedTextPlan,
   hasWorktree,
   PLAN_TOOL,
+  planLimitsKey,
   QUESTION_TOOL,
   replyToQuestions,
   type AskChat,
@@ -24,6 +26,7 @@ import {
   supportedEffort,
   type Workspace,
 } from '../shared/model';
+import { claudeAccountEnv } from './claude-accounts';
 import {
   allowResponse,
   controlResponse,
@@ -770,9 +773,14 @@ export function createChats(
       grant = target.korevCli
         ? ctx.agentAccess.grant(session.id, target.env.PATH)
         : null;
+      const env = await claudeAccountEnv(
+        ctx.claudeTokens,
+        target.env,
+        chatClaudeAccount(session, ctx.store.state.settings),
+      );
       const process = spawnAgent(agent.binary, agent.args(request), {
         cwd: target.cwd,
-        env: { ...target.env, ...grant?.env, KOREV_SESSION_ID: session.id },
+        env: { ...env, ...grant?.env, KOREV_SESSION_ID: session.id },
         onLine: (line) => {
           sinceSave += handleLine(
             session,
@@ -860,8 +868,9 @@ export function createChats(
     const result = turnResult(items, turn);
     if (result && usage.context)
       upsert(session.id, items, { ...result, context: usage.context });
-    ctx.planLimits[session.agent] = mergeLimits(
-      ctx.planLimits[session.agent] ?? [],
+    const limitsKey = planLimitsKey(session, ctx.store.state.settings);
+    ctx.planLimits[limitsKey] = mergeLimits(
+      ctx.planLimits[limitsKey] ?? [],
       usage.limits,
     );
   }

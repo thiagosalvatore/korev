@@ -241,6 +241,8 @@ const SETTINGS: Settings = {
     opencode: '',
     antigravity: '',
   },
+  claudeAccounts: [],
+  claudeAccount: null,
   branchPrefix: '',
   workspacesRoot: `${DEMO_HOME}/korev/workspaces`,
   defaultEffort: DEFAULT_EFFORT,
