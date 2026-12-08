@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-08
+
+You can now add more than one Claude subscription and switch between them, for every chat or for one chat.
+
 ### New
 
 - **Claude accounts.** If you have more than one Claude subscription, for example a personal one and a team one, add each extra one in Settings > Agents with the token that `claude setup-token` prints. Pick one under Claude account, and every Claude chat, terminal and title uses it from its next turn. Switch when one account runs out of usage. To use another account in one chat only, pick it from the account button in that chat's message box. The usage bar shows the limits of the account in use.
