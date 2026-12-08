@@ -523,6 +523,7 @@ export interface ChatSession {
   agentSessionId: string | null;
   forkOnNextTurn: boolean;
   createdAt: string;
+  claudeAccount?: string | null;
   pendingPlan?: PendingPlan;
   explainer?: ExplainerRef;
 }
@@ -711,6 +712,8 @@ export interface Settings {
   accentColor: string;
   defaultAgent: AgentKind;
   defaultModels: Record<AgentKind, string>;
+  claudeAccounts: ClaudeAccount[];
+  claudeAccount: string | null;
   branchPrefix: string;
   workspacesRoot: string;
   defaultEffort: Record<AgentKind, string>;
@@ -770,6 +773,11 @@ export interface ModelSetting {
   agent: AgentKind;
   model: string;
   effort: string;
+}
+
+export interface ClaudeAccount {
+  id: string;
+  name: string;
 }
 
 export interface Snippet {
@@ -1130,7 +1138,27 @@ export interface TurnUsage {
   limits: PlanLimit[];
 }
 
-export type PlanLimits = Partial<Record<AgentKind, PlanLimit[]>>;
+export type PlanLimits = Record<string, PlanLimit[]>;
+
+export const DEFAULT_CLAUDE_ACCOUNT = 'default';
+
+export function chatClaudeAccount(
+  session: Pick<ChatSession, 'agent' | 'claudeAccount'>,
+  settings: Pick<Settings, 'claudeAccount'>,
+): string | null {
+  if (session.agent !== 'claude') return null;
+  return session.claudeAccount === undefined
+    ? settings.claudeAccount
+    : session.claudeAccount;
+}
+
+export function planLimitsKey(
+  session: Pick<ChatSession, 'agent' | 'claudeAccount'>,
+  settings: Pick<Settings, 'claudeAccount'>,
+): string {
+  const account = chatClaudeAccount(session, settings);
+  return account ? `${session.agent}:${account}` : session.agent;
+}
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed';
 

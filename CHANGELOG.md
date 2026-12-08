@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **Claude accounts.** If you have more than one Claude subscription, for example a personal one and a team one, add each extra one in Settings > Agents with the token that `claude setup-token` prints. Pick one under Claude account, and every Claude chat, terminal and title uses it from its next turn. Switch when one account runs out of usage. To use another account in one chat only, pick it from the account button in that chat's message box. The usage bar shows the limits of the account in use.
+
 ## [0.46.0] - 2026-12-08
 
 Repository settings now combine key by key from `.korev/settings.toml` on a clearer settings page, and the sidebar can hide repositories that have nothing open.

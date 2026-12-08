@@ -7,7 +7,7 @@ case " $* " in
       *"option two"*) echo '{"structured_output":{"action":"reply","text":"","answers":{"Which database?":["SQLite"],"Which tests?":["Unit"]},"reply":"Answered"}}' ;;
     esac
     exit 0 ;;
-  *"You title chat conversations"*) cat > /dev/null; echo "Finding the README"; exit 0 ;;
+  *"You title chat conversations"*) cat > /dev/null; echo "Finding the README${CLAUDE_CODE_OAUTH_TOKEN:+ as Team}"; exit 0 ;;
   *" text "*) cat > /dev/null; echo "add-agent-note"; exit 0 ;;
 esac
 [ -d .context ] && echo "$*" > .context/claude-args
@@ -80,6 +80,9 @@ case "$message" in
     ;;
   *show-signing-key*)
     echo "${KOREV_SIGNING_KEY:-none}" > .context/signing-key
+    ;;
+  *show-claude-token*)
+    echo "${CLAUDE_CODE_OAUTH_TOKEN:-none}" > .context/claude-token
     ;;
   *signing-fails*)
     echo '{"type":"assistant","message":{"id":"s1","content":[{"type":"tool_use","id":"sign-1","name":"Bash","input":{"command":"git commit"}}]}}'

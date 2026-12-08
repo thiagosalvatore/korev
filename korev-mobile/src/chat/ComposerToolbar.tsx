@@ -11,6 +11,7 @@ import {
 import {
   AGENT_FEATURES,
   effortLevels,
+  planLimitsKey,
   type AppState,
   type ChatSession,
   type ContextUsage,
@@ -208,7 +209,7 @@ export function ComposerToolbar({
       <View style={styles.spacer} />
       <ContextRing
         context={context}
-        limits={state.planLimits[session.agent] ?? []}
+        limits={state.planLimits[planLimitsKey(session, state.settings)] ?? []}
       />
     </View>
   );

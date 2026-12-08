@@ -11,6 +11,7 @@ import {
 } from './remote-rows';
 import {
   AgentModelsRow,
+  ClaudeAccountRow,
   DefaultAgentRow,
   SignAgentCommitsRow,
 } from './agent-rows';
@@ -71,6 +72,7 @@ const CUSTOM_ROWS: Record<CustomRowId, ComponentType<{ state: AppState }>> = {
   hideIdleRepos: HideIdleReposRow,
   wideChat: WideChatRow,
   defaultAgent: DefaultAgentRow,
+  claudeAccount: ClaudeAccountRow,
   agentModels: AgentModelsRow,
   signAgentCommits: SignAgentCommitsRow,
   loadout: LoadoutRow,

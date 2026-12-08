@@ -27,6 +27,7 @@ export interface ComposerToolbarProps {
   sendHint?: string;
   usage?: TurnUsage;
   contextPicker?: ReactNode;
+  accountPicker?: ReactNode;
   dictation?: ReactNode;
   onAttach(): void;
   onInsertSnippet(): void;
@@ -38,7 +39,7 @@ export interface ComposerToolbarProps {
   onStop?(): void;
 }
 
-const CHIP =
+export const CHIP =
   'flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent px-2 text-xs text-fg-3 hover:bg-hover hover:text-fg-1';
 
 export const QUEUED_HINT = 'Queued until the agent finishes';
@@ -206,6 +207,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           )}
         />
       ) : null}
+      {props.accountPicker}
       {AGENT_FEATURES[props.agent].fast ? (
         <button
           type="button"

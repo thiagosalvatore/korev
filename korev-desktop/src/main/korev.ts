@@ -5,6 +5,7 @@ import type { KorevApi } from '../shared/api';
 import { imageType } from '../shared/format';
 import { planBlock } from '../shared/message';
 import {
+  DEFAULT_CLAUDE_ACCOUNT,
   EMPTY_SCRIPTS,
   hasWorktree,
   isScriptKind,
@@ -58,6 +59,13 @@ import {
   type TurnOutcome,
   type TurnPrLinks,
 } from './chats';
+import {
+  claudeAccountEnv,
+  cleanSetupToken,
+  createClaudeTokens,
+  isSetupToken,
+  type SecretBox,
+} from './claude-accounts';
 import { enableCommitSigning, signingKey } from './commit-signing';
 import { createExplainers } from './explainers';
 import { readConductorRepos, readConductorSettings } from './conductor-import';
@@ -261,6 +269,7 @@ function installedEditors(home: string): EditorApp[] {
 
 export interface KorevDeps extends CoreDeps {
   fs: FileSystem;
+  secrets: SecretBox;
   spawnPty: SpawnPty;
   chooseDirectory(): Promise<string | null>;
   chooseSoundFile(): Promise<string | null>;
@@ -319,6 +328,10 @@ const TERMINAL_PRESETS: Record<TerminalPreset, string | null> = {
   ship: 'claude --permission-mode auto',
 };
 const CLAUDE_AUTO_MODE_PROMPT = /auto.{0,12}mode.{0,12}on/;
+const CLAUDE_PRESETS: TerminalPreset[] = ['claude', 'ship'];
+const MISSING_ACCOUNT_NAME = 'Give the account a name.';
+const NOT_A_SETUP_TOKEN =
+  'Paste the token that claude setup-token prints. It starts with sk-ant-oat.';
 
 function mergedSinceRestore(workspace: Workspace, pr: PrStatus): boolean {
   if (pr.state !== 'MERGED') return false;
@@ -399,6 +412,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     store,
     git,
     agentAccess: agentServer,
+    claudeTokens: createClaudeTokens(deps.fs, deps.secrets, deps.userDataPath),
     terminals: createTerminals({
       spawnPty: deps.spawnPty,
       shell: deps.shell,
@@ -1218,9 +1232,16 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   ) {
     const workspace = workspacePath(workspaceId);
     const repo = ctx.repo(workspace.repoId);
+    const env = await scriptEnv(ctx, repo, workspace);
     ctx.terminals.start(ref, {
       cwd: workspace.path,
-      env: await scriptEnv(ctx, repo, workspace),
+      env: CLAUDE_PRESETS.includes(preset)
+        ? await claudeAccountEnv(
+            ctx.claudeTokens,
+            env,
+            store.state.settings.claudeAccount,
+          )
+        : env,
       command: TERMINAL_PRESETS[preset] ?? undefined,
       input,
       typeInputAfter: CLAUDE_AUTO_MODE_PROMPT,
@@ -1808,6 +1829,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       if (patch.planMode !== undefined) session.planMode = patch.planMode;
       if (patch.title?.trim()) session.title = patch.title.trim();
       if (patch.pendingPlan === null) delete session.pendingPlan;
+      if (patch.claudeAccount === DEFAULT_CLAUDE_ACCOUNT)
+        delete session.claudeAccount;
+      else if (patch.claudeAccount !== undefined)
+        session.claudeAccount = patch.claudeAccount;
       store.save();
       ctx.emitState();
     },
@@ -1991,6 +2016,29 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       );
       if (enabled.ok) await updateSettings({ signAgentCommits: true });
       return enabled;
+    },
+    async addClaudeAccount(name, token) {
+      const account = { id: deps.newId(), name: name.trim() };
+      const setupToken = cleanSetupToken(token);
+      if (!account.name) return fail(MISSING_ACCOUNT_NAME);
+      if (!isSetupToken(setupToken)) return fail(NOT_A_SETUP_TOKEN);
+      await ctx.claudeTokens.save(account.id, setupToken);
+      await updateSettings({
+        claudeAccounts: [...store.state.settings.claudeAccounts, account],
+      });
+      return ok(account);
+    },
+    async removeClaudeAccount(accountId) {
+      const { claudeAccounts, claudeAccount } = store.state.settings;
+      for (const session of allSessions())
+        if (session.claudeAccount === accountId) delete session.claudeAccount;
+      await updateSettings({
+        claudeAccounts: claudeAccounts.filter(
+          (account) => account.id !== accountId,
+        ),
+        claudeAccount: claudeAccount === accountId ? null : claudeAccount,
+      });
+      await ctx.claudeTokens.remove(accountId);
     },
     remotePairing: () => deps.remote.pairing(),
     revokeRemoteDevices: () => deps.remote.revoke(),

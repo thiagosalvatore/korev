@@ -18,10 +18,12 @@ import {
   type CommandResult,
   type CommandRunner,
 } from './command-runner';
+import { plainSecretBox } from './claude-accounts';
 import { SIGNING_NUDGE } from './commit-signing';
 import type { Notice } from './context';
 import { nodeFileSystem } from './file-system';
 import {
+  DEFAULT_CLAUDE_ACCOUNT,
   DEFAULT_EFFORT,
   type AppState,
   type ScriptKind,
@@ -52,6 +54,7 @@ const KOREV_CLI_DIR = path.resolve(__dirname, '../../cli');
 const SYSTEM_LANGUAGE = 'en-GB';
 const WAIT_TIMEOUT_MS = 10_000;
 const TEST_TIMEOUT_MS = 30_000;
+const TEAM_TOKEN = 'sk-ant-oat01-team';
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -311,6 +314,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       signer: path.join(home, 'korev-sign'),
       cliDir: KOREV_CLI_DIR,
       fs: nodeFileSystem,
+      secrets: plainSecretBox,
       spawnPty: noPty,
       emit,
       notify,
@@ -2590,6 +2594,89 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
         'utf8',
       ),
     ).toBe(`${path.join(home, 'user-data', 'signing-key')}\n`);
+  });
+
+  async function claudeTokenSeenBy(workspace: Workspace) {
+    await sendAndWait(workspace.sessions[0].id, 'show-claude-token');
+    return readFile(
+      path.join(workspace.path, '.context', 'claude-token'),
+      'utf8',
+    );
+  }
+
+  async function addTeamAccount() {
+    const added = await korev.api.addClaudeAccount('Team', TEAM_TOKEN);
+    if (!added.ok) throw new Error(added.message);
+    return added.value;
+  }
+
+  it('runs Claude chats on the default Claude account, without showing its token', async () => {
+    const team = await addTeamAccount();
+    await korev.api.updateSettings({ claudeAccount: team.id });
+    const workspace = await createWorkspace();
+
+    expect(await claudeTokenSeenBy(workspace)).toBe(`${TEAM_TOKEN}\n`);
+    expect(JSON.stringify(await korev.api.getState())).not.toContain(
+      TEAM_TOKEN,
+    );
+  });
+
+  it('goes back to the Claude login when the account in use is removed', async () => {
+    const team = await addTeamAccount();
+    await korev.api.updateSettings({ claudeAccount: team.id });
+    const workspace = await createWorkspace();
+    await korev.api.updateSession(workspace.sessions[0].id, {
+      claudeAccount: team.id,
+    });
+
+    await korev.api.removeClaudeAccount(team.id);
+
+    const { settings, workspaces } = await korev.api.getState();
+    expect(settings.claudeAccounts).toEqual([]);
+    expect(settings.claudeAccount).toBeNull();
+    expect(workspaces[0].sessions[0].claudeAccount).toBeUndefined();
+    expect(await claudeTokenSeenBy(workspace)).toBe('none\n');
+  });
+
+  it('runs a chat on the Claude account picked for it, whatever the default is', async () => {
+    const team = await addTeamAccount();
+    const workspace = await createWorkspace();
+    const sessionId = workspace.sessions[0].id;
+
+    await korev.api.updateSession(sessionId, { claudeAccount: team.id });
+    expect(await claudeTokenSeenBy(workspace)).toBe(`${TEAM_TOKEN}\n`);
+
+    await korev.api.updateSettings({ claudeAccount: team.id });
+    await korev.api.updateSession(sessionId, { claudeAccount: null });
+    expect(await claudeTokenSeenBy(workspace)).toBe('none\n');
+
+    await korev.api.updateSession(sessionId, {
+      claudeAccount: DEFAULT_CLAUDE_ACCOUNT,
+    });
+    expect(await claudeTokenSeenBy(workspace)).toBe(`${TEAM_TOKEN}\n`);
+  });
+
+  it('titles a chat on the Claude account picked for it', async () => {
+    await korev.api.updateSettings({ autoRenameBranches: true });
+    const team = await addTeamAccount();
+    const workspace = await createWorkspace();
+    const sessionId = workspace.sessions[0].id;
+    await korev.api.updateSession(sessionId, { claudeAccount: team.id });
+
+    await sendAndWait(sessionId, 'Add a note');
+
+    await waitFor(
+      async () =>
+        (await korev.api.getState()).workspaces[0].sessions[0].title ===
+        'Finding the README as Team',
+    );
+  });
+
+  it('refuses a Claude account token that claude setup-token did not print', async () => {
+    const added = await korev.api.addClaudeAccount('Team', 'sk-ant-api03-key');
+
+    expect(added.ok).toBe(false);
+    expect((await korev.api.getState()).settings.claudeAccounts).toEqual([]);
   });
 
   it('suggests the Korev signing key once when an agent cannot sign', async () => {

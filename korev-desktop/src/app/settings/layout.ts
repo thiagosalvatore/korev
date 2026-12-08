@@ -107,7 +107,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     label: 'Agents',
     icon: 'bot',
     groups: [
-      { rows: ['defaultAgent', 'agentModels'] },
+      { rows: ['defaultAgent', 'claudeAccount', 'agentModels'] },
       {
         title: 'Permissions',
         note: 'Without approvals, agents run with full permissions inside the workspace folder. A workspace is a git worktree, not a sandbox.',

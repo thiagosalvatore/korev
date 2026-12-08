@@ -8,6 +8,7 @@ import { version } from '../package.json';
 import type { KorevApi } from './shared/api';
 import type { DictationStatus, RemotePairing } from './shared/model';
 import { runProcess } from './main/command-runner';
+import { plainSecretBox } from './main/claude-accounts';
 import { nodeFileSystem } from './main/file-system';
 import { deferredApi } from './main/deferred-api';
 import { createIdleWatch } from './main/idle-exit';
@@ -101,6 +102,7 @@ function headlessDeps(
     signer: '',
     cliDir: path.resolve(__dirname, '..', '..', CLI_DIR),
     fs: nodeFileSystem,
+    secrets: plainSecretBox,
     spawnPty,
     emit: remote.broadcast,
     notify: (notice) =>

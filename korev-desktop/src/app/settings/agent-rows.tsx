@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, cn, Select, Switch, Tabs } from '../../design-system';
+import { Button, cn, Input, Select, Switch, Tabs } from '../../design-system';
 import {
   AGENT_KINDS,
   AGENT_LABELS,
@@ -11,8 +11,9 @@ import {
 } from '../../shared/model';
 import { settingRow } from '../../shared/settings-registry';
 import { api } from '../bridge';
+import { CLAUDE_LOGIN_LABEL } from '../chat/ClaudeAccountPicker';
 import { reportFailure, toast } from '../ui/toast';
-import { Row, update } from './controls';
+import { BlockRow, Row, update } from './controls';
 
 function agentEntry(state: AppState, agent: AgentKind) {
   return state.agents.find((entry) => entry.agent === agent);
@@ -210,6 +211,92 @@ export function DefaultAgentRow({ state }: { state: AppState }) {
         onChange={(agent) => update({ defaultAgent: agent as AgentKind })}
       />
     </Row>
+  );
+}
+
+const LOGIN_OPTION_VALUE = '';
+
+function claudeLoginLabel(state: AppState): string {
+  const email = agentEntry(state, 'claude')?.account?.email;
+  return email ? `${CLAUDE_LOGIN_LABEL} (${email})` : CLAUDE_LOGIN_LABEL;
+}
+
+function AddClaudeAccount() {
+  const [name, setName] = useState('');
+  const [token, setToken] = useState('');
+  const [adding, setAdding] = useState(false);
+  const add = async () => {
+    setAdding(true);
+    const added = await api.addClaudeAccount(name, token).finally(() => {
+      setAdding(false);
+    });
+    if (!reportFailure(added)) return;
+    setName('');
+    setToken('');
+  };
+  return (
+    <div className="flex flex-col gap-2 pt-2">
+      <Input
+        label="Account name"
+        value={name}
+        placeholder="Team"
+        onChange={(event) => setName(event.target.value)}
+      />
+      <Input
+        label="Token"
+        type="password"
+        mono
+        value={token}
+        hint="Run claude setup-token in a terminal, sign in to this account in the browser it opens, and paste the token it prints."
+        onChange={(event) => setToken(event.target.value)}
+      />
+      <div>
+        <Button
+          size="sm"
+          variant="primary"
+          icon="plus"
+          disabled={adding || !name.trim() || !token.trim()}
+          onClick={() => void add()}
+        >
+          Add account
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function ClaudeAccountRow({ state }: { state: AppState }) {
+  const { label, description } = settingRow('claudeAccount');
+  const { claudeAccounts, claudeAccount } = state.settings;
+  return (
+    <BlockRow title={label} description={description}>
+      <Select
+        ariaLabel={label}
+        className="w-72"
+        options={[
+          { value: LOGIN_OPTION_VALUE, label: claudeLoginLabel(state) },
+          ...claudeAccounts.map((account) => ({
+            value: account.id,
+            label: account.name,
+          })),
+        ]}
+        value={claudeAccount ?? LOGIN_OPTION_VALUE}
+        onChange={(picked) => update({ claudeAccount: picked || null })}
+      />
+      {claudeAccounts.map((account) => (
+        <Row key={account.id} title={account.name}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="trash-2"
+            onClick={() => void api.removeClaudeAccount(account.id)}
+          >
+            Remove
+          </Button>
+        </Row>
+      ))}
+      <AddClaudeAccount />
+    </BlockRow>
   );
 }
 
