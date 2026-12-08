@@ -2,7 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn, Icon, Switch } from '../../design-system';
 import type { AppState } from '../../shared/model';
 import { settingRow } from '../../shared/settings-registry';
-import { toggleCompactNav, toggleWideChat } from '../actions';
+import {
+  toggleCompactNav,
+  toggleHideIdleRepos,
+  toggleWideChat,
+} from '../actions';
 import {
   ACCENT_SWATCHES,
   accentStyle,
@@ -282,6 +286,16 @@ export function CompactNavRow() {
   return (
     <Row title={label} description={description}>
       <Switch checked={compact} onChange={toggleCompactNav} />
+    </Row>
+  );
+}
+
+export function HideIdleReposRow() {
+  const hidden = useUi((ui) => ui.hideIdleRepos);
+  const { label, description } = EXTRA_ROWS.hideIdleRepos;
+  return (
+    <Row title={label} description={description}>
+      <Switch checked={hidden} onChange={toggleHideIdleRepos} />
     </Row>
   );
 }

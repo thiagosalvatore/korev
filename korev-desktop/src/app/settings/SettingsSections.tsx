@@ -18,6 +18,7 @@ import {
   AccentRow,
   CompactNavRow,
   DarkThemeRow,
+  HideIdleReposRow,
   LightThemeRow,
   WideChatRow,
 } from './appearance-rows';
@@ -67,6 +68,7 @@ const CUSTOM_ROWS: Record<CustomRowId, ComponentType<{ state: AppState }>> = {
   lightTheme: LightThemeRow,
   accentColor: AccentRow,
   compactNav: CompactNavRow,
+  hideIdleRepos: HideIdleReposRow,
   wideChat: WideChatRow,
   defaultAgent: DefaultAgentRow,
   agentModels: AgentModelsRow,

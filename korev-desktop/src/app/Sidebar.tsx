@@ -62,6 +62,7 @@ import {
   restoreWorkspace,
   selectWorkspace,
   toggleCompactNav,
+  toggleHideIdleRepos,
 } from './actions';
 import { api } from './bridge';
 import { askRepoNames, repoInitials, timeAgo } from '../shared/format';
@@ -1324,6 +1325,21 @@ function NoRepository({ state, asks }: { state: AppState; asks: AskChat[] }) {
   );
 }
 
+function repoHasWork(
+  workspaces: Workspace[],
+  asks: AskChat[],
+  reviews: AskChat[],
+  acrossRepos: AcrossReposCounts,
+) {
+  return (
+    workspaces.length > 0 ||
+    asks.length > 0 ||
+    reviews.length > 0 ||
+    acrossRepos.linked > 0 ||
+    acrossRepos.asks > 0
+  );
+}
+
 function RepoGroup({
   state,
   repo,
@@ -1345,12 +1361,7 @@ function RepoGroup({
   selectedId: string | null;
   indexOf: (workspace: Workspace) => number;
 }) {
-  const hasWork =
-    workspaces.length > 0 ||
-    asks.length > 0 ||
-    reviews.length > 0 ||
-    acrossRepos.linked > 0 ||
-    acrossRepos.asks > 0;
+  const hasWork = repoHasWork(workspaces, asks, reviews, acrossRepos);
   const [collapsed, toggle] = useCollapsed(
     hasWork ? 'collapsedRepos' : 'expandedRepos',
     repo.id,
@@ -1783,6 +1794,7 @@ function Pages({ state }: { state: AppState }) {
 function CustomizeSidebarMenu() {
   const hidden = useUi((ui) => ui.hiddenNavEntries);
   const compact = useUi((ui) => ui.compactNav);
+  const hideIdleRepos = useUi((ui) => ui.hideIdleRepos);
   return (
     <Menu
       label="Customize sidebar"
@@ -1795,6 +1807,14 @@ function CustomizeSidebarMenu() {
           checked: compact,
           keepOpen: true,
           onSelect: toggleCompactNav,
+        },
+        {
+          id: 'hide-idle-repos',
+          label: 'Hide repositories with nothing open',
+          icon: 'eye-off',
+          checked: hideIdleRepos,
+          keepOpen: true,
+          onSelect: toggleHideIdleRepos,
         },
         ...NAV_ENTRIES.map((entry) => ({
           id: entry.id,
@@ -2017,6 +2037,20 @@ export function Sidebar({ state }: { state: AppState }) {
     active.filter((ws) => ws.repoId === repo.id && !isAcrossRepos(leads, ws));
   const asksOf = (repo: Repo) => asks.byRepo.get(repo.id) ?? [];
   const reviewsOf = (repo: Repo) => asks.reviews.get(repo.id) ?? [];
+  const hideIdleRepos = useUi((ui) => ui.hideIdleRepos);
+  const shown = (repo: Repo) =>
+    !hideIdleRepos ||
+    repoHasWork(
+      workspacesOf(repo),
+      asksOf(repo),
+      reviewsOf(repo),
+      acrossReposIn(state, repo.id),
+    );
+  const sections = repoSections(state).flatMap((section) => {
+    const repos = section.repos.filter(shown);
+    const allHidden = repos.length === 0 && section.repos.length > 0;
+    return allHidden ? [] : [{ ...section, repos }];
+  });
   return (
     <nav
       aria-label="Workspaces"
@@ -2053,7 +2087,7 @@ export function Sidebar({ state }: { state: AppState }) {
             selectedId={selectedId}
             indexOf={indexOf}
           />
-          {repoSections(state).map(({ folder, repos }) => {
+          {sections.map(({ folder, repos }) => {
             const groups = repos.map((repo) => (
               <RepoGroup
                 key={repo.id}

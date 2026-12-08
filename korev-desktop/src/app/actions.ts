@@ -526,6 +526,10 @@ export function toggleCompactNav() {
   setUi((ui) => ({ compactNav: !ui.compactNav }));
 }
 
+export function toggleHideIdleRepos() {
+  setUi((ui) => ({ hideIdleRepos: !ui.hideIdleRepos }));
+}
+
 export function toggleWideChat() {
   setUi((ui) => ({ wideChat: !ui.wideChat }));
 }

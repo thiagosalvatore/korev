@@ -8,6 +8,7 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 - **Repository settings combine key by key.** A key in `.korev/settings.toml` replaces only that key, so a file that sets only the setup script keeps the run scripts and archive script from the app. Korev always reads the file from the repository folder you added, so every workspace uses the same values. Korev no longer reads `korev.json`; move its keys to `.korev/settings.toml`.
 - **A clearer repository settings page.** Every key of `.korev/settings.toml` now has a control, grouped into General, New workspaces, Run, Archive, Git overrides and Prompts. Each control shows where its value comes from. Save a change on this Mac, or write it to `.korev/settings.toml` to share it with your team. A repository that still has a `korev.json` gets a button that converts it.
+- **Hide repositories with nothing open.** Turn it on from the Customize sidebar menu, the command palette or Settings > Appearance. A repository stays out of the sidebar until it has a workspace or an Ask chat. New workspace still lists every repository.
 
 ### Fixed
 

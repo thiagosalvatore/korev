@@ -31,6 +31,7 @@ import {
   restoreWorkspace,
   selectWorkspace,
   toggleCompactNav,
+  toggleHideIdleRepos,
   toggleWideChat,
   toggleHandsFree,
 } from './actions';
@@ -172,6 +173,13 @@ function paletteItems(
       icon: 'rows-2',
       section: 'Actions',
       run: toggleCompactNav,
+    },
+    {
+      id: 'hide-idle-repos',
+      label: 'Hide repositories with nothing open',
+      icon: 'eye-off',
+      section: 'Actions',
+      run: toggleHideIdleRepos,
     },
     {
       id: 'wide-chat',

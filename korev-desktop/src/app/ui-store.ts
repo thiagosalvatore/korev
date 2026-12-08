@@ -113,6 +113,7 @@ export interface UiState {
   collapsedReviews: string[];
   hiddenNavEntries: string[];
   compactNav: boolean;
+  hideIdleRepos: boolean;
   workspaces: Record<string, WorkspaceUi>;
   explainers: Record<string, ExplainerUi>;
   prPicker: PrPickerPurpose | null;
@@ -145,6 +146,7 @@ const INITIAL: UiState = {
   collapsedReviews: [],
   hiddenNavEntries: [],
   compactNav: false,
+  hideIdleRepos: false,
   workspaces: {},
   explainers: {},
   prPicker: null,
