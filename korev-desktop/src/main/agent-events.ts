@@ -531,6 +531,11 @@ export function parseControlRequest(event: JsonRecord): ControlRequest | null {
   };
 }
 
+export function parseControlCancel(event: JsonRecord): string | null {
+  if (event.type !== 'control_cancel_request') return null;
+  return str(event.request_id);
+}
+
 function questionsFrom(input: JsonRecord): AgentQuestion[] {
   const questions = Array.isArray(input.questions) ? input.questions : [];
   return questions.map((entry) => {

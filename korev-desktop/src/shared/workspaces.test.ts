@@ -50,7 +50,8 @@ function workspace(
     groupId,
     archivedAt: null,
     awaitsLane: false,
-  } as Workspace;
+    prProblemsDismissed: [],
+  } as unknown as Workspace;
 }
 
 const state = {
@@ -471,6 +472,23 @@ describe('workspacesWaitingForYou', () => {
       },
     } as unknown as AppState);
     expect(waiting.map((entry) => entry.id)).toEqual(['sent']);
+  });
+
+  it('drops a workspace whose problems you dismissed until a new one shows up', () => {
+    const dismissed = {
+      ...workspace('blog-1', 'blog', '2026-01-01'),
+      prProblemsDismissed: ['thread:c1@7'],
+    } as Workspace;
+    const waitingWith = (threads: string[]) =>
+      workspacesWaitingForYou({
+        ...state,
+        settings: { keepPrsReady: false },
+        workspaces: [dismissed],
+        runtime: { 'blog-1': runtime('idle', [pr(threads)]) },
+      } as unknown as AppState).map((entry) => entry.id);
+
+    expect(waitingWith(['c1'])).toEqual([]);
+    expect(waitingWith(['c1', 'c2'])).toEqual(['blog-1']);
   });
 });
 

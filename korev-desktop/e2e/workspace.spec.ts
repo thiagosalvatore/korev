@@ -1320,6 +1320,14 @@ test('keeps a workspace under Waiting for you while its PR has unanswered review
       waiting.getByRole('button', { name: /^Open .* in acme-web$/ }),
     ).toBeVisible();
     await snap(window, '19-unanswered-review');
+
+    const handback = window
+      .getByRole('status')
+      .filter({ hasText: 'These pull requests need you' });
+    await expect(handback).toContainText('PR #7 · 1 unanswered comment');
+    await handback.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(waiting).toBeHidden();
+    await expect(handback).toBeHidden();
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });

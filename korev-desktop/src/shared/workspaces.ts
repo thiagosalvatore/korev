@@ -1,8 +1,13 @@
 import {
+  failingRequiredChecks,
   keepsPrReady,
+  prBadge,
+  PR_BADGE_LABELS,
   prProblems,
   type AppState,
   type AskChat,
+  type PrProblem,
+  type PrStatus,
   type Repo,
   type RepoFolder,
   type Workspace,
@@ -456,6 +461,40 @@ export function boardColumn(runtime: WorkspaceRuntime): BoardColumn {
 
 const WAITING_FOR_YOU_COLUMNS: BoardColumn[] = ['needs-you', 'done'];
 
+function allDismissed(workspace: Workspace, problems: PrProblem[]): boolean {
+  return problems.every((found) =>
+    workspace.prProblemsDismissed.includes(found.key),
+  );
+}
+
+export function unansweredLabel(count: number): string {
+  return `${count} unanswered ${count === 1 ? 'comment' : 'comments'}`;
+}
+
+export function prProblemLabels(pr: PrStatus): string[] {
+  if (pr.state !== 'OPEN') return [];
+  const failing = failingRequiredChecks(pr).map(
+    (check) => `${check.name} failing`,
+  );
+  return [
+    ...(pr.mergeable === 'CONFLICTING' ? ['Conflicts'] : []),
+    ...failing,
+    ...(pr.unansweredThreads.length
+      ? [unansweredLabel(pr.unansweredThreads.length)]
+      : []),
+  ];
+}
+
+export function prSummary(pr: PrStatus): string {
+  const problems = prProblemLabels(pr);
+  const details = problems.length ? problems : [PR_BADGE_LABELS[prBadge(pr)]];
+  return [`PR #${pr.number}`, ...details].join(' · ');
+}
+
+export function prsWithProblems(runtime: WorkspaceRuntime): PrStatus[] {
+  return runtime.prs.filter((pr) => prProblems(pr).length > 0);
+}
+
 export function prNeedsYou(
   state: Pick<AppState, 'runtime' | 'settings'>,
   workspace: Workspace,
@@ -464,6 +503,7 @@ export function prNeedsYou(
   if (!runtime || boardColumn(runtime) !== 'idle') return false;
   const problems = runtime.prs.flatMap(prProblems);
   if (!problems.length) return false;
+  if (allDismissed(workspace, problems)) return false;
   if (!keepsPrReady(workspace, state.settings)) return true;
   return problems.every((found) =>
     workspace.prReadyHandled.includes(found.key),

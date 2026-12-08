@@ -71,6 +71,11 @@ case "$message" in
       *'"allow"'*) touch approved.txt ;;
     esac
     ;;
+  *withdrawn-approval*)
+    echo '{"type":"control_request","request_id":"req-withdrawn","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"touch approved.txt"}}}'
+    echo '{"type":"control_cancel_request","request_id":"req-withdrawn"}'
+    IFS= read -r held
+    ;;
   *needs-approval*)
     echo '{"type":"control_request","request_id":"req-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"touch approved.txt"}}}'
     IFS= read -r answer

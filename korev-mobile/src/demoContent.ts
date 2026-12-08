@@ -328,6 +328,7 @@ export function demoWorkspace(
     pausePrReady: false,
     keepPrReady: false,
     prReadyHandled: [],
+    prProblemsDismissed: [],
     awaitsLane: false,
     sessions: [session],
     prs: [],

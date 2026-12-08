@@ -51,6 +51,15 @@ export function selectWorkspace(workspaceId: string) {
   void api.focusWorkspaces([workspaceId]);
 }
 
+export function openWorkspace(state: AppState, workspace: Workspace) {
+  selectWorkspace(workspace.id);
+  const waiting = workspace.sessions.find((session) =>
+    state.waitingSessions.includes(session.id),
+  );
+  if (waiting)
+    activateTab(workspace.id, tabKey({ kind: 'chat', sessionId: waiting.id }));
+}
+
 export function toggleHandsFree() {
   setUi((ui) => ({ handsFree: !ui.handsFree }));
 }

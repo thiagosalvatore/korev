@@ -1687,6 +1687,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       else workspace.keepPrReady = keep;
       saveAndEmit();
     },
+    async dismissPrProblems(workspaceId) {
+      const workspace = ctx.workspace(workspaceId);
+      workspace.prProblemsDismissed = ctx
+        .runtime(workspaceId)
+        .prs.flatMap(prProblems)
+        .map((found) => found.key);
+      saveAndEmit();
+    },
     async renameWorkspace(workspaceId, label) {
       const workspace = ctx.workspace(workspaceId);
       // Linked workspaces show under one name, so they share the label.

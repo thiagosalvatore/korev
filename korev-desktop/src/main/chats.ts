@@ -31,6 +31,7 @@ import {
   allowResponse,
   controlResponse,
   denyResponse,
+  parseControlCancel,
   parseControlRequest,
   parseJsonLine,
   permissionItem,
@@ -447,18 +448,41 @@ export function createChats(
       ctx.deps.notify({ title, body, workspaceId: workspace.id, sessionId });
   }
 
+  function expirePermission(
+    sessionId: string,
+    items: ChatItem[],
+    turn: ActiveTurn,
+    itemId: string,
+  ) {
+    turn.permissions.delete(itemId);
+    const item = items.find((entry) => entry.id === itemId);
+    if (item?.kind === 'permission' && item.status === 'pending') {
+      upsert(sessionId, items, { ...item, status: 'expired' });
+    }
+  }
+
   function expirePermissions(
     sessionId: string,
     items: ChatItem[],
     turn: ActiveTurn,
   ) {
-    for (const itemId of turn.permissions.keys()) {
-      const item = items.find((entry) => entry.id === itemId);
-      if (item?.kind === 'permission' && item.status === 'pending') {
-        upsert(sessionId, items, { ...item, status: 'expired' });
-      }
-    }
-    turn.permissions.clear();
+    for (const itemId of turn.permissions.keys())
+      expirePermission(sessionId, items, turn, itemId);
+  }
+
+  function onControlCancel(
+    session: ChatSession,
+    items: ChatItem[],
+    turn: ActiveTurn,
+    requestId: string,
+  ) {
+    const withdrawn = [...turn.permissions].find(
+      ([, request]) => request.requestId === requestId,
+    );
+    if (!withdrawn) return;
+    expirePermission(session.id, items, turn, withdrawn[0]);
+    refreshStatus(turn.owner);
+    ctx.emitState();
   }
 
   function keepPlan(workspace: Workspace, plan: string) {
@@ -714,6 +738,11 @@ export function createChats(
     const request = parseControlRequest(event);
     if (request) {
       onControlRequest(session, items, turn, request, cwd);
+      return 1;
+    }
+    const withdrawnId = parseControlCancel(event);
+    if (withdrawnId !== null) {
+      onControlCancel(session, items, turn, withdrawnId);
       return 1;
     }
     if (isUserMessageAck(event)) turn.acknowledged += 1;

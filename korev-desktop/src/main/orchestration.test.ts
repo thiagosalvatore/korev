@@ -31,6 +31,7 @@ function workspace(name: string, groupId: string | null): Workspace {
     pausePrReady: false,
     keepPrReady: false,
     prReadyHandled: [],
+    prProblemsDismissed: [],
     awaitsLane: false,
     prs: [],
     sessions: [
