@@ -989,6 +989,7 @@ function addDraftWorkspace(
     pausePrReady: false,
     keepPrReady: false,
     prReadyHandled: [],
+    prProblemsDismissed: [],
     awaitsLane: false,
     folderId: null,
     sessions: [newChatSession(ctx, ctx.store.state.settings.defaultAgent)],

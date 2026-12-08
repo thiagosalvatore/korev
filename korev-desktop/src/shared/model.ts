@@ -551,6 +551,7 @@ export interface Workspace {
   pausePrReady: boolean;
   keepPrReady: boolean;
   prReadyHandled: string[];
+  prProblemsDismissed: string[];
   awaitsLane: boolean;
   folderId?: string | null;
   sessions: ChatSession[];

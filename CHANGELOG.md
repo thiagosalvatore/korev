@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### Fixed
+
+- A workspace no longer stays under **Waiting for you** with nothing to answer. When the agent withdraws a question or a tool approval, the workspace leaves the list. Clicking a workspace opens the chat that asks you something, also when it is not the last chat. When a pull request is the reason, the row shows the problem. A bar in the workspace lists each pull request that needs you, with buttons to fix the checks, resolve the conflicts or open the comments. Click **Dismiss** to take the workspace out of the list until a new problem shows up.
+
 ## [0.47.0] - 2026-12-08
 
 You can now add more than one Claude subscription and switch between them, for every chat or for one chat.

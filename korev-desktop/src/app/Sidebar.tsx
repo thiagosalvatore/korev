@@ -12,7 +12,6 @@ import {
   type IconName,
 } from '../design-system';
 import {
-  failingRequiredChecks,
   keepsPrReady,
   prBadge,
   PR_BADGE_LABELS,
@@ -38,8 +37,11 @@ import {
   folderRuns,
   isAcrossRepos,
   prNeedsYou,
+  prsWithProblems,
+  prSummary,
   repoSections,
   sidebarEntries,
+  unansweredLabel,
   waitsForLane,
   waitsForYou,
   workspaceLabel,
@@ -59,8 +61,8 @@ import {
   openIn,
   openNewWorkspace,
   openSettings,
+  openWorkspace,
   restoreWorkspace,
-  selectWorkspace,
   toggleCompactNav,
   toggleHideIdleRepos,
 } from './actions';
@@ -141,30 +143,6 @@ export function prIcon(pr: PrStatus): {
 } {
   const badge = prBadge(pr);
   return { ...PR_BADGE_ICONS[badge], label: PR_BADGE_LABELS[badge] };
-}
-
-function unansweredLabel(count: number): string {
-  return `${count} unanswered ${count === 1 ? 'comment' : 'comments'}`;
-}
-
-function prProblemLabels(pr: PrStatus): string[] {
-  if (pr.state !== 'OPEN') return [];
-  const failing = failingRequiredChecks(pr).map(
-    (check) => `${check.name} failing`,
-  );
-  return [
-    ...(pr.mergeable === 'CONFLICTING' ? ['Conflicts'] : []),
-    ...failing,
-    ...(pr.unansweredThreads.length
-      ? [unansweredLabel(pr.unansweredThreads.length)]
-      : []),
-  ];
-}
-
-function prSummary(pr: PrStatus): string {
-  const problems = prProblemLabels(pr);
-  const details = problems.length ? problems : [prIcon(pr).label];
-  return [`PR #${pr.number}`, ...details].join(' · ');
 }
 
 function unansweredCount(runtime: WorkspaceRuntime | undefined): number {
@@ -320,21 +298,25 @@ function WaitingForYou({
   const done = waiting.filter((ws) => !needsYou.includes(ws));
   const repoName = (workspace: Workspace) =>
     state.repos.find((repo) => repo.id === workspace.repoId)?.name ?? '';
+  const waitingReason = (workspace: Workspace) => {
+    if (!prNeedsYou(state, workspace)) return repoName(workspace);
+    const [pr] = prsWithProblems(state.runtime[workspace.id]!);
+    return prSummary(pr);
+  };
   const workspaceRow = (workspace: Workspace) => {
     const runtime = state.runtime[workspace.id]!;
     const label = workspaceLabel(workspace);
-    const repo = repoName(workspace);
     return (
       <WaitingRow
         key={workspace.id}
-        label={`Open ${label} in ${repo}`}
+        label={`Open ${label} in ${repoName(workspace)}`}
         icon={<StatusIcon workspace={workspace} runtime={runtime} />}
         title={label}
-        detail={repo}
+        detail={waitingReason(workspace)}
         selected={workspace.id === selectedId}
         unread={runtime.unread}
         unanswered={unansweredCount(runtime)}
-        onClick={() => selectWorkspace(workspace.id)}
+        onClick={() => openWorkspace(state, workspace)}
       />
     );
   };
@@ -399,7 +381,9 @@ function WaitingRow({
     >
       <span className="flex w-4 flex-none justify-center">{icon}</span>
       <span className="truncate font-semibold text-fg-1">{title}</span>
-      <span className="flex-1 truncate text-xs text-fg-3">{detail}</span>
+      <span className="flex-1 truncate text-xs text-fg-3" title={detail}>
+        {detail}
+      </span>
       <UnansweredCount count={unanswered} />
       {unread ? <UnreadDot /> : null}
     </button>
@@ -462,9 +446,9 @@ function WorkspaceRow({
             : `Workspace ${label}`
         }
         {...draggable(WORKSPACE_DRAG_TYPE, workspace.id)}
-        onClick={() => selectWorkspace(workspace.id)}
+        onClick={() => openWorkspace(state, workspace)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') selectWorkspace(workspace.id);
+          if (event.key === 'Enter') openWorkspace(state, workspace);
         }}
         className={cn(
           'group relative flex min-h-11 cursor-pointer items-center gap-2 rounded-md py-1.5 pr-1.5 pl-2 text-fg-2 hover:bg-hover',

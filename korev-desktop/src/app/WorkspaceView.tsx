@@ -31,6 +31,7 @@ import { WideChatButton } from './chat/WideChatButton';
 import { DiffView } from './diff/DiffView';
 import { FileView } from './FileView';
 import { PrComments } from './comments/PrComments';
+import { PrHandbackBar } from './PrHandbackBar';
 import { SearchView } from './SearchView';
 import { BrowserView } from './BrowserView';
 import { XTerm } from './XTerm';
@@ -376,6 +377,7 @@ function WorkspaceWithWorktree({
             activeKey={active?.key ?? ''}
             activeSession={session ?? null}
           />
+          <PrHandbackBar state={state} workspace={workspace} />
           {session ? (
             <ChatView
               key={session.id}

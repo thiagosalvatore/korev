@@ -152,6 +152,7 @@ function sanitize(raw: unknown, home: string): PersistedState {
         pausePrReady: workspace.pausePrReady ?? false,
         keepPrReady: workspace.keepPrReady ?? false,
         prReadyHandled: workspace.prReadyHandled ?? [],
+        prProblemsDismissed: workspace.prProblemsDismissed ?? [],
         awaitsLane: workspace.awaitsLane ?? false,
         groupId: workspace.groupId ?? null,
         folderId: workspace.folderId ?? null,

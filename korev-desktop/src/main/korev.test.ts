@@ -3577,6 +3577,31 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     });
   });
 
+  it('stops waiting for the user when the agent withdraws its tool call request', async () => {
+    await korev.api.updateSettings({ toolApprovals: true });
+    const workspace = await createWorkspace();
+    const [session] = workspace.sessions;
+    await korev.api.send(session.id, {
+      text: 'withdrawn-approval',
+      agent: 'claude',
+      model: 'claude-sonnet-5-5',
+      effort: 'high',
+      planMode: false,
+      fast: false,
+    });
+    await waitFor(async () =>
+      (await korev.api.transcript(session.id)).some(
+        (item) => item.kind === 'permission' && item.status === 'expired',
+      ),
+    );
+
+    const state = await korev.api.getState();
+    expect(state.waitingSessions).toEqual([]);
+    expect(state.runningSessions).toEqual([session.id]);
+    expect(state.runtime[workspace.id].status).toBe('working');
+    await korev.api.stop(session.id);
+  });
+
   it('still takes approvals after a background task ends the first result', async () => {
     await korev.api.updateSettings({ toolApprovals: true });
     const workspace = await createWorkspace();

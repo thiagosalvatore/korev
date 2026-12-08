@@ -570,6 +570,60 @@ describe('Sidebar waiting for you', () => {
     });
   });
 
+  it('opens the chat that waits for you, not the last one', () => {
+    setUi({ collapsedRepos: ['idle'] });
+    const twoChats = {
+      ...waiting,
+      workspaces: waiting.workspaces.map((ws) =>
+        ws.id === 'w3'
+          ? { ...ws, sessions: [{ id: 's-asking' }, { id: 's-newer' }] }
+          : ws,
+      ),
+      waitingSessions: ['s-asking'],
+    } as unknown as AppState;
+    render(<Sidebar state={twoChats} />);
+
+    fireEvent.click(
+      within(section()!).getByRole('button', {
+        name: 'Open fix-billing in idle-repo',
+      }),
+    );
+
+    expect(getUi().workspaces.w3?.activeKey).toBe('chat:s-asking');
+  });
+
+  it('says which pull request problem the agent could not fix', () => {
+    const failingPr = {
+      number: 42,
+      state: 'OPEN',
+      mergeable: 'MERGEABLE',
+      headRefOid: 'abc',
+      baseRefName: 'main',
+      unansweredThreads: [],
+      checks: [{ name: 'Semgrep', required: true, state: 'failure' }],
+    };
+    const handedBack = {
+      ...state,
+      settings: { keepPrsReady: true },
+      workspaces: [
+        {
+          ...state.workspaces[0],
+          pausePrReady: false,
+          prReadyHandled: ['check:Semgrep@abc'],
+          prProblemsDismissed: [],
+        },
+      ],
+      runtime: { w1: { status: 'idle', unread: false, prs: [failingPr] } },
+    } as unknown as AppState;
+    render(<Sidebar state={handedBack} />);
+
+    expect(
+      within(section()!).getByRole('button', {
+        name: 'Open login-page in busy-repo',
+      }).textContent,
+    ).toContain('PR #42 · Semgrep failing');
+  });
+
   it('lists a waiting Ask after the workspaces that need input', () => {
     setUi({ collapsedRepos: ['busy'] });
     render(<Sidebar state={{ ...waiting, waitingSessions: ['as1'] }} />);
