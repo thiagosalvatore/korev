@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-08
+
+Repository settings now combine key by key from `.korev/settings.toml` on a clearer settings page, and the sidebar can hide repositories that have nothing open.
+
 ### New
 
 - **Repository settings combine key by key.** A key in `.korev/settings.toml` replaces only that key, so a file that sets only the setup script keeps the run scripts and archive script from the app. Korev always reads the file from the repository folder you added, so every workspace uses the same values. Korev no longer reads `korev.json`; move its keys to `.korev/settings.toml`.
