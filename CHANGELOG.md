@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.47.1] - 2026-12-08
+
+A workspace now leaves Waiting for you when nothing needs you, and a bar in the workspace shows each pull request that needs you.
+
 ### Fixed
 
 - A workspace no longer stays under **Waiting for you** with nothing to answer. When the agent withdraws a question or a tool approval, the workspace leaves the list. Clicking a workspace opens the chat that asks you something, also when it is not the last chat. When a pull request is the reason, the row shows the problem. A bar in the workspace lists each pull request that needs you, with buttons to fix the checks, resolve the conflicts or open the comments. Click **Dismiss** to take the workspace out of the list until a new problem shows up.
