@@ -2620,16 +2620,33 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     );
   });
 
-  it('goes back to the Claude login when the default account is removed', async () => {
+  it('goes back to the Claude login when the account in use is removed', async () => {
     const team = await addTeamAccount();
     await korev.api.updateSettings({ claudeAccount: team.id });
     const workspace = await createWorkspace();
+    await korev.api.updateSession(workspace.sessions[0].id, {
+      claudeAccount: team.id,
+    });
 
     await korev.api.removeClaudeAccount(team.id);
 
-    const { settings } = await korev.api.getState();
+    const { settings, workspaces } = await korev.api.getState();
     expect(settings.claudeAccounts).toEqual([]);
     expect(settings.claudeAccount).toBeNull();
+    expect(workspaces[0].sessions[0].claudeAccount).toBeUndefined();
+    expect(await claudeTokenSeenBy(workspace)).toBe('none\n');
+  });
+
+  it('runs a chat on the Claude account picked for it, whatever the default is', async () => {
+    const team = await addTeamAccount();
+    const workspace = await createWorkspace();
+    const sessionId = workspace.sessions[0].id;
+
+    await korev.api.updateSession(sessionId, { claudeAccount: team.id });
+    expect(await claudeTokenSeenBy(workspace)).toBe(`${TEAM_TOKEN}\n`);
+
+    await korev.api.updateSettings({ claudeAccount: team.id });
+    await korev.api.updateSession(sessionId, { claudeAccount: null });
     expect(await claudeTokenSeenBy(workspace)).toBe('none\n');
   });
 

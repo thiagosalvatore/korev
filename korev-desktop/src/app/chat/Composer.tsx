@@ -6,6 +6,7 @@ import {
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react';
 import { cn, Icon } from '../../design-system';
 import {
@@ -116,6 +117,7 @@ export interface ComposerProps {
   sendReady?: boolean;
   autoFocus?: boolean;
   usage?: TurnUsage;
+  accountPicker?: ReactNode;
   onModelChange(choice: ModelChoice): void;
   onEffortChange(effort: string): void;
   onFastChange(fast: boolean): void;
@@ -531,6 +533,7 @@ export function Composer(props: ComposerProps) {
           canSend={canSend}
           sendHint={props.sendHint}
           usage={props.usage}
+          accountPicker={props.accountPicker}
           dictation={
             <DictationButton
               status={voice.status}

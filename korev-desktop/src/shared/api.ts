@@ -154,6 +154,7 @@ export interface KorevApi {
       planMode?: boolean;
       title?: string;
       pendingPlan?: null;
+      claudeAccount?: string | null;
     },
   ): Promise<void>;
   transcript(sessionId: string): Promise<ChatItem[]>;

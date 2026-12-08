@@ -523,6 +523,7 @@ export interface ChatSession {
   agentSessionId: string | null;
   forkOnNextTurn: boolean;
   createdAt: string;
+  claudeAccount?: string | null;
   pendingPlan?: PendingPlan;
   explainer?: ExplainerRef;
 }
@@ -1139,15 +1140,20 @@ export interface TurnUsage {
 
 export type PlanLimits = Record<string, PlanLimit[]>;
 
+export const DEFAULT_CLAUDE_ACCOUNT = 'default';
+
 export function chatClaudeAccount(
-  session: Pick<ChatSession, 'agent'>,
+  session: Pick<ChatSession, 'agent' | 'claudeAccount'>,
   settings: Pick<Settings, 'claudeAccount'>,
 ): string | null {
-  return session.agent === 'claude' ? settings.claudeAccount : null;
+  if (session.agent !== 'claude') return null;
+  return session.claudeAccount === undefined
+    ? settings.claudeAccount
+    : session.claudeAccount;
 }
 
 export function planLimitsKey(
-  session: Pick<ChatSession, 'agent'>,
+  session: Pick<ChatSession, 'agent' | 'claudeAccount'>,
   settings: Pick<Settings, 'claudeAccount'>,
 ): string {
   const account = chatClaudeAccount(session, settings);

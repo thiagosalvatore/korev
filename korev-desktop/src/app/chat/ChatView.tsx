@@ -57,6 +57,7 @@ import {
 } from '../ui-store';
 import { ExplainerView } from '../explainer/ExplainerView';
 import { Composer, saveDraft } from './Composer';
+import { ClaudeAccountPicker } from './ClaudeAccountPicker';
 import { QUEUED_HINT } from './ComposerToolbar';
 import { RunDecisions } from '../RunsPage';
 import { PlanReview } from './PermissionCard';
@@ -442,6 +443,12 @@ export function ChatView({
                   state.planLimits[planLimitsKey(session, state.settings)] ??
                   [],
               }}
+              accountPicker={
+                <ClaudeAccountPicker
+                  session={session}
+                  settings={state.settings}
+                />
+              }
               onModelChange={changeModel}
               onEffortChange={(effort) =>
                 void api.updateSession(session.id, { effort })

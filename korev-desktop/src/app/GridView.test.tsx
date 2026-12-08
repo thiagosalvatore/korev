@@ -63,6 +63,7 @@ const state = {
   settings: {
     snippets: [],
     loadout: [],
+    claudeAccounts: [],
     defaultAgent: 'claude',
     defaultModels: { claude: 'sonnet' },
     defaultEffort: { claude: 'high' },

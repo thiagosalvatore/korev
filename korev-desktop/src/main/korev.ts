@@ -5,6 +5,7 @@ import type { KorevApi } from '../shared/api';
 import { imageType } from '../shared/format';
 import { planBlock } from '../shared/message';
 import {
+  DEFAULT_CLAUDE_ACCOUNT,
   EMPTY_SCRIPTS,
   hasWorktree,
   isScriptKind,
@@ -1827,6 +1828,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       if (patch.planMode !== undefined) session.planMode = patch.planMode;
       if (patch.title?.trim()) session.title = patch.title.trim();
       if (patch.pendingPlan === null) delete session.pendingPlan;
+      if (patch.claudeAccount === DEFAULT_CLAUDE_ACCOUNT)
+        delete session.claudeAccount;
+      else if (patch.claudeAccount !== undefined)
+        session.claudeAccount = patch.claudeAccount;
       store.save();
       ctx.emitState();
     },
@@ -2025,6 +2030,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async removeClaudeAccount(accountId) {
       const { claudeAccounts, claudeAccount } = store.state.settings;
       await ctx.claudeTokens.remove(accountId);
+      for (const session of allSessions())
+        if (session.claudeAccount === accountId) delete session.claudeAccount;
       await updateSettings({
         claudeAccounts: claudeAccounts.filter(
           (account) => account.id !== accountId,
