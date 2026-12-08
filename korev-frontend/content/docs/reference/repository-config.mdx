@@ -62,18 +62,18 @@ branch_prefix = "agent"
 | Key                  | Type   | Meaning                                                                                                                                                                                                                                         |
 | -------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `file_include_globs` | string | Glob patterns, one per line, for gitignored files to copy into new workspaces. A `.worktreeinclude` file in the repository root replaces it. Without either, Korev uses **Files to copy** from the app's repository settings, and then `.env*`. |
-| `spotlight_testing`  | bool   | Shows the **Spotlight** button in each workspace's Run tab. `false` turns it off, even when the app setting is on. See [Spotlight testing](../guides/spotlight.mdx).                                                                          |
+| `spotlight_testing`  | bool   | Shows the **Spotlight** button in each workspace's Run tab. `false` turns it off, even when the app setting is on. See [Spotlight testing](../guides/spotlight.mdx).                                                                            |
 | `worktree_pool_size` | int    | How many worktrees Korev keeps and reuses for new workspaces. `0`, the default, creates a new worktree for each workspace. See [Reuse worktrees](../guides/configure-your-repository.mdx#reuse-worktrees).                                      |
 
 ## `[scripts]`
 
-| Key                    | Type            | Meaning                                                                                                     |
-| ---------------------- | --------------- | ----------------------------------------------------------------------------------------------------------- |
-| `setup`                | string          | Runs in each new or restored workspace.                                                                     |
-| `archive`              | string          | Runs before Korev removes an archived worktree. Five-minute limit.                                          |
-| `run`                  | string or table | One run script as a string, or several as `[scripts.run.<id>]` tables.                                      |
+| Key                    | Type            | Meaning                                                                                                                                    |
+| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `setup`                | string          | Runs in each new or restored workspace.                                                                                                    |
+| `archive`              | string          | Runs before Korev removes an archived worktree. Five-minute limit.                                                                         |
+| `run`                  | string or table | One run script as a string, or several as `[scripts.run.<id>]` tables.                                                                     |
 | `run_mode`             | string          | `"nonconcurrent"`: starting a run script stops the run scripts in your other workspaces of this repository. `"concurrent"` turns that off. |
-| `auto_run_after_setup` | bool            | Starts the default run script when setup exits with 0.                                                      |
+| `auto_run_after_setup` | bool            | Starts the default run script when setup exits with 0.                                                                                     |
 
 All scripts run as `$SHELL -lc "<command>"` in the worktree.
 
@@ -115,11 +115,11 @@ Each key adds instructions to one prompt that Korev sends to the agent.
 
 ## `[git]`
 
-| Key                        | Type   | Meaning                                                       |
-| -------------------------- | ------ | ------------------------------------------------------------- |
-| `archive_on_merge`         | bool   | Archive the workspace when its pull request merges.           |
-| `delete_branch_on_archive` | bool   | Delete the branch when you archive the workspace.             |
+| Key                        | Type   | Meaning                                                                                               |
+| -------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
+| `archive_on_merge`         | bool   | Archive the workspace when its pull request merges.                                                   |
+| `delete_branch_on_archive` | bool   | Delete the branch when you archive the workspace.                                                     |
 | `branch_prefix_type`       | string | `"custom"` uses `branch_prefix`. `"none"` uses no prefix. `"github_username"` uses your GitHub login. |
-| `branch_prefix`            | string | The branch prefix, used with `branch_prefix_type = "custom"`. |
+| `branch_prefix`            | string | The branch prefix, used with `branch_prefix_type = "custom"`.                                         |
 
 Each `[git]` key overrides the matching option in **Settings → Workspaces** for this repository.
