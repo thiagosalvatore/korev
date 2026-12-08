@@ -16,6 +16,11 @@ export const EXTRA_ROWS = {
     description:
       'Shows the pages at the top of the sidebar as one row of icons.',
   },
+  hideIdleRepos: {
+    label: 'Hide repositories with nothing open',
+    description:
+      'Leaves a repository out of the sidebar until it has a workspace or an Ask chat.',
+  },
   wideChat: {
     label: 'Wide chat',
     description: 'Lets the chat use the full width of the window.',
@@ -94,7 +99,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: 'palette',
     groups: [
       { rows: ['theme', 'darkTheme', 'lightTheme', 'accentColor'] },
-      { title: 'Layout', rows: ['compactNav', 'wideChat'] },
+      { title: 'Layout', rows: ['compactNav', 'hideIdleRepos', 'wideChat'] },
     ],
   },
   {

@@ -111,6 +111,67 @@ describe('Sidebar repo groups', () => {
   });
 });
 
+describe('Sidebar hiding idle repositories', () => {
+  const region = (name: string) => screen.queryByRole('region', { name });
+
+  it('hides repos with nothing open and keeps the busy ones', () => {
+    setUi({ hideIdleRepos: true });
+    render(<Sidebar state={state} />);
+    expect(region('busy-repo')).toBeTruthy();
+    expect(region('idle-repo')).toBeNull();
+  });
+
+  it('hides a folder whose repos all have nothing open', () => {
+    setUi({ hideIdleRepos: true });
+    render(
+      <Sidebar
+        state={{
+          ...state,
+          repos: [state.repos[0], { ...state.repos[1], folderId: 'old' }],
+          folders: [{ id: 'old', name: 'Old stuff' }],
+          rootOrder: ['busy', 'old'],
+        }}
+      />,
+    );
+    expect(region('Old stuff')).toBeNull();
+  });
+
+  it('keeps a repo whose only open item is an Ask chat', () => {
+    setUi({ hideIdleRepos: true });
+    render(<Sidebar state={{ ...state, workspaces: [] }} />);
+    expect(region('busy-repo')).toBeTruthy();
+    expect(region('idle-repo')).toBeNull();
+  });
+
+  it('keeps an empty folder as a drop target', () => {
+    for (const hideIdleRepos of [false, true]) {
+      setUi({ hideIdleRepos });
+      render(
+        <Sidebar
+          state={{
+            ...state,
+            folders: [{ id: 'new', name: 'New folder' }],
+            rootOrder: [...state.rootOrder, 'new'],
+          }}
+        />,
+      );
+      expect(region('New folder')).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('turns on from the customize menu', () => {
+    render(<Sidebar state={state} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Customize sidebar' }));
+    fireEvent.click(
+      screen.getByRole('menuitemcheckbox', {
+        name: 'Hide repositories with nothing open',
+      }),
+    );
+    expect(region('idle-repo')).toBeNull();
+  });
+});
+
 describe('Sidebar workspace name', () => {
   const renamed = {
     ...state,
