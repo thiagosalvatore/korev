@@ -23,6 +23,7 @@ import { SIGNING_NUDGE } from './commit-signing';
 import type { Notice } from './context';
 import { nodeFileSystem } from './file-system';
 import {
+  DEFAULT_CLAUDE_ACCOUNT,
   DEFAULT_EFFORT,
   type AppState,
   type ScriptKind,
@@ -2648,6 +2649,27 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await korev.api.updateSettings({ claudeAccount: team.id });
     await korev.api.updateSession(sessionId, { claudeAccount: null });
     expect(await claudeTokenSeenBy(workspace)).toBe('none\n');
+
+    await korev.api.updateSession(sessionId, {
+      claudeAccount: DEFAULT_CLAUDE_ACCOUNT,
+    });
+    expect(await claudeTokenSeenBy(workspace)).toBe(`${TEAM_TOKEN}\n`);
+  });
+
+  it('titles a chat on the Claude account picked for it', async () => {
+    await korev.api.updateSettings({ autoRenameBranches: true });
+    const team = await addTeamAccount();
+    const workspace = await createWorkspace();
+    const sessionId = workspace.sessions[0].id;
+    await korev.api.updateSession(sessionId, { claudeAccount: team.id });
+
+    await sendAndWait(sessionId, 'Add a note');
+
+    await waitFor(
+      async () =>
+        (await korev.api.getState()).workspaces[0].sessions[0].title ===
+        'Finding the README as Team',
+    );
   });
 
   it('refuses a Claude account token that claude setup-token did not print', async () => {

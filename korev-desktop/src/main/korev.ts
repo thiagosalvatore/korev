@@ -61,6 +61,7 @@ import {
 } from './chats';
 import {
   claudeAccountEnv,
+  cleanSetupToken,
   createClaudeTokens,
   isSetupToken,
   type SecretBox,
@@ -2018,7 +2019,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     async addClaudeAccount(name, token) {
       const account = { id: deps.newId(), name: name.trim() };
-      const setupToken = token.trim();
+      const setupToken = cleanSetupToken(token);
       if (!account.name) return fail(MISSING_ACCOUNT_NAME);
       if (!isSetupToken(setupToken)) return fail(NOT_A_SETUP_TOKEN);
       await ctx.claudeTokens.save(account.id, setupToken);
@@ -2029,7 +2030,6 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     async removeClaudeAccount(accountId) {
       const { claudeAccounts, claudeAccount } = store.state.settings;
-      await ctx.claudeTokens.remove(accountId);
       for (const session of allSessions())
         if (session.claudeAccount === accountId) delete session.claudeAccount;
       await updateSettings({
@@ -2038,6 +2038,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         ),
         claudeAccount: claudeAccount === accountId ? null : claudeAccount,
       });
+      await ctx.claudeTokens.remove(accountId);
     },
     remotePairing: () => deps.remote.pairing(),
     revokeRemoteDevices: () => deps.remote.revoke(),

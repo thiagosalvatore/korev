@@ -745,6 +745,9 @@ export function createChats(
     let sinceSave = 0;
     let parser: TurnParser | null = null;
     let grant: AgentGrant | null = null;
+    const { settings } = ctx.store.state;
+    const claudeAccount = chatClaudeAccount(session, settings);
+    const limitsKey = planLimitsKey(session, settings);
     const notice = (text: string) =>
       upsert(session.id, items, {
         id: `${turn.id}:notice`,
@@ -776,7 +779,7 @@ export function createChats(
       const env = await claudeAccountEnv(
         ctx.claudeTokens,
         target.env,
-        chatClaudeAccount(session, ctx.store.state.settings),
+        claudeAccount,
       );
       const process = spawnAgent(agent.binary, agent.args(request), {
         cwd: target.cwd,
@@ -818,7 +821,7 @@ export function createChats(
         session.forkOnNextTurn = false;
       }
       expirePermissions(session.id, items, turn);
-      if (parser) await recordUsage(session, items, turn, parser);
+      if (parser) await recordUsage(session, items, turn, parser, limitsKey);
       await recordTurnChanges(session.id, items, turn);
       turns.delete(session.id);
       finishTurn(turn.owner, session, items, turn);
@@ -860,6 +863,7 @@ export function createChats(
     items: ChatItem[],
     turn: ActiveTurn,
     parser: TurnParser,
+    limitsKey: string,
   ) {
     const usage = await AGENTS[session.agent]
       .usage(parser, ctx.deps.env)
@@ -868,7 +872,6 @@ export function createChats(
     const result = turnResult(items, turn);
     if (result && usage.context)
       upsert(session.id, items, { ...result, context: usage.context });
-    const limitsKey = planLimitsKey(session, ctx.store.state.settings);
     ctx.planLimits[limitsKey] = mergeLimits(
       ctx.planLimits[limitsKey] ?? [],
       usage.limits,
@@ -1109,7 +1112,7 @@ export function createChats(
     session.planMode = options.planMode;
     startTurn(sessionId, items, options, checkpoint);
     if (workspace && firstMessage && session === workspace.sessions[0]) {
-      ctx.background(autoRenameBranch(workspace, options.text));
+      ctx.background(autoRenameBranch(workspace, session, options.text));
     }
     if (firstMessage && untitled && namesWithHaiku(owner)) {
       void autoTitle(session, options.text);
@@ -1128,7 +1131,11 @@ export function createChats(
     );
   }
 
-  async function autoRenameBranch(workspace: Workspace, text: string) {
+  async function autoRenameBranch(
+    workspace: Workspace,
+    session: ChatSession,
+    text: string,
+  ) {
     if (
       !ctx.store.state.settings.autoRenameBranches ||
       !isPlaceholderBranch(workspace)
@@ -1140,6 +1147,7 @@ export function createChats(
         ctx,
         text,
         await renameBranchPrompt(ctx, repo),
+        chatClaudeAccount(session, ctx.store.state.settings),
       );
       if (!suggestion || !isPlaceholderBranch(workspace)) return;
       if (await hasUpstream(ctx.git, workspace.path)) return;
@@ -1157,7 +1165,11 @@ export function createChats(
 
   async function autoTitle(session: ChatSession, text: string) {
     const placeholder = session.title;
-    const suggestion = await suggestTitle(ctx, text);
+    const suggestion = await suggestTitle(
+      ctx,
+      text,
+      chatClaudeAccount(session, ctx.store.state.settings),
+    );
     if (!suggestion || session.title !== placeholder) return;
     session.title = titleFrom(suggestion);
     ctx.store.save();

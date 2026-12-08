@@ -11,6 +11,7 @@ import {
 } from '../../shared/model';
 import { settingRow } from '../../shared/settings-registry';
 import { api } from '../bridge';
+import { CLAUDE_LOGIN_LABEL } from '../chat/ClaudeAccountPicker';
 import { reportFailure, toast } from '../ui/toast';
 import { BlockRow, Row, update } from './controls';
 
@@ -213,18 +214,23 @@ export function DefaultAgentRow({ state }: { state: AppState }) {
   );
 }
 
-const CLAUDE_LOGIN = '';
+const LOGIN_OPTION_VALUE = '';
 
 function claudeLoginLabel(state: AppState): string {
   const email = agentEntry(state, 'claude')?.account?.email;
-  return email ? `Claude login (${email})` : 'Claude login';
+  return email ? `${CLAUDE_LOGIN_LABEL} (${email})` : CLAUDE_LOGIN_LABEL;
 }
 
 function AddClaudeAccount() {
   const [name, setName] = useState('');
   const [token, setToken] = useState('');
+  const [adding, setAdding] = useState(false);
   const add = async () => {
-    if (!reportFailure(await api.addClaudeAccount(name, token))) return;
+    setAdding(true);
+    const added = await api.addClaudeAccount(name, token).finally(() => {
+      setAdding(false);
+    });
+    if (!reportFailure(added)) return;
     setName('');
     setToken('');
   };
@@ -249,7 +255,7 @@ function AddClaudeAccount() {
           size="sm"
           variant="primary"
           icon="plus"
-          disabled={!name.trim() || !token.trim()}
+          disabled={adding || !name.trim() || !token.trim()}
           onClick={() => void add()}
         >
           Add account
@@ -268,13 +274,13 @@ export function ClaudeAccountRow({ state }: { state: AppState }) {
         ariaLabel={label}
         className="w-72"
         options={[
-          { value: CLAUDE_LOGIN, label: claudeLoginLabel(state) },
+          { value: LOGIN_OPTION_VALUE, label: claudeLoginLabel(state) },
           ...claudeAccounts.map((account) => ({
             value: account.id,
             label: account.name,
           })),
         ]}
-        value={claudeAccount ?? CLAUDE_LOGIN}
+        value={claudeAccount ?? LOGIN_OPTION_VALUE}
         onChange={(picked) => update({ claudeAccount: picked || null })}
       />
       {claudeAccounts.map((account) => (

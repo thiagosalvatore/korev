@@ -9,13 +9,13 @@ import { api } from '../bridge';
 import { Menu } from '../ui/Menu';
 import { CHIP } from './ComposerToolbar';
 
-const CLAUDE_LOGIN = 'Claude login';
+export const CLAUDE_LOGIN_LABEL = 'Claude login';
 const LOGIN_ITEM_ID = 'login';
 
 function accountName(settings: Settings, accountId: string | null): string {
   return (
     settings.claudeAccounts.find((account) => account.id === accountId)?.name ??
-    CLAUDE_LOGIN
+    CLAUDE_LOGIN_LABEL
   );
 }
 
@@ -31,7 +31,7 @@ export function ClaudeAccountPicker({
   const pick = (claudeAccount: string | null) =>
     void api.updateSession(session.id, { claudeAccount });
   const accounts = [
-    { id: null, name: CLAUDE_LOGIN },
+    { id: null, name: CLAUDE_LOGIN_LABEL },
     ...settings.claudeAccounts,
   ];
   return (

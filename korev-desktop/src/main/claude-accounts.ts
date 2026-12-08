@@ -2,10 +2,18 @@ import path from 'node:path';
 import type { FileSystem } from './file-system';
 
 const TOKEN_VARIABLE = 'CLAUDE_CODE_OAUTH_TOKEN';
-const OVERRIDING_VARIABLES = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
+const OVERRIDING_VARIABLES = [
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+];
 const TOKENS_FILE = 'claude-accounts';
 const SETUP_TOKEN_PREFIX = 'sk-ant-oat';
 const UTF8 = 'utf8';
+const WHITESPACE = /\s+/g;
+const MISSING_TOKEN =
+  'The token for this Claude account is missing. Remove the account in Settings and add it again.';
 
 export interface SecretBox {
   seal(text: string): Buffer;
@@ -25,15 +33,18 @@ export interface ClaudeTokens {
 
 type TokensById = Record<string, string>;
 
+export function cleanSetupToken(pasted: string): string {
+  return pasted.replace(WHITESPACE, '');
+}
+
 export function isSetupToken(token: string): boolean {
   return token.startsWith(SETUP_TOKEN_PREFIX);
 }
 
 export function withClaudeToken(
   env: NodeJS.ProcessEnv,
-  token: string | null,
+  token: string,
 ): NodeJS.ProcessEnv {
-  if (!token) return env;
   const signedIn: NodeJS.ProcessEnv = { ...env, [TOKEN_VARIABLE]: token };
   for (const name of OVERRIDING_VARIABLES) delete signedIn[name];
   return signedIn;
@@ -46,6 +57,7 @@ export function createClaudeTokens(
 ): ClaudeTokens {
   const file = path.join(userDataPath, TOKENS_FILE);
   let loaded: Promise<TokensById> | null = null;
+  let writes: Promise<unknown> = Promise.resolve();
 
   async function load(): Promise<TokensById> {
     const sealed = await fs.read(file);
@@ -53,24 +65,28 @@ export function createClaudeTokens(
   }
 
   function tokens(): Promise<TokensById> {
-    loaded ??= load();
+    loaded ??= load().catch((error: unknown) => {
+      loaded = null;
+      throw error;
+    });
     return loaded;
   }
 
-  async function write(next: TokensById) {
-    loaded = Promise.resolve(next);
-    await fs.writeAtomic(file, box.seal(JSON.stringify(next)));
+  function update(change: (current: TokensById) => TokensById) {
+    const write = writes.then(async () => {
+      const next = change(await tokens());
+      await fs.writeAtomic(file, box.seal(JSON.stringify(next)));
+      loaded = Promise.resolve(next);
+    });
+    writes = write.catch(() => undefined);
+    return write;
   }
 
   return {
     get: async (accountId) => (await tokens())[accountId] ?? null,
-    async save(accountId, token) {
-      await write({ ...(await tokens()), [accountId]: token });
-    },
-    async remove(accountId) {
-      const { [accountId]: _removed, ...kept } = await tokens();
-      await write(kept);
-    },
+    save: (accountId, token) =>
+      update((current) => ({ ...current, [accountId]: token })),
+    remove: (accountId) => update(({ [accountId]: _removed, ...kept }) => kept),
   };
 }
 
@@ -79,5 +95,8 @@ export async function claudeAccountEnv(
   env: NodeJS.ProcessEnv,
   accountId: string | null,
 ): Promise<NodeJS.ProcessEnv> {
-  return withClaudeToken(env, accountId ? await tokens.get(accountId) : null);
+  if (!accountId) return env;
+  const token = await tokens.get(accountId);
+  if (!token) throw new Error(MISSING_TOKEN);
+  return withClaudeToken(env, token);
 }

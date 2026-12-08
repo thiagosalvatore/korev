@@ -232,18 +232,21 @@ export async function askQuickModel(
   ctx: Context,
   args: string[],
   stdin: string,
+  claudeAccount = ctx.store.state.settings.claudeAccount,
 ): Promise<string | null> {
-  const result = await ctx.deps
-    .run('claude', [...QUICK_MODEL_ARGS, ...args], {
-      cwd: tmpdir(),
-      env: await claudeAccountEnv(
-        ctx.claudeTokens,
-        ctx.deps.env,
-        ctx.store.state.settings.claudeAccount,
-      ),
-      stdin,
-      timeoutMs: NAMING_TIMEOUT_MS,
-    })
+  const result = await claudeAccountEnv(
+    ctx.claudeTokens,
+    ctx.deps.env,
+    claudeAccount,
+  )
+    .then((env) =>
+      ctx.deps.run('claude', [...QUICK_MODEL_ARGS, ...args], {
+        cwd: tmpdir(),
+        env,
+        stdin,
+        timeoutMs: NAMING_TIMEOUT_MS,
+      }),
+    )
     .catch(() => null);
   return result?.exitCode === 0 ? result.stdout : null;
 }
@@ -252,11 +255,13 @@ async function askNamingModel(
   ctx: Context,
   systemPrompt: string,
   task: string,
+  claudeAccount?: string | null,
 ): Promise<string | null> {
   const reply = await askQuickModel(
     ctx,
     [...TEXT_REPLY_ARGS, systemPrompt],
     `Task:\n${task.slice(0, NAMING_TASK_CHARS)}`,
+    claudeAccount,
   );
   return reply?.trim().split('\n').at(-1)?.trim() || null;
 }
@@ -265,11 +270,13 @@ export async function suggestName(
   ctx: Context,
   task: string,
   extraPrompt?: string,
+  claudeAccount?: string | null,
 ): Promise<string | null> {
   const answer = await askNamingModel(
     ctx,
     withPrompt(NAMING_SYSTEM_PROMPT, extraPrompt),
     task,
+    claudeAccount,
   );
   return (
     truncateName(firstWords(slugify(answer ?? ''), SUGGESTED_NAME_WORDS)) ||
@@ -280,8 +287,14 @@ export async function suggestName(
 export async function suggestTitle(
   ctx: Context,
   task: string,
+  claudeAccount?: string | null,
 ): Promise<string | null> {
-  const answer = await askNamingModel(ctx, TITLE_SYSTEM_PROMPT, task);
+  const answer = await askNamingModel(
+    ctx,
+    TITLE_SYSTEM_PROMPT,
+    task,
+    claudeAccount,
+  );
   return answer?.replace(SURROUNDING_QUOTES, '').trim() || null;
 }
 
