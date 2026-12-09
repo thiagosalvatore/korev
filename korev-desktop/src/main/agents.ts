@@ -2,6 +2,7 @@ import {
   AGENT_KINDS,
   CLAUDE_MODELS,
   isAgentReady,
+  offeredModel,
   type AgentAccount,
   type AgentAvailability,
   type AgentKind,
@@ -39,6 +40,13 @@ const SHELL_TOOL = 'Bash';
 const CODEX_READ_ONLY_PROFILE = 'korev-read-only';
 const KOREV_CLI_TOOL = 'Bash(korev:*)';
 const ANTIGRAVITY_BINARY = 'agy';
+const CLAUDE_MODELS_REQUEST = JSON.stringify({
+  type: 'control_request',
+  request_id: 'models',
+  request: { subtype: 'initialize' },
+});
+const CLAUDE_CONTROL_RESPONSE = 'control_response';
+const CLAUDE_DEFAULT_MODEL_ALIAS = 'default';
 
 export interface TurnRequest {
   model: string;
@@ -206,15 +214,80 @@ export function parseCodexModels(stdout: string): AgentModel[] {
     }));
 }
 
+interface ClaudeCatalogModel {
+  value: string;
+  resolvedModel: string;
+  displayName: string;
+  supportedEffortLevels?: string[];
+}
+
+function isPickableClaudeModel(value: unknown): value is ClaudeCatalogModel {
+  const model = value as Partial<ClaudeCatalogModel>;
+  return (
+    typeof model?.resolvedModel === 'string' &&
+    typeof model.displayName === 'string' &&
+    model.value !== CLAUDE_DEFAULT_MODEL_ALIAS
+  );
+}
+
+function claudeCatalog(stdout: string): unknown[] {
+  for (const line of stdout.split('\n')) {
+    const event = parseJsonLine(line);
+    if (event?.type !== CLAUDE_CONTROL_RESPONSE) continue;
+    const reply = event.response as { response?: { models?: unknown } };
+    const models = reply?.response?.models;
+    return Array.isArray(models) ? models : [];
+  }
+  return [];
+}
+
+function parseClaudeModels(stdout: string): AgentModel[] {
+  const models = new Map<string, AgentModel>();
+  for (const model of claudeCatalog(stdout).filter(isPickableClaudeModel)) {
+    if (models.has(model.resolvedModel)) continue;
+    const efforts = model.supportedEffortLevels;
+    models.set(model.resolvedModel, {
+      id: model.resolvedModel,
+      label: model.displayName,
+      ...(efforts?.length && { efforts }),
+    });
+  }
+  return [...models.values()];
+}
+
+export async function claudeModels(
+  run: CommandRunner,
+  env: NodeJS.ProcessEnv,
+): Promise<AgentModel[]> {
+  const result = await probe(
+    run,
+    env,
+    'claude',
+    [
+      '-p',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+    ],
+    `${CLAUDE_MODELS_REQUEST}\n`,
+  );
+  const models = result ? parseClaudeModels(result.stdout) : [];
+  return models.length ? models : CLAUDE_MODELS;
+}
+
 async function probe(
   run: CommandRunner,
   env: NodeJS.ProcessEnv,
   binary: string,
   args: string[],
+  stdin?: string,
 ): Promise<CommandResult | null> {
   try {
     const result = await run(binary, args, {
       env,
+      stdin,
       timeoutMs: PROBE_TIMEOUT_MS,
     });
     return result.exitCode === 0 ? result : null;
@@ -254,7 +327,7 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
       const result = await probe(run, env, 'claude', ['auth', 'status']);
       return result ? parseClaudeAccount(result.stdout) : null;
     },
-    models: async () => CLAUDE_MODELS,
+    models: claudeModels,
   },
   codex: {
     binary: 'codex',
@@ -338,16 +411,14 @@ export function detectAgents(
 export function reconcileDefaultModels(
   defaultModels: Record<AgentKind, string>,
   agents: AgentAvailability[],
+  modelsOf: (entry: AgentAvailability) => AgentModel[] = (entry) =>
+    entry.models,
 ): Record<AgentKind, string> {
   const reconciled = { ...defaultModels };
-  for (const entry of agents) {
-    const offered = entry.models.map((model) => model.id);
-    const keep =
-      !isAgentReady(entry) ||
-      !offered.length ||
-      offered.includes(reconciled[entry.agent]);
-    if (!keep) reconciled[entry.agent] = offered[0];
-  }
+  for (const entry of agents.filter(isAgentReady))
+    reconciled[entry.agent] = offeredModel(modelsOf(entry), [
+      reconciled[entry.agent],
+    ]);
   return reconciled;
 }
 

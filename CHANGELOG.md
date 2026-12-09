@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **Models for each Claude account.** A Claude chat now lists the models that its account can use, so a model that only your team account has, such as a Mythos model, shows up when the chat uses that account. If you switch a chat to an account that cannot use its model, the chat moves to that account's default model.
+
 ## [0.47.1] - 2026-12-08
 
 A workspace now leaves Waiting for you when nothing needs you, and a bar in the workspace shows each pull request that needs you.

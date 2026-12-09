@@ -5,12 +5,15 @@ import type { KorevApi } from '../shared/api';
 import { imageType } from '../shared/format';
 import { planBlock } from '../shared/message';
 import {
+  accountModels,
+  chatClaudeAccount,
   DEFAULT_CLAUDE_ACCOUNT,
   EMPTY_SCRIPTS,
   hasWorktree,
   isScriptKind,
   type AgentAvailability,
   type AgentKind,
+  type AgentModel,
   type AppState,
   type AskChat,
   type ReReview,
@@ -24,6 +27,7 @@ import {
   type PlanLane,
   planLanes,
   keepsPrReady,
+  offeredModel,
   prProblems,
   type PromptKind,
   type PrProblem,
@@ -35,6 +39,7 @@ import {
   type Result,
   type SendOptions,
   type Settings,
+  supportedEffort,
   type Workspace,
   type WorkspaceRuntime,
   type WorkspaceSource,
@@ -48,7 +53,7 @@ import {
   type MovedOrder,
 } from '../shared/workspaces';
 import { startAgentServer, USER_CLI_SESSION } from './agent-server';
-import { detectAgents, reconcileDefaultModels } from './agents';
+import { claudeModels, detectAgents, reconcileDefaultModels } from './agents';
 import type { Dictation } from './dictation';
 import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
@@ -257,6 +262,11 @@ const APPLICATION_DIRS = [
 ];
 
 const REMOTE_SETTINGS: (keyof Settings)[] = ['remoteAccess', 'remotePort'];
+const MODEL_SETTINGS: (keyof Settings)[] = [
+  'claudeAccount',
+  'claudeAccounts',
+  'defaultModels',
+];
 
 function installedEditors(home: string): EditorApp[] {
   const dirs = [...APPLICATION_DIRS, path.join(home, 'Applications')];
@@ -394,6 +404,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   const gh = createGhBackoff(deps.run, () => deps.now().getTime());
   const runtimes = new Map<string, WorkspaceRuntime>();
   let agents: AgentAvailability[] = [];
+  let claudeAccountModels: Record<string, AgentModel[]> = {};
   let update: Release | null = null;
   let whatsNew: ReleaseInfo | null = null;
   const editors = installedEditors(deps.home);
@@ -430,8 +441,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     runningSessions: new Set(),
     creationRetries: new Map(),
     planLimits: {},
-    agentModels: (agent) =>
-      agents.find((entry) => entry.agent === agent)?.models ?? [],
+    agentModels: (agent, claudeAccount) =>
+      accountModels({ agents, claudeAccountModels }, agent, claudeAccount),
     focusedWorkspaceIds: [],
     runtime(workspaceId) {
       let runtime = runtimes.get(workspaceId);
@@ -570,6 +581,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       planLimits: ctx.planLimits,
       spotlights: spotlight.active(),
       agents,
+      claudeAccountModels,
       editors,
       remote: deps.remote.status(),
       dictation: deps.dictation.status(),
@@ -1424,23 +1436,67 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     );
   }
 
+  function fitChatModel(session: ChatSession) {
+    if (session.agent !== 'claude') return;
+    const { settings } = store.state;
+    const account = chatClaudeAccount(session, settings);
+    const models = ctx.agentModels(session.agent, account);
+    session.model = offeredModel(models, [
+      session.model,
+      settings.defaultModels[session.agent],
+    ]);
+    if (models.length)
+      session.effort = supportedEffort(
+        session.agent,
+        models,
+        session.model,
+        session.effort,
+      );
+  }
+
+  function fitModelsToAccounts() {
+    const { settings } = store.state;
+    settings.defaultModels = reconcileDefaultModels(
+      settings.defaultModels,
+      agents,
+      (entry) => ctx.agentModels(entry.agent, settings.claudeAccount),
+    );
+    for (const session of allSessions()) fitChatModel(session);
+  }
+
   async function updateSettings(patch: Partial<Settings>) {
     Object.assign(store.state.settings, patch);
     if (patch.theme) deps.applyTheme(patch.theme);
+    if (MODEL_SETTINGS.some((key) => key in patch)) fitModelsToAccounts();
     store.save();
     if (REMOTE_SETTINGS.some((key) => key in patch))
       await deps.remote.apply(store.state.settings);
     ctx.emitState();
   }
 
+  async function claudeAccountModelsOf(accountId: string) {
+    const env = await claudeAccountEnv(ctx.claudeTokens, deps.env, accountId);
+    return claudeModels(deps.run, env);
+  }
+
+  async function detectClaudeAccountModels() {
+    const ids = store.state.settings.claudeAccounts.map(
+      (account) => account.id,
+    );
+    const detected = await Promise.allSettled(ids.map(claudeAccountModelsOf));
+    claudeAccountModels = Object.fromEntries(
+      detected.flatMap((result, index) =>
+        result.status === 'fulfilled' ? [[ids[index], result.value]] : [],
+      ),
+    );
+  }
+
   async function refreshAgents() {
     agents = await detectAgents(deps.run, deps.env);
-    await updateSettings({
-      defaultModels: reconcileDefaultModels(
-        store.state.settings.defaultModels,
-        agents,
-      ),
-    });
+    await detectClaudeAccountModels();
+    fitModelsToAccounts();
+    store.save();
+    ctx.emitState();
   }
 
   async function checkForUpdates() {
@@ -1841,6 +1897,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         delete session.claudeAccount;
       else if (patch.claudeAccount !== undefined)
         session.claudeAccount = patch.claudeAccount;
+      if (patch.claudeAccount !== undefined) fitChatModel(session);
       store.save();
       ctx.emitState();
     },
@@ -2031,6 +2088,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       if (!account.name) return fail(MISSING_ACCOUNT_NAME);
       if (!isSetupToken(setupToken)) return fail(NOT_A_SETUP_TOKEN);
       await ctx.claudeTokens.save(account.id, setupToken);
+      claudeAccountModels = {
+        ...claudeAccountModels,
+        [account.id]: await claudeAccountModelsOf(account.id),
+      };
       await updateSettings({
         claudeAccounts: [...store.state.settings.claudeAccounts, account],
       });
@@ -2040,6 +2101,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const { claudeAccounts, claudeAccount } = store.state.settings;
       for (const session of allSessions())
         if (session.claudeAccount === accountId) delete session.claudeAccount;
+      delete claudeAccountModels[accountId];
       await updateSettings({
         claudeAccounts: claudeAccounts.filter(
           (account) => account.id !== accountId,

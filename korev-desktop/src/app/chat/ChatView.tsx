@@ -12,6 +12,7 @@ import {
   picksFor,
   withPick,
   type PickedAnswers,
+  chatClaudeAccount,
   planLimitsKey,
   STOP_BEFORE_SWITCHING,
   supportsClaudeShip,
@@ -179,6 +180,7 @@ export function ChatView({
   const [draftVersion, setDraftVersion] = useState(0);
   const [picked, setPicked] = useState<PickedAnswers | null>(null);
   const agent = state.agents.find((entry) => entry.agent === session.agent);
+  const claudeAccount = chatClaudeAccount(session, state.settings);
   const archived = Boolean(workspace?.archivedAt);
   const chatRepoId = workspace?.repoId ?? repoId ?? null;
   const repoUrl = useRepoGithubUrl(chatRepoId);
@@ -410,8 +412,8 @@ export function ChatView({
               key={`${session.id}:${draftVersion}`}
               draftKey={session.id}
               agent={session.agent}
-              models={modelChoices(state, session.agent)}
-              loadout={loadoutChoices(state, session.agent)}
+              models={modelChoices(state, session.agent, claudeAccount)}
+              loadout={loadoutChoices(state, session.agent, claudeAccount)}
               snippets={state.settings.snippets}
               fast={session.fast}
               repoId={chatRepoId}

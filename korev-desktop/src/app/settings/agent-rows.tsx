@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, cn, Input, Select, Switch, Tabs } from '../../design-system';
 import {
+  accountModels,
   AGENT_KINDS,
   AGENT_LABELS,
   effortLevels,
@@ -76,11 +77,8 @@ function AgentModel({
   const { settings } = state;
   const { agent } = entry;
   const label = AGENT_LABELS[agent];
-  const efforts = effortLevels(
-    agent,
-    entry.models,
-    settings.defaultModels[agent],
-  );
+  const models = accountModels(state, agent, settings.claudeAccount);
+  const efforts = effortLevels(agent, models, settings.defaultModels[agent]);
   return (
     <Row
       title="Default model"
@@ -90,7 +88,7 @@ function AgentModel({
         <Select
           ariaLabel={`${label} model`}
           className="w-44"
-          options={entry.models.map((model) => ({
+          options={models.map((model) => ({
             value: model.id,
             label: model.label,
           }))}

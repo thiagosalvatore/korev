@@ -53,7 +53,7 @@ export interface Context {
   runningSessions: Set<string>;
   creationRetries: Map<string, () => Promise<void>>;
   planLimits: PlanLimits;
-  agentModels(agent: AgentKind): AgentModel[];
+  agentModels(agent: AgentKind, claudeAccount: string | null): AgentModel[];
   focusedWorkspaceIds: string[];
   runtime(workspaceId: string): WorkspaceRuntime;
   setStatus(

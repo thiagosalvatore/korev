@@ -10,6 +10,7 @@ import {
 } from '../../../korev-desktop/src/shared/format';
 import {
   AGENT_FEATURES,
+  chatClaudeAccount,
   effortLevels,
   planLimitsKey,
   type AppState,
@@ -165,7 +166,11 @@ export function ComposerToolbar({
   const update = useSessionUpdate(session.id);
   const efforts = effortLevels(
     session.agent,
-    modelChoices(state, session.agent),
+    modelChoices(
+      state,
+      session.agent,
+      chatClaudeAccount(session, state.settings),
+    ),
     session.model,
   );
   const nextEffort =
