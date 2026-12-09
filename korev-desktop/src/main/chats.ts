@@ -1084,8 +1084,15 @@ export function createChats(
     };
   }
 
-  function withSupportedEffort(options: SendOptions): SendOptions {
-    const models = ctx.agentModels(options.agent);
+  function withSupportedEffort(
+    options: SendOptions,
+    session: ChatSession,
+  ): SendOptions {
+    const account = chatClaudeAccount(
+      { agent: options.agent, claudeAccount: session.claudeAccount },
+      ctx.store.state.settings,
+    );
+    const models = ctx.agentModels(options.agent, account);
     if (!models.length) return options;
     return {
       ...options,
@@ -1102,8 +1109,8 @@ export function createChats(
     sessionId: string,
     requested: SendOptions,
   ): Promise<Result> {
-    const options = withSupportedEffort(requested);
     const { owner, session } = locate(sessionId);
+    const options = withSupportedEffort(requested, session);
     const workspace = owner.kind === 'workspace' ? owner.workspace : null;
     if (workspace?.archivedAt)
       return { ok: false, message: 'Workspace is archived' };

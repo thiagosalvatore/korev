@@ -55,6 +55,7 @@ const SYSTEM_LANGUAGE = 'en-GB';
 const WAIT_TIMEOUT_MS = 10_000;
 const TEST_TIMEOUT_MS = 30_000;
 const TEAM_TOKEN = 'sk-ant-oat01-team';
+const MYTHOS = 'claude-mythos-1';
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -2672,6 +2673,42 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
         (await korev.api.getState()).workspaces[0].sessions[0].title ===
         'Finding the README as Team',
     );
+  });
+
+  function claudeLoginModels(state: AppState) {
+    const claude = state.agents.find((entry) => entry.agent === 'claude');
+    return (claude?.models ?? []).map((model) => model.id);
+  }
+
+  it('lists the models each Claude account can use', async () => {
+    const team = await addTeamAccount();
+    await waitFor(
+      async () => claudeLoginModels(await korev.api.getState()).length > 0,
+    );
+
+    const state = await korev.api.getState();
+    expect(claudeLoginModels(state)).not.toContain(MYTHOS);
+    expect(
+      state.claudeAccountModels[team.id].map((model) => model.id),
+    ).toContain(MYTHOS);
+  });
+
+  it('moves a chat to the default model when its new account cannot use its model', async () => {
+    const team = await addTeamAccount();
+    const workspace = await createWorkspace();
+    const sessionId = workspace.sessions[0].id;
+    await waitFor(
+      async () => claudeLoginModels(await korev.api.getState()).length > 0,
+    );
+    await korev.api.updateSession(sessionId, {
+      claudeAccount: team.id,
+      model: MYTHOS,
+    });
+
+    await korev.api.updateSession(sessionId, { claudeAccount: null });
+
+    const { settings, workspaces } = await korev.api.getState();
+    expect(workspaces[0].sessions[0].model).toBe(settings.defaultModels.claude);
   });
 
   it('refuses a Claude account token that claude setup-token did not print', async () => {

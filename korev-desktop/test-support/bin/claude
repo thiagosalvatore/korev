@@ -12,6 +12,13 @@ case " $* " in
 esac
 [ -d .context ] && echo "$*" > .context/claude-args
 IFS= read -r message
+case "$message" in
+  *'"subtype":"initialize"'*)
+    mythos=''
+    [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && mythos=',{"value":"claude-mythos-1","resolvedModel":"claude-mythos-1","displayName":"Mythos 1"}'
+    echo '{"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"models":[{"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus 5.5"},{"value":"sonnet","resolvedModel":"claude-sonnet-5-5","displayName":"Sonnet 5.5"}'"$mythos"']}}}'
+    exit 0 ;;
+esac
 echo '{"type":"system","subtype":"init","session_id":"fake-session"}'
 echo '{"type":"user","message":{"role":"user","content":"ack"}}'
 case "$message" in

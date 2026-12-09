@@ -1086,6 +1086,7 @@ export interface AppState {
   planLimits: PlanLimits;
   spotlights: Record<string, string>;
   agents: AgentAvailability[];
+  claudeAccountModels: Record<string, AgentModel[]>;
   editors: EditorApp[];
   remote: RemoteStatus;
   dictation: DictationStatus;
@@ -1151,6 +1152,26 @@ export function chatClaudeAccount(
   return session.claudeAccount === undefined
     ? settings.claudeAccount
     : session.claudeAccount;
+}
+
+export function accountModels(
+  state: Pick<AppState, 'agents' | 'claudeAccountModels'>,
+  agent: AgentKind,
+  claudeAccount: string | null,
+): AgentModel[] {
+  const login =
+    state.agents.find((entry) => entry.agent === agent)?.models ?? [];
+  if (agent !== 'claude' || !claudeAccount) return login;
+  return state.claudeAccountModels[claudeAccount] ?? login;
+}
+
+export function offeredModel(
+  models: readonly AgentModel[],
+  preferred: readonly string[],
+): string {
+  const offered = models.map((model) => model.id);
+  if (!offered.length) return preferred[0];
+  return preferred.find((id) => offered.includes(id)) ?? offered[0];
 }
 
 export function planLimitsKey(

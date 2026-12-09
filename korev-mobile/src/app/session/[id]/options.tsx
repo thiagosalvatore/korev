@@ -14,6 +14,7 @@ import { modelChoices } from '../../../../../korev-desktop/src/shared/format';
 import {
   AGENT_FEATURES,
   AGENT_LABELS,
+  chatClaudeAccount,
   effortLevels,
   loadoutKey,
   STOP_BEFORE_SWITCHING,
@@ -109,7 +110,11 @@ export default function ChatOptionsSheet() {
 
   const running = state.runningSessions.includes(session.id);
   const currentModel = loadoutKey(session.agent, session.model);
-  const choices = modelChoices(state, session.agent);
+  const choices = modelChoices(
+    state,
+    session.agent,
+    chatClaudeAccount(session, state.settings),
+  );
   const efforts = effortLevels(session.agent, choices, session.model);
 
   function chooseModel(choice: ModelChoice) {

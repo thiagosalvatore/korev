@@ -215,6 +215,65 @@ describe('detectAgents', () => {
   });
 });
 
+describe('detecting Claude models', () => {
+  const INITIALIZE =
+    'claude -p --input-format stream-json --output-format stream-json --verbose';
+  const EFFORTS = ['low', 'high'];
+
+  it('lists the models Claude Code offers to the account', async () => {
+    const reply = {
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: 'models',
+        response: {
+          models: [
+            {
+              value: 'default',
+              resolvedModel: 'claude-opus-5-5',
+              displayName: 'Default (recommended)',
+            },
+            {
+              value: 'opus',
+              resolvedModel: 'claude-opus-5-5',
+              displayName: 'Opus 5.5',
+              supportedEffortLevels: EFFORTS,
+            },
+            {
+              value: 'claude-mythos-1',
+              resolvedModel: 'claude-mythos-1',
+              displayName: 'Mythos 1',
+            },
+          ],
+        },
+      },
+    };
+    const agents = await detectAgents(
+      runnerWith({
+        ...CLAUDE_SIGNED_IN,
+        [INITIALIZE]: {
+          stdout: `{"type":"system","subtype":"hook_started"}\n${JSON.stringify(reply)}\n`,
+        },
+      }),
+      {},
+    );
+
+    expect(detected(agents, 'claude')?.models).toEqual([
+      { id: 'claude-opus-5-5', label: 'Opus 5.5', efforts: EFFORTS },
+      { id: 'claude-mythos-1', label: 'Mythos 1' },
+    ]);
+  });
+
+  it('falls back to the known models when Claude Code sends no list', async () => {
+    const agents = await detectAgents(
+      runnerWith({ ...CLAUDE_SIGNED_IN, [INITIALIZE]: { stdout: 'oops' } }),
+      {},
+    );
+
+    expect(detected(agents, 'claude')?.models).toEqual(CLAUDE_MODELS);
+  });
+});
+
 describe('detecting opencode', () => {
   it('is ready without a login, because its free models need none', async () => {
     const agents = await detectAgents(runnerWith(OPENCODE_INSTALLED), {});

@@ -822,6 +822,7 @@ export function demoWorld(now: number): DemoWorld {
         models: CLAUDE_MODELS,
       },
     ],
+    claudeAccountModels: {},
     editors: [],
     remote: { address: null, devices: [], loginUrl: null, error: null },
     dictation: { status: 'ready' },

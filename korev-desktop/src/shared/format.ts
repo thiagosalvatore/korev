@@ -1,5 +1,7 @@
 import {
+  accountModels,
   AGENT_LABELS,
+  chatClaudeAccount,
   isAgentReady,
   loadoutKey,
   type AgentKind,
@@ -65,10 +67,12 @@ export function formatTokens(tokens: number): string {
 
 export function modelLabel(
   state: AppState,
-  session: Pick<ChatSession, 'agent' | 'model'>,
+  session: Pick<ChatSession, 'agent' | 'model' | 'claudeAccount'>,
 ): string {
-  const agent = state.agents.find((entry) => entry.agent === session.agent);
-  const model = agent?.models.find((entry) => entry.id === session.model);
+  const account = chatClaudeAccount(session, state.settings);
+  const model = accountModels(state, session.agent, account).find(
+    (entry) => entry.id === session.model,
+  );
   return model?.label ?? (session.model || AGENT_LABELS[session.agent]);
 }
 
@@ -96,19 +100,24 @@ export function dirName(path: string): string {
 export function modelChoices(
   state: AppState,
   current: AgentKind,
+  claudeAccount = state.settings.claudeAccount,
 ): ModelChoice[] {
   return state.agents
     .filter((entry) => isAgentReady(entry) || entry.agent === current)
     .flatMap((entry) =>
-      entry.models.map((model) => ({ ...model, agent: entry.agent })),
+      accountModels(state, entry.agent, claudeAccount).map((model) => ({
+        ...model,
+        agent: entry.agent,
+      })),
     );
 }
 
 export function loadoutChoices(
   state: AppState,
   current: AgentKind,
+  claudeAccount = state.settings.claudeAccount,
 ): ModelChoice[] {
-  const choices = modelChoices(state, current);
+  const choices = modelChoices(state, current, claudeAccount);
   return state.settings.loadout.flatMap((key) =>
     choices.filter((choice) => loadoutKey(choice.agent, choice.id) === key),
   );
