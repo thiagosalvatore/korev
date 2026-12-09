@@ -18,6 +18,17 @@ const state = {
       sessions: [{ id: 's1', title: 'Fix login' }],
       prs: [{ url: 'https://github.com/acme/web/pull/292', sessionId: 's1' }],
     },
+    {
+      id: 'w2',
+      repoId: 'r1',
+      name: 'signup-2-9-2',
+      label: null,
+      branch: 'signup-2-9-2',
+      createdAt: '2026-01-02T00:00:00Z',
+      archivedAt: null,
+      sessions: [{ id: 's2', title: 'Fix signup' }],
+      prs: [{ url: 'https://github.com/acme/web/pull/2920', sessionId: 's2' }],
+    },
   ],
   askChats: [],
   agents: [],
@@ -57,6 +68,16 @@ describe('CommandPalette', () => {
     render(<CommandPalette state={state} />);
     search('#292');
     expect(screen.getByRole('option', { name: /login-page/ })).toBeTruthy();
+  });
+
+  it('shows only workspaces whose PR has exactly that number', () => {
+    render(<CommandPalette state={state} />);
+    for (const query of ['#292', '292']) {
+      search(query);
+      expect(
+        screen.getAllByRole('option').map((option) => option.textContent),
+      ).toEqual([expect.stringContaining('login-page')]);
+    }
   });
 
   it('opens the chat whose history mentions the query', async () => {

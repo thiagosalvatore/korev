@@ -36,6 +36,7 @@ import {
   toggleHandsFree,
 } from './actions';
 import { fuzzyRank } from '../shared/fuzzy';
+import { prNumberOf, prNumberQuery } from '../shared/pr-links';
 import { api } from './bridge';
 import { fileName, timeAgo } from '../shared/format';
 import { workspaceLabel } from '../shared/workspaces';
@@ -49,18 +50,13 @@ interface PaletteItem {
   icon: IconName;
   hint?: string;
   section: string;
+  prNumbers?: string[];
   run: () => void;
 }
 
 const RESULT_LIMIT = 40;
 const CHAT_SEARCH_DELAY_MS = 150;
 const CHAT_SEARCH_MIN_CHARS = 2;
-
-function prNumbers(workspace: Workspace): string {
-  return workspace.prs
-    .map((pr) => ` · #${pr.url.slice(pr.url.lastIndexOf('/') + 1)}`)
-    .join('');
-}
 
 function paletteItems(
   state: AppState,
@@ -74,17 +70,20 @@ function paletteItems(
   const workspaces = state.workspaces
     .slice()
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(
-      (ws): PaletteItem => ({
+    .map((ws): PaletteItem => {
+      const prNumbers = ws.prs.map((pr) => prNumberOf(pr.url));
+      const prRefs = prNumbers.map((number) => ` · #${number}`).join('');
+      return {
         id: `ws:${ws.id}`,
         label: ws.branch,
-        detail: `${repoName(ws.repoId)} · ${workspaceLabel(ws)}${prNumbers(ws)}${ws.archivedAt ? ' · archived' : ''} · ${timeAgo(ws.createdAt)}`,
+        detail: `${repoName(ws.repoId)} · ${workspaceLabel(ws)}${prRefs}${ws.archivedAt ? ' · archived' : ''} · ${timeAgo(ws.createdAt)}`,
         icon: ws.archivedAt ? 'archive' : 'git-branch',
         section: 'Workspaces',
+        prNumbers,
         run: () =>
           ws.archivedAt ? void restoreWorkspace(ws) : selectWorkspace(ws.id),
-      }),
-    );
+      };
+    });
   const actions: PaletteItem[] = [
     {
       id: 'new-ws',
@@ -395,6 +394,12 @@ export function CommandPalette({ state }: { state: AppState }) {
   );
   const results = useMemo(() => {
     if (!query.trim()) return items.slice(0, RESULT_LIMIT);
+    const prNumber = open === 'files' ? null : prNumberQuery(query);
+    if (prNumber)
+      return [
+        ...items.filter((item) => item.prNumbers?.includes(prNumber)),
+        ...chatItems(state, chatMatches),
+      ];
     const byKey = new Map(
       items.map((item) => [`${item.label} ${item.detail ?? ''}`, item]),
     );
@@ -403,7 +408,7 @@ export function CommandPalette({ state }: { state: AppState }) {
       ...ranked.flatMap((key) => byKey.get(key) ?? []),
       ...chatItems(state, chatMatches),
     ];
-  }, [items, query, state, chatMatches]);
+  }, [items, query, open, state, chatMatches]);
 
   useEffect(() => {
     if (!open) return;

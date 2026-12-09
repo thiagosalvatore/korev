@@ -1569,7 +1569,9 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     korev = await openKorev();
 
     expect(await korev.api.searchChats('WEB/PULL/292')).toEqual(found);
+    expect(await korev.api.searchChats('292')).toEqual(found);
     expect(await korev.api.searchChats('#29')).toEqual([]);
+    expect(await korev.api.searchChats('29')).toEqual([]);
   });
 
   it('returns before the worktree exists, then names it from the task and sends the task', async () => {
