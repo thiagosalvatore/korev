@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPrUrl, splitPrRefs } from './pr-links';
+import { isPrUrl, prNumberQuery, splitPrRefs } from './pr-links';
 
 const REPO_URL = 'https://github.com/posthog/korev';
 
@@ -33,6 +33,18 @@ describe('splitPrRefs', () => {
       expect(splitPrRefs(text, REPO_URL)).toEqual([text]);
     },
   );
+});
+
+describe('prNumberQuery', () => {
+  it.each([
+    ['#292', '292'],
+    [' 292 ', '292'],
+    ['#29a', null],
+    ['pr 292', null],
+    ['#', null],
+  ])('reads %j as %j', (query, number) => {
+    expect(prNumberQuery(query)).toBe(number);
+  });
 });
 
 describe('isPrUrl', () => {

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { planFileName } from '../shared/message';
+import { prNumberQuery } from '../shared/pr-links';
 import { workspaceLabel } from '../shared/workspaces';
 import {
   chatClaudeAccount,
@@ -332,12 +333,11 @@ const CHAT_MATCH_LIMIT = 20;
 // The row cuts the snippet off at its end, so keep the match near its start.
 const SNIPPET_CHARS_BEFORE = 20;
 const SNIPPET_CHARS_AFTER = 80;
-const PR_NUMBER_QUERY = /^#(\d+)$/;
 
 // Agents mostly link a PR by its URL, so `#292` also finds `.../pull/292`.
 function searchPattern(query: string): RegExp {
-  const pr = PR_NUMBER_QUERY.exec(query);
-  if (pr) return new RegExp(`(?:#|/pull/)${pr[1]}(?!\\d)`);
+  const pr = prNumberQuery(query);
+  if (pr) return new RegExp(`(?:#|/pull/)${pr}(?!\\d)`);
   return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 }
 
