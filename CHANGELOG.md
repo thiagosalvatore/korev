@@ -4,9 +4,17 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-09
+
+A Claude chat now lists the models of its own account, and searching ⌘K for a PR number shows only that PR.
+
 ### New
 
 - **Models for each Claude account.** A Claude chat now lists the models that its account can use, so a model that only your team account has, such as a Mythos model, shows up when the chat uses that account. If you switch a chat to an account that cannot use its model, the chat moves to that account's default model.
+
+### Fixed
+
+- Searching ⌘K for a PR number, such as `#292` or `292`, now shows only the workspaces whose pull request has exactly that number. Before, it also showed workspaces whose name or PR only had those digits somewhere, such as PR #2920.
 
 ## [0.47.1] - 2026-12-08
 
