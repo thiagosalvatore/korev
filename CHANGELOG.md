@@ -4,9 +4,19 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-10
+
+The desktop chat now folds the agent's steps into one line, a workspace can stop tracking a pull request, and reviews can use another Claude account.
+
 ### New
 
+- **Agent activity folds into one line.** In the desktop chat, each run of tool calls, thinking and todos now shows as one line, such as "Explored 1 file, edited 2 files, ran 1 command". Click the line to see the steps. While the agent works, the line shows the current step and the todo list stays visible. To show only messages, set **Settings → Chat → Agent activity** to **Hidden**.
+- **Stop tracking a pull request.** The menu next to the PR number in the workspace header now has **Stop tracking #N**. Use it when a workspace shows a pull request that is not its own. Ask Korev and your terminal can do the same with `korev prs untrack`.
 - **A Claude account for reviews and explanations.** **Settings → Pull requests → Review model** and **Explain model** now have a Claude account choice once you have added a Claude account. For example, you can code on your personal account and review on your team account with a Mythos model. The model list shows the models of the account you pick.
+
+### Fixed
+
+- A workspace now tracks only the pull requests it opened on its own branches. Before, a coordinator also tracked its workers' pull requests, and an agent that only read a link to a teammate's new pull request tracked it too. The workspace then showed their checks and stayed open until they merged.
 
 ## [0.48.0] - 2026-12-09
 
