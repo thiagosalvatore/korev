@@ -726,6 +726,7 @@ export interface Settings {
   briefingLanguage: string;
   autoRenameBranches: boolean;
   queueWhileRunning: boolean;
+  chatActivity: ChatActivity;
   deleteBranchOnArchive: boolean;
   archiveOnMerge: boolean;
   archiveReviews: boolean;
@@ -759,6 +760,8 @@ export interface Settings {
 export type ReReviews = 'off' | 'check' | 'approve';
 
 export type CreatePrWith = 'korev' | 'claude-ship';
+
+export type ChatActivity = 'collapsed' | 'hidden';
 
 export type ReviewReplies = 'none' | 'reply' | 'reply-and-resolve' | 'custom';
 

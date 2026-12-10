@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dateTime } from '../../shared/format';
-import type { ChatItem } from '../../shared/model';
+import type { ChatActivity, ChatItem } from '../../shared/model';
 import { Transcript } from './Transcript';
 
 afterEach(cleanup);
@@ -19,24 +19,64 @@ function tool(id: string, name: string, parentToolId?: string): ChatItem {
   };
 }
 
+function renderItems(items: ChatItem[], activity: ChatActivity = 'collapsed') {
+  render(
+    <Transcript
+      sessionId="session-1"
+      items={items}
+      running={false}
+      activity={activity}
+      empty={null}
+      onRevert={vi.fn()}
+      onRespond={vi.fn()}
+      onRetry={vi.fn()}
+      onOpenTurnFile={vi.fn()}
+    />,
+  );
+}
+
+const TURN: ChatItem[] = [
+  { id: 'assistant-1', kind: 'assistant', text: 'Looking around.' },
+  { id: 'thinking-1', kind: 'thinking', text: 'Which file?' },
+  tool('tool-1', 'Read'),
+  tool('tool-2', 'Bash'),
+  { id: 'assistant-2', kind: 'assistant', text: 'All done.' },
+];
+
 describe('Transcript', () => {
-  it('folds sub-agent tool calls under their Task until opened', () => {
-    render(
-      <Transcript
-        sessionId="session-1"
-        items={[
-          tool('task-1', 'Task'),
-          tool('sub-1', 'Grep', 'task-1'),
-          tool('sub-2', 'Bash', 'task-1'),
-        ]}
-        running={false}
-        empty={null}
-        onRevert={vi.fn()}
-        onRespond={vi.fn()}
-        onRetry={vi.fn()}
-        onOpenTurnFile={vi.fn()}
-      />,
+  it('folds a run of tool calls and thinking into one line until opened', () => {
+    renderItems(TURN);
+
+    expect(screen.getByText('Looking around.')).toBeTruthy();
+    expect(screen.getByText('All done.')).toBeTruthy();
+    expect(screen.queryByText('Bash')).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Explored 1 file, ran 1 command/,
+      }),
     );
+
+    expect(screen.getByText('Read')).toBeTruthy();
+    expect(screen.getByText('Bash')).toBeTruthy();
+    expect(screen.getByText('Thinking')).toBeTruthy();
+  });
+
+  it('hides agent activity but keeps the messages', () => {
+    renderItems(TURN, 'hidden');
+
+    expect(screen.getByText('Looking around.')).toBeTruthy();
+    expect(screen.getByText('All done.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Explored/ })).toBeNull();
+  });
+
+  it('folds sub-agent tool calls under their Task until opened', () => {
+    renderItems([
+      tool('task-1', 'Task'),
+      tool('sub-1', 'Grep', 'task-1'),
+      tool('sub-2', 'Bash', 'task-1'),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /Used 1 tool/ }));
 
     expect(screen.getByText('Task')).toBeTruthy();
     expect(screen.queryByText('Grep')).toBeNull();

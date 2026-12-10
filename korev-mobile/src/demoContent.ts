@@ -253,6 +253,7 @@ const SETTINGS: Settings = {
   briefingLanguage: SYSTEM_BRIEFING_LANGUAGE,
   autoRenameBranches: true,
   queueWhileRunning: true,
+  chatActivity: 'collapsed',
   deleteBranchOnArchive: false,
   archiveOnMerge: false,
   archiveReviews: false,

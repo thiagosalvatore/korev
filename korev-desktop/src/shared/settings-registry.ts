@@ -256,6 +256,19 @@ export const SETTING_DEFINITIONS = {
       control: 'switch',
     },
   },
+  chatActivity: {
+    default: 'collapsed',
+    options: [
+      { value: 'collapsed', label: 'Collapsed' },
+      { value: 'hidden', label: 'Hidden' },
+    ],
+    row: {
+      label: 'Agent activity',
+      description:
+        "Collapsed folds each run of tool calls, thinking and todos into one line. Click the line to see them. Hidden shows only the messages, permission requests and the turn's result.",
+      control: 'select',
+    },
+  },
   deleteBranchOnArchive: {
     default: false,
     row: {

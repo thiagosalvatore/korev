@@ -330,6 +330,7 @@ export function ChatView({
           sessionId={session.id}
           items={sent}
           running={running}
+          activity={state.settings.chatActivity}
           empty={
             empty ??
             (workspace ? (
