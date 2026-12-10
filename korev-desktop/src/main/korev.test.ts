@@ -2770,6 +2770,48 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(workspaces[0].sessions[0].model).toBe(settings.defaultModels.claude);
   });
 
+  it('starts reviews on the Claude account picked for the review model', async () => {
+    const team = await addTeamAccount();
+    await korev.api.updateSettings({
+      reviewModel: {
+        agent: 'claude',
+        model: MYTHOS,
+        effort: 'high',
+        claudeAccount: team.id,
+      },
+    });
+    const workspace = await createWorkspace();
+
+    const review = await korev.api.startReview(workspace.id);
+
+    if (!review.ok) throw new Error(review.message);
+    const state = await korev.api.getState();
+    expect(
+      state.workspaces[0].sessions.find((entry) => entry.id === review.value),
+    ).toMatchObject({ model: MYTHOS, claudeAccount: team.id });
+  });
+
+  it('moves the review model off a Claude account when the account is removed', async () => {
+    const team = await addTeamAccount();
+    await waitFor(
+      async () => claudeLoginModels(await korev.api.getState()).length > 0,
+    );
+    await korev.api.updateSettings({
+      reviewModel: {
+        agent: 'claude',
+        model: MYTHOS,
+        effort: 'high',
+        claudeAccount: team.id,
+      },
+    });
+
+    await korev.api.removeClaudeAccount(team.id);
+
+    const { settings } = await korev.api.getState();
+    expect(settings.reviewModel).not.toHaveProperty('claudeAccount');
+    expect(settings.reviewModel?.model).toBe(settings.defaultModels.claude);
+  });
+
   it('refuses a Claude account token that claude setup-token did not print', async () => {
     const added = await korev.api.addClaudeAccount('Team', 'sk-ant-api03-key');
 

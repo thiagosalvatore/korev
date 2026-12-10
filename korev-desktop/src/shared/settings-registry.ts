@@ -54,7 +54,8 @@ function isModelSetting(value: unknown) {
     isRecord(value) &&
     AGENT_KINDS.includes(value.agent as AgentKind) &&
     isString(value.model) &&
-    isString(value.effort)
+    isString(value.effort) &&
+    (value.claudeAccount === undefined || isNullOrString(value.claudeAccount))
   );
 }
 

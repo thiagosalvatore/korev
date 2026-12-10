@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **A Claude account for reviews and explanations.** **Settings → Pull requests → Review model** and **Explain model** now have a Claude account choice once you have added a Claude account. For example, you can code on your personal account and review on your team account with a Mythos model. The model list shows the models of the account you pick.
+
 ## [0.48.0] - 2026-12-09
 
 A Claude chat now lists the models of its own account, and searching ⌘K for a PR number shows only that PR.

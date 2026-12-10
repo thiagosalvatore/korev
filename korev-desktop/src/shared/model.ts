@@ -775,6 +775,7 @@ export interface ModelSetting {
   agent: AgentKind;
   model: string;
   effort: string;
+  claudeAccount?: string | null;
 }
 
 export interface ClaudeAccount {
@@ -1173,6 +1174,19 @@ export function offeredModel(
   const offered = models.map((model) => model.id);
   if (!offered.length) return preferred[0];
   return preferred.find((id) => offered.includes(id)) ?? offered[0];
+}
+
+export function fitModel(
+  models: readonly AgentModel[],
+  { agent, model, effort }: Pick<ModelSetting, 'agent' | 'model' | 'effort'>,
+  defaultModel: string,
+): Pick<ModelSetting, 'model' | 'effort'> {
+  const fitted = offeredModel(models, [model, defaultModel]);
+  if (!models.length) return { model: fitted, effort };
+  return {
+    model: fitted,
+    effort: supportedEffort(agent, models, fitted, effort),
+  };
 }
 
 export function planLimitsKey(

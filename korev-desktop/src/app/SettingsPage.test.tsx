@@ -76,6 +76,54 @@ describe('Agents settings', () => {
     ]);
   });
 
+  it('runs reviews on a picked Claude account and offers its models', () => {
+    const reviewModel = {
+      agent: 'claude' as const,
+      model: 'claude-opus-5-5',
+      effort: 'high',
+    };
+    const withTeam = (claudeAccount?: string): AppState => ({
+      ...STATE,
+      claudeAccountModels: {
+        team: [{ id: 'claude-mythos-1', label: 'Mythos 1' }],
+      },
+      settings: {
+        ...STATE.settings,
+        claudeAccounts: [{ id: 'team', name: 'Team' }],
+        reviewModel: { ...reviewModel, claudeAccount },
+      },
+    });
+    const { rerender } = render(
+      <SettingsPage state={withTeam()} section="pull-requests" />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Review model account'), {
+      target: { value: 'team' },
+    });
+    fireEvent.change(screen.getByLabelText('Review model account'), {
+      target: { value: 'login' },
+    });
+    rerender(<SettingsPage state={withTeam('team')} section="pull-requests" />);
+
+    expect(window.korev.call).toHaveBeenCalledWith('updateSettings', [
+      {
+        reviewModel: {
+          ...reviewModel,
+          model: 'claude-mythos-1',
+          claudeAccount: 'team',
+        },
+      },
+    ]);
+    expect(window.korev.call).toHaveBeenCalledWith('updateSettings', [
+      { reviewModel: { ...reviewModel, claudeAccount: null } },
+    ]);
+    expect(
+      within(screen.getByLabelText('Review model'))
+        .getAllByRole('option')
+        .map((option) => option.getAttribute('value')),
+    ).toContain('claude:claude-mythos-1');
+  });
+
   it('offers the languages of the voices on this Mac for the audio briefing', () => {
     render(<SettingsPage state={STATE} section="pull-requests" />);
     const select = screen.getByLabelText('Audio briefing language');
