@@ -1,9 +1,5 @@
-import { fileName } from '../../../korev-desktop/src/shared/format';
-import {
-  isSubagentTool,
-  type ChatItem,
-  type Todo,
-} from '../../../korev-desktop/src/shared/model';
+import { fileName } from './format';
+import { isSubagentTool, type ChatItem, type Todo } from './model';
 
 type ItemOf<K extends ChatItem['kind']> = Extract<ChatItem, { kind: K }>;
 export type ToolItem = ItemOf<'tool'>;
