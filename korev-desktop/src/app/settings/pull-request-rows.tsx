@@ -2,18 +2,94 @@ import { Select } from '../../design-system';
 import { SYSTEM_BRIEFING_LANGUAGE } from '../../shared/explainer';
 import { modelChoices } from '../../shared/format';
 import {
+  accountModels,
   AGENT_LABELS,
+  chatClaudeAccount,
+  DEFAULT_CLAUDE_ACCOUNT,
   effortLevels,
+  fitModel,
   loadoutKey,
   type AppState,
+  type ModelSetting,
 } from '../../shared/model';
 import { settingRow } from '../../shared/settings-registry';
+import {
+  accountName,
+  CLAUDE_LOGIN_LABEL,
+  LOGIN_ITEM_ID,
+} from '../chat/ClaudeAccountPicker';
 import { languageName, useVoiceLanguages } from '../explainer/speech';
-import { Row, update } from './controls';
+import { BlockRow, Row, update } from './controls';
 
 const SAME_AS_CHATS = '';
 
 type ModelSettingKey = 'reviewModel' | 'explainModel';
+
+function accountValue(claudeAccount: string | null | undefined): string {
+  if (claudeAccount === undefined) return DEFAULT_CLAUDE_ACCOUNT;
+  return claudeAccount ?? LOGIN_ITEM_ID;
+}
+
+function accountOfValue(value: string): string | null | undefined {
+  if (value === DEFAULT_CLAUDE_ACCOUNT) return undefined;
+  return value === LOGIN_ITEM_ID ? null : value;
+}
+
+function TaskAccount({
+  state,
+  label,
+  current,
+  onChange,
+}: {
+  state: AppState;
+  label: string;
+  current: ModelSetting;
+  onChange: (setting: ModelSetting) => void;
+}) {
+  const { settings } = state;
+  if (current.agent !== 'claude' || !settings.claudeAccounts.length)
+    return null;
+  return (
+    <Select
+      ariaLabel={`${label} account`}
+      className="w-40"
+      options={[
+        {
+          value: DEFAULT_CLAUDE_ACCOUNT,
+          label: `Default (${accountName(settings, settings.claudeAccount)})`,
+        },
+        { value: LOGIN_ITEM_ID, label: CLAUDE_LOGIN_LABEL },
+        ...settings.claudeAccounts.map((account) => ({
+          value: account.id,
+          label: account.name,
+        })),
+      ]}
+      value={accountValue(current.claudeAccount)}
+      onChange={(value) => onChange(onAccount(state, current, value))}
+    />
+  );
+}
+
+function onAccount(
+  state: AppState,
+  current: ModelSetting,
+  value: string,
+): ModelSetting {
+  const claudeAccount = accountOfValue(value);
+  const account = chatClaudeAccount(
+    { agent: current.agent, claudeAccount },
+    state.settings,
+  );
+  return {
+    ...current,
+    claudeAccount,
+    ...fitModel(
+      accountModels(state, current.agent, account),
+      current,
+      state.settings.defaultModels[current.agent],
+    ),
+  };
+}
 
 function TaskModel({
   state,
@@ -25,23 +101,29 @@ function TaskModel({
   const { label, description } = settingRow(setting);
   const { defaultAgent, defaultEffort } = state.settings;
   const current = state.settings[setting];
-  const choices = modelChoices(state, current?.agent ?? defaultAgent);
+  const choices = modelChoices(
+    state,
+    current?.agent ?? defaultAgent,
+    current?.claudeAccount,
+  );
+  const save = (value: ModelSetting | null) => update({ [setting]: value });
   const choose = (key: string) => {
     const choice = choices.find(
       (entry) => loadoutKey(entry.agent, entry.id) === key,
     );
-    update({
-      [setting]: choice
+    save(
+      choice
         ? {
             agent: choice.agent,
             model: choice.id,
             effort: defaultEffort[choice.agent],
+            claudeAccount: current?.claudeAccount,
           }
         : null,
-    });
+    );
   };
   return (
-    <Row title={label} description={description}>
+    <BlockRow title={label} description={description}>
       <div className="flex gap-2">
         <Select
           ariaLabel={label}
@@ -59,16 +141,24 @@ function TaskModel({
           onChange={choose}
         />
         {current ? (
-          <Select
-            ariaLabel={`${label} effort`}
-            className="w-28"
-            options={[...effortLevels(current.agent, choices, current.model)]}
-            value={current.effort}
-            onChange={(effort) => update({ [setting]: { ...current, effort } })}
-          />
+          <>
+            <TaskAccount
+              state={state}
+              label={label}
+              current={current}
+              onChange={save}
+            />
+            <Select
+              ariaLabel={`${label} effort`}
+              className="w-28"
+              options={[...effortLevels(current.agent, choices, current.model)]}
+              value={current.effort}
+              onChange={(effort) => save({ ...current, effort })}
+            />
+          </>
         ) : null}
       </div>
-    </Row>
+    </BlockRow>
   );
 }
 

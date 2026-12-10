@@ -103,7 +103,7 @@ const FEATURES: [LucideIcon, string, string][] = [
   [
     UsersRound,
     'Claude accounts',
-    'Add your personal and team Claude subscriptions. Pick the account for one chat, or switch every chat when an account runs out of usage. Each chat lists the models its account can use.',
+    'Add your personal and team Claude subscriptions. Pick the account for one chat, or switch every chat when an account runs out of usage. Each chat lists the models its account can use, and reviews can run on their own account.',
   ],
 ];
 

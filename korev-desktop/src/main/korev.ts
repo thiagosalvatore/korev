@@ -27,7 +27,8 @@ import {
   type PlanLane,
   planLanes,
   keepsPrReady,
-  offeredModel,
+  fitModel,
+  type ModelSetting,
   prProblems,
   type PromptKind,
   type PrProblem,
@@ -39,7 +40,6 @@ import {
   type Result,
   type SendOptions,
   type Settings,
-  supportedEffort,
   type Workspace,
   type WorkspaceRuntime,
   type WorkspaceSource,
@@ -1463,22 +1463,18 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     );
   }
 
-  function fitChatModel(session: ChatSession) {
-    if (session.agent !== 'claude') return;
+  function fitModelToAccount(session: ChatSession | ModelSetting | null) {
+    if (session?.agent !== 'claude') return;
     const { settings } = store.state;
     const account = chatClaudeAccount(session, settings);
-    const models = ctx.agentModels(session.agent, account);
-    session.model = offeredModel(models, [
-      session.model,
-      settings.defaultModels[session.agent],
-    ]);
-    if (models.length)
-      session.effort = supportedEffort(
-        session.agent,
-        models,
-        session.model,
-        session.effort,
-      );
+    Object.assign(
+      session,
+      fitModel(
+        ctx.agentModels(session.agent, account),
+        session,
+        settings.defaultModels[session.agent],
+      ),
+    );
   }
 
   function fitModelsToAccounts() {
@@ -1488,7 +1484,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       agents,
       (entry) => ctx.agentModels(entry.agent, settings.claudeAccount),
     );
-    for (const session of allSessions()) fitChatModel(session);
+    for (const session of allSessions()) fitModelToAccount(session);
   }
 
   async function updateSettings(patch: Partial<Settings>) {
@@ -1925,7 +1921,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         delete session.claudeAccount;
       else if (patch.claudeAccount !== undefined)
         session.claudeAccount = patch.claudeAccount;
-      if (patch.claudeAccount !== undefined) fitChatModel(session);
+      if (patch.claudeAccount !== undefined) fitModelToAccount(session);
       store.save();
       ctx.emitState();
     },
@@ -2126,9 +2122,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return ok(account);
     },
     async removeClaudeAccount(accountId) {
-      const { claudeAccounts, claudeAccount } = store.state.settings;
-      for (const session of allSessions())
-        if (session.claudeAccount === accountId) delete session.claudeAccount;
+      const { claudeAccounts, claudeAccount, reviewModel, explainModel } =
+        store.state.settings;
+      const tasksOnAccount = [reviewModel, explainModel].filter(
+        (task) => task?.claudeAccount === accountId,
+      );
+      for (const usesAccount of [...allSessions(), ...tasksOnAccount])
+        if (usesAccount?.claudeAccount === accountId)
+          delete usesAccount.claudeAccount;
       delete claudeAccountModels[accountId];
       await updateSettings({
         claudeAccounts: claudeAccounts.filter(
@@ -2136,6 +2137,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         ),
         claudeAccount: claudeAccount === accountId ? null : claudeAccount,
       });
+      for (const task of tasksOnAccount) fitModelToAccount(task);
+      store.save();
+      ctx.emitState();
       await ctx.claudeTokens.remove(accountId);
     },
     remotePairing: () => deps.remote.pairing(),

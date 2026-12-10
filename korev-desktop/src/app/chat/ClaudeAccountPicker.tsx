@@ -10,9 +10,12 @@ import { Menu } from '../ui/Menu';
 import { CHIP } from './ComposerToolbar';
 
 export const CLAUDE_LOGIN_LABEL = 'Claude login';
-const LOGIN_ITEM_ID = 'login';
+export const LOGIN_ITEM_ID = 'login';
 
-function accountName(settings: Settings, accountId: string | null): string {
+export function accountName(
+  settings: Settings,
+  accountId: string | null,
+): string {
   return (
     settings.claudeAccounts.find((account) => account.id === accountId)?.name ??
     CLAUDE_LOGIN_LABEL
