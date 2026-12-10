@@ -127,6 +127,12 @@ describe('pull request menu', () => {
     expect(items.map(({ id, section }) => ({ id, section }))).toEqual([
       { id: READY_PR.url, section: undefined },
       { id: merged.url, section: 'Merged' },
+      { id: 'stop-tracking', section: 'Wrong pull request?' },
     ]);
+  });
+
+  it('offers only Stop tracking when the workspace has one PR', () => {
+    const items = prMenuItems({} as Workspace, READY_PR, [READY_PR]);
+    expect(items.map(({ id }) => id)).toEqual(['stop-tracking']);
   });
 });

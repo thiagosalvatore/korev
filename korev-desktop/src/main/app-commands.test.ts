@@ -55,6 +55,7 @@ function setup(repoNames = ['web']) {
     label: null,
     archivedAt: null,
     sessions: [session('ws-chat', 'Fix billing')],
+    prs: [{ url: 'https://github.com/acme/web/pull/12', sessionId: null }],
   } as unknown as Workspace;
   const repos = repoNames.map((name) => ({ id: `${name}-id`, name }) as Repo);
   const settings = {
@@ -77,6 +78,7 @@ function setup(repoNames = ['web']) {
   const rerun: string[] = [];
   const reviewed: { repoId: string; prNumber: number }[] = [];
   const created: { repoIds: string[]; task: SendOptions }[] = [];
+  const untracked: { workspaceId: string; url: string }[] = [];
   const workspaceCli = vi.fn(async () => ({ ok: true, output: 'workspace' }));
   const commands = createAppCommands({
     ctx,
@@ -97,6 +99,9 @@ function setup(repoNames = ['web']) {
     rerunReview: async (ask) => {
       rerun.push(ask.id);
       return OK;
+    },
+    untrackPr: async (workspaceId, url) => {
+      untracked.push({ workspaceId, url });
     },
     reviewPullRequest: async (repoId, prNumber) => {
       reviewed.push({ repoId, prNumber });
@@ -123,6 +128,7 @@ function setup(repoNames = ['web']) {
     rerun,
     reviewed,
     created,
+    untracked,
     workspaceCli,
   };
 }
@@ -187,6 +193,27 @@ describe('Korev chat commands', () => {
     expect(archived.ok).toBe(false);
     expect(blocked.ok).toBe(false);
     expect(sent).toEqual([]);
+  });
+
+  it("stops tracking a pull request in a chat's workspace", async () => {
+    const { cli, untracked } = setup();
+
+    const reply = await cli('prs', 'untrack', '--id', 'ws-chat', '--pr', '12');
+
+    expect(reply.ok).toBe(true);
+    expect(untracked).toEqual([
+      { workspaceId: 'ws', url: 'https://github.com/acme/web/pull/12' },
+    ]);
+  });
+
+  it('names the tracked pull requests when the number is not one of them', async () => {
+    const { cli, untracked } = setup();
+
+    const reply = await cli('prs', 'untrack', '--id', 'ws-chat', '--pr', '13');
+
+    expect(reply.ok).toBe(false);
+    expect(reply.output).toContain('#12');
+    expect(untracked).toEqual([]);
   });
 
   it('stops only a chat that is running', async () => {

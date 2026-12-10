@@ -5,6 +5,7 @@ import type {
   SendOptions,
   Workspace,
 } from '../shared/model';
+import { prNumberOf } from '../shared/pr-links';
 import { workspaceLabel } from '../shared/workspaces';
 import {
   USER_CLI_SESSION,
@@ -46,6 +47,10 @@ const KOREV_CHAT_GUIDE = `korev: act on the other chats in Korev.
       requests page. If the pull request already has a review chat, it says
       so: use review rerun on it instead. --repo may be left out when Korev
       has only one repository.
+  korev prs untrack --id <chat id> --pr <number>
+      Stop tracking a pull request in the chat's workspace, when the
+      workspace tracks a pull request that is not its own. Korev does not
+      add it back.
 `;
 
 const USER_GUIDE = `korev: act on your chats in Korev from your own terminal.
@@ -66,6 +71,9 @@ Korev must be open.
       Start a review chat for a pull request, the same as Review on the Pull
       requests page. --repo may be left out when Korev has only one
       repository.
+  korev prs untrack --id <chat id> --pr <number>
+      Stop tracking a pull request in the chat's workspace. Korev does not
+      add it back.
   korev new --task "<task>" [--repo <repository name>]
       Create a workspace and start its agent on the task, with your default
       agent and plan mode. --repo may be left out when Korev has only one
@@ -90,6 +98,7 @@ export interface AppCommandDeps {
     prNumber: number,
   ): Promise<Result<{ askChatId: string }>>;
   createWorkspaces(repoIds: string[], task: SendOptions): Result<Workspace[]>;
+  untrackPr(workspaceId: string, prUrl: string): Promise<void>;
 }
 
 interface OpenChat {
@@ -204,6 +213,38 @@ export function createAppCommands(deps: AppCommandDeps) {
     return done(`Started a review of #${number}. Its chat id is ${chatId}.`);
   };
 
+  function workspaceOfChat(id: string): Workspace {
+    const { session } = chatById(id);
+    const workspace = state().workspaces.find((entry) =>
+      entry.sessions.some((chat) => chat.id === session.id),
+    );
+    if (!workspace)
+      throw new CliError(`${session.title} is not a workspace chat.`);
+    return workspace;
+  }
+
+  function trackedPrList(workspace: Workspace): string {
+    if (!workspace.prs.length) return 'It tracks no pull requests.';
+    const numbers = workspace.prs.map((pr) => `#${prNumberOf(pr.url)}`);
+    return `It tracks ${numbers.join(', ')}.`;
+  }
+
+  const untrackPr: Command = async (_call, args) => {
+    const values = flags(args, { id: 'string', pr: 'string' });
+    const workspace = workspaceOfChat(required(values.id, 'id'));
+    const number = prNumber(required(values.pr, 'pr'));
+    const label = workspaceLabel(workspace);
+    const tracked = workspace.prs.find(
+      (pr) => prNumberOf(pr.url) === String(number),
+    );
+    if (!tracked)
+      throw new CliError(
+        `#${number} is not tracked by ${label}. ${trackedPrList(workspace)}`,
+      );
+    await deps.untrackPr(workspace.id, tracked.url);
+    return done(`Stopped tracking #${number} in ${label}.`);
+  };
+
   const chatCommands: Record<string, Command> = {
     'chats list': async (_call, args) => {
       const values = flags(args, { reviews: 'boolean' });
@@ -238,6 +279,7 @@ export function createAppCommands(deps: AppCommandDeps) {
     },
 
     'review start': startReview,
+    'prs untrack': untrackPr,
   };
 
   const newWorkspace: Command = async (_call, args) => {

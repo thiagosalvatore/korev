@@ -329,6 +329,7 @@ export function demoWorkspace(
     keepPrReady: false,
     prReadyHandled: [],
     prProblemsDismissed: [],
+    untrackedPrs: [],
     awaitsLane: false,
     sessions: [session],
     prs: [],

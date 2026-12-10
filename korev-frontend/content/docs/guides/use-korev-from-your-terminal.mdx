@@ -25,6 +25,7 @@ The link points inside `Korev.app`, so it keeps working after Korev updates.
 | `korev chats stop --id <chat id>`                  | Stops a running chat.                                                                                                                               |
 | `korev review rerun --id <chat id>`                | Asks a review chat to check its pull request again.                                                                                                 |
 | `korev review start --pr <number> [--repo <name>]` | Starts a review chat for a pull request, the same as **Review** on the Pull requests page. Leave out `--repo` when Korev has only one repository.   |
+| `korev prs untrack --id <chat id> --pr <number>`   | Stops tracking a pull request in the chat's workspace. Korev does not add it back.                                                                  |
 | `korev new --task "text" [--repo <name>]`          | Creates a workspace and starts its agent on the task, with your default agent and plan mode. Leave out `--repo` when Korev has only one repository. |
 | `korev help`                                       | Shows these commands.                                                                                                                               |
 

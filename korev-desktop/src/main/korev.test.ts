@@ -1096,6 +1096,24 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await trackedUrls(workspace.id)).toEqual([opened]);
   });
 
+  it('stops tracking a PR, and the branch lookup does not add it back', async () => {
+    const workspace = await createWorkspace();
+    openPr = {
+      number: 7,
+      url: BRANCH_PR_URL,
+      state: 'MERGED',
+      headRefName: workspace.branch,
+    };
+    await korev.api.prStatuses(workspace.id);
+    expect(await trackedUrls(workspace.id)).toEqual([BRANCH_PR_URL]);
+
+    await korev.api.untrackPr(workspace.id, BRANCH_PR_URL);
+    await korev.api.prStatuses(workspace.id);
+
+    expect(await trackedUrls(workspace.id)).toEqual([]);
+    expect((await workspaceState(workspace.id)).runtime.prs).toEqual([]);
+  });
+
   it('archives only once every tracked PR has merged', async () => {
     await korev.api.updateSettings({ archiveOnMerge: true });
     const workspace = await createWorkspace();

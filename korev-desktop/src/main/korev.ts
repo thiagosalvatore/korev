@@ -623,7 +623,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   }
 
   function track(workspace: Workspace, url: string, sessionId: string | null) {
-    if (!url || workspace.prs.some((pr) => pr.url === url)) return;
+    if (!url || workspace.untrackedPrs.includes(url)) return;
+    if (workspace.prs.some((pr) => pr.url === url)) return;
     workspace.prs.push({ url, sessionId });
     store.save();
   }
@@ -641,6 +642,15 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     if (Date.parse(pr.createdAt) < since) return false;
     if (isOtherWorkspaceBranch(workspace, pr.headRefName)) return false;
     return branchExists(git, ctx.repo(workspace.repoId).path, pr.headRefName);
+  }
+
+  async function untrackPr(workspaceId: string, prUrl: string) {
+    const workspace = ctx.workspace(workspaceId);
+    const runtime = ctx.runtime(workspaceId);
+    workspace.prs = workspace.prs.filter((pr) => pr.url !== prUrl);
+    runtime.prs = runtime.prs.filter((pr) => pr.url !== prUrl);
+    workspace.untrackedPrs.push(prUrl);
+    saveAndEmit();
   }
 
   async function trackOpenedPrs(workspaceId: string, links: TurnPrLinks) {
@@ -1164,6 +1174,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     reviewPullRequest,
     createWorkspaces: (repoIds, task) =>
       createWorkspaces(ctx, repoIds, task, chats.send),
+    untrackPr,
   });
 
   function addSession(workspace: Workspace, agent: AgentKind) {
@@ -1767,6 +1778,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         .map((found) => found.key);
       saveAndEmit();
     },
+    untrackPr,
     async renameWorkspace(workspaceId, label) {
       const workspace = ctx.workspace(workspaceId);
       // Linked workspaces show under one name, so they share the label.

@@ -107,6 +107,7 @@ export interface KorevApi {
   setKeepAfterMerge(workspaceId: string, keep: boolean): Promise<void>;
   setKeepPrReady(workspaceId: string, keep: boolean): Promise<void>;
   dismissPrProblems(workspaceId: string): Promise<void>;
+  untrackPr(workspaceId: string, prUrl: string): Promise<void>;
   renameWorkspace(workspaceId: string, label: string): Promise<void>;
   workspaceConfig(workspaceId: string): Promise<RepoConfig>;
   repoConfig(repoId: string): Promise<RepoSettingsView>;
