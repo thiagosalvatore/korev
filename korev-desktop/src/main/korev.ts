@@ -83,6 +83,7 @@ import {
 } from './context';
 import { isMissingFile, type FileSystem } from './file-system';
 import {
+  branchExists,
   changedFiles,
   cloneRepo,
   createGit,
@@ -627,6 +628,21 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     store.save();
   }
 
+  function isOtherWorkspaceBranch(workspace: Workspace, branch: string) {
+    return store.state.workspaces.some(
+      (other) =>
+        other.id !== workspace.id &&
+        other.repoId === workspace.repoId &&
+        other.branch === branch,
+    );
+  }
+
+  async function openedHere(workspace: Workspace, pr: PrStatus, since: number) {
+    if (Date.parse(pr.createdAt) < since) return false;
+    if (isOtherWorkspaceBranch(workspace, pr.headRefName)) return false;
+    return branchExists(git, ctx.repo(workspace.repoId).path, pr.headRefName);
+  }
+
   async function trackOpenedPrs(workspaceId: string, links: TurnPrLinks) {
     const workspace = ctx.workspace(workspaceId);
     const since = Date.parse(links.startedAt) - PR_CLOCK_SKEW_MS;
@@ -639,7 +655,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       branches: [],
     });
     for (const pr of prs.values()) {
-      if (Date.parse(pr.createdAt) >= since)
+      if (await openedHere(workspace, pr, since))
         track(workspace, pr.url, links.sessionId);
     }
   }
