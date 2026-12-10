@@ -31,6 +31,7 @@ function workspace(name: string): Workspace {
     keepPrReady: false,
     prReadyHandled: [],
     prProblemsDismissed: [],
+    untrackedPrs: [],
     awaitsLane: false,
     prs: [],
     sessions: [

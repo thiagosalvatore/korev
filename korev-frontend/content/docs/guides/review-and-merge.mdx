@@ -60,6 +60,8 @@ The pull request tab shows the pull request:
 
 Korev refreshes the pull request after each agent turn, every 30 seconds while the workspace's agent is working, and every 2 minutes otherwise. Change this in **Settings → Pull requests → Check pull requests**. Once a pull request is merged or closed, Korev stops asking GitHub about it. When GitHub limits your requests, Korev waits until the limit resets.
 
+A workspace tracks the pull request of its branch, and every pull request its agent opens from another branch of the repository. A pull request on another workspace's branch belongs to that workspace, so a coordinator does not track its workers' pull requests. If a workspace still tracks a pull request that is not its own, open the menu next to the pull request number in the workspace header and choose **Stop tracking**. Korev does not add it back.
+
 ## Comments
 
 Under the checks, the pull request tab shows the comments on the open pull request as threads. A thread on a line shows the code it is about and every reply. Comments on the pull request itself and review summaries show as **Conversation**.

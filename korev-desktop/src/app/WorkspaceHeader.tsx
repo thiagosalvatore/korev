@@ -131,11 +131,25 @@ function openFirst(prs: PrStatus[]): PrStatus[] {
   return [...prs.filter(isOpen), ...prs.filter((entry) => !isOpen(entry))];
 }
 
-export function prMenuItems(
+const STOP_TRACKING_SECTION = 'Wrong pull request?';
+
+function stopTrackingItem(workspace: Workspace, pr: PrStatus): MenuItem {
+  return {
+    id: 'stop-tracking',
+    label: `Stop tracking #${pr.number}`,
+    icon: 'unlink',
+    danger: true,
+    section: STOP_TRACKING_SECTION,
+    onSelect: () => void api.untrackPr(workspace.id, pr.url),
+  };
+}
+
+function prChoices(
   workspace: Workspace,
   pr: PrStatus,
   prs: PrStatus[],
 ): MenuItem[] {
+  if (prs.length < 2) return [];
   return openFirst(prs).map((entry) => {
     const status = prIcon(entry);
     return {
@@ -149,6 +163,14 @@ export function prMenuItems(
         updateWorkspaceUi(workspace.id, () => ({ prUrl: entry.url })),
     };
   });
+}
+
+export function prMenuItems(
+  workspace: Workspace,
+  pr: PrStatus,
+  prs: PrStatus[],
+): MenuItem[] {
+  return [...prChoices(workspace, pr, prs), stopTrackingItem(workspace, pr)];
 }
 
 function PrButton({
@@ -166,13 +188,12 @@ function PrButton({
       variant="ghost"
       icon="git-pull-request"
       title="Open PR on GitHub"
-      className={prs.length > 1 ? 'rounded-r-none' : undefined}
+      className="rounded-r-none"
       onClick={() => void api.openExternal(pr.url)}
     >
       #{pr.number}
     </Button>
   );
-  if (prs.length < 2) return open;
   return (
     <div className="flex items-center">
       {open}
