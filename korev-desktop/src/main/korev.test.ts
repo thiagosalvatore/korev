@@ -1026,9 +1026,21 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await korev.api.stop(session.id);
   });
 
-  function fakePr(number: number, state: string, createdAt: string) {
+  function fakePr(
+    number: number,
+    state: string,
+    createdAt: string,
+    headRefName = 'main',
+  ) {
     const url = `https://github.com/acme/web/pull/${number}`;
-    prsByUrl[url] = { number, url, state, createdAt, mergedAt: null };
+    prsByUrl[url] = {
+      number,
+      url,
+      state,
+      createdAt,
+      headRefName,
+      mergedAt: null,
+    };
     return url;
   }
 
@@ -1053,6 +1065,35 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(
       (await workspaceState(workspace.id)).runtime.prs.map((pr) => pr.number),
     ).toEqual([8]);
+  });
+
+  it("does not track a new PR on another workspace's branch", async () => {
+    const worker = await createWorkspace();
+    const coordinator = await createWorkspace();
+    const opened = fakePr(8, 'OPEN', new Date().toISOString());
+    const workers = fakePr(9, 'OPEN', new Date().toISOString(), worker.branch);
+
+    await sendAndWait(
+      coordinator.sessions[0].id,
+      `open-pr ${workers} ${opened}`,
+    );
+
+    await waitFor(async () => (await trackedUrls(coordinator.id)).length > 0);
+    expect(await trackedUrls(coordinator.id)).toEqual([opened]);
+  });
+
+  it('does not track a new PR whose branch is not in the repository', async () => {
+    const workspace = await createWorkspace();
+    const opened = fakePr(8, 'OPEN', new Date().toISOString());
+    const teammates = fakePr(9, 'OPEN', new Date().toISOString(), 'ana/fix');
+
+    await sendAndWait(
+      workspace.sessions[0].id,
+      `open-pr ${teammates} ${opened}`,
+    );
+
+    await waitFor(async () => (await trackedUrls(workspace.id)).length > 0);
+    expect(await trackedUrls(workspace.id)).toEqual([opened]);
   });
 
   it('archives only once every tracked PR has merged', async () => {
