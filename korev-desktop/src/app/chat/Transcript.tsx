@@ -17,7 +17,14 @@ import {
   type IconName,
 } from '../../design-system';
 import {
+  activityLabel,
+  foldActivity,
+  type ActivityRow,
+  type ToolItem,
+} from '../../shared/activity';
+import {
   isSubagentTool,
+  type ChatActivity,
   type ChatItem,
   type LaneRepo,
   type PermissionResponse,
@@ -46,8 +53,6 @@ import { copyMarkdown, Markdown } from './Markdown';
 import { PermissionCard } from './PermissionCard';
 import { PlanChip } from './PlanChip';
 
-type ToolItem = Extract<ChatItem, { kind: 'tool' }>;
-
 const TOOL_ICONS: Record<string, IconName> = {
   Read: 'file-text',
   Edit: 'file-pen',
@@ -62,8 +67,6 @@ const TOOL_ICONS: Record<string, IconName> = {
   Agent: 'bot',
   Skill: 'sparkles',
 };
-
-const TOOL_GROUP_THRESHOLD = 3;
 
 const READ_TOOL = 'Read';
 
@@ -187,62 +190,71 @@ function ToolRow({
   );
 }
 
-function ToolGroup({
-  items,
+function ActivityStatus({
+  row,
+  active,
+}: {
+  row: ActivityRow;
+  active: boolean;
+}) {
+  if (active) return <LoadingRing size={13} className="text-fg-3" />;
+  const failed = row.tools.some((tool) => tool.failed);
+  return (
+    <Icon
+      name={failed ? 'circle-x' : 'circle-check'}
+      size={13}
+      className={failed ? 'text-danger-text' : 'text-fg-3'}
+    />
+  );
+}
+
+function ActivityGroup({
+  row,
   subagentTools,
+  active,
   running,
   sessionId,
 }: {
-  items: ToolItem[];
+  row: ActivityRow;
   subagentTools: SubagentTools;
+  active: boolean;
   running: boolean;
   sessionId: string;
 }) {
   const [open, setOpen] = useState(false);
-  const last = items.at(-1);
-  if (items.length <= TOOL_GROUP_THRESHOLD || open) {
-    return (
-      <div className="flex flex-col">
-        {items.length > TOOL_GROUP_THRESHOLD ? (
-          <button
-            type="button"
-            className="mb-0.5 cursor-pointer self-start rounded-sm border-0 bg-transparent px-1.5 text-xs text-fg-3 hover:text-fg-1"
-            onClick={() => setOpen(false)}
-          >
-            Collapse {items.length} tool calls
-          </button>
-        ) : null}
-        {items.map((item) => (
-          <ToolRow
-            key={item.id}
-            item={item}
-            running={running}
-            sessionId={sessionId}
-            subagentTools={subagentTools.get(item.id)}
-          />
-        ))}
-      </div>
-    );
-  }
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-1">
       <button
         type="button"
-        className="flex cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent px-1.5 py-1 text-left text-sm text-fg-3 hover:bg-hover hover:text-fg-1"
-        onClick={() => setOpen(true)}
+        aria-expanded={open}
+        className="flex min-w-0 cursor-pointer items-center gap-2 self-start rounded-sm border-0 bg-transparent px-1.5 py-1 text-left text-sm text-fg-3 hover:bg-hover hover:text-fg-1"
+        onClick={() => setOpen((value) => !value)}
       >
-        <Icon name="layers" size={13} />
-        {items.length - 1} tool calls
-        <Icon name="chevron-right" size={12} />
-      </button>
-      {last ? (
-        <ToolRow
-          item={last}
-          running={running}
-          sessionId={sessionId}
-          subagentTools={subagentTools.get(last.id)}
+        <ActivityStatus row={row} active={active} />
+        <span className="truncate">{activityLabel(row, active)}</span>
+        <Icon
+          name="chevron-right"
+          size={12}
+          className={cn('text-fg-4 transition-transform', open && 'rotate-90')}
         />
+      </button>
+      {open ? (
+        <div className="ml-3 flex flex-col border-l border-border-1 pl-2">
+          {row.thinking.map((text, index) => (
+            <Thinking key={index} text={text} />
+          ))}
+          {row.tools.map((item) => (
+            <ToolRow
+              key={item.id}
+              item={item}
+              running={running}
+              sessionId={sessionId}
+              subagentTools={subagentTools.get(item.id)}
+            />
+          ))}
+        </div>
       ) : null}
+      {row.todos && (open || active) ? <TodoCard todos={row.todos} /> : null}
     </div>
   );
 }
@@ -582,29 +594,12 @@ function ResultLine({
   );
 }
 
-type Block =
-  | { kind: 'item'; item: ChatItem }
-  | { kind: 'tools'; items: ToolItem[] };
-
 function subagentToolsByParent(items: ChatItem[]): SubagentTools {
   const tools = items.filter((item) => item.kind === 'tool');
   return Map.groupBy(
     tools.filter(isSubagentTool),
     (tool) => tool.parentToolId ?? '',
   );
-}
-
-function toBlocks(items: ChatItem[]): Block[] {
-  const blocks: Block[] = [];
-  for (const item of items) {
-    if (isSubagentTool(item)) continue;
-    const last = blocks.at(-1);
-    if (item.kind === 'tool' && last?.kind === 'tools') last.items.push(item);
-    else if (item.kind === 'tool')
-      blocks.push({ kind: 'tools', items: [item] });
-    else blocks.push({ kind: 'item', item });
-  }
-  return blocks;
 }
 
 function WorkingIndicator({ since }: { since: number }) {
@@ -640,6 +635,7 @@ export interface TranscriptProps {
   onOpenExplainer?: () => void;
   repoUrl?: string | null;
   wide?: boolean;
+  activity?: ChatActivity;
 }
 
 const STICK_THRESHOLD_PX = 80;
@@ -660,6 +656,7 @@ export function Transcript({
   onOpenExplainer,
   repoUrl,
   wide = false,
+  activity = 'collapsed',
 }: TranscriptProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
@@ -671,6 +668,7 @@ export function Transcript({
   const lastUserText = lastUser?.kind === 'user' ? lastUser.text : null;
   const lastResult = items.findLast((item) => item.kind === 'result');
   const subagentTools = subagentToolsByParent(items);
+  const rows = foldActivity(items);
 
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -701,19 +699,21 @@ export function Transcript({
           !wide && 'max-w-[820px]',
         )}
       >
-        {toBlocks(items).map((block) => {
-          if (block.kind === 'tools') {
+        {rows.map((row, index) => {
+          if (row.kind === 'activity') {
+            if (activity === 'hidden') return null;
             return (
-              <ToolGroup
-                key={block.items[0].id}
-                items={block.items}
+              <ActivityGroup
+                key={row.id}
+                row={row}
                 subagentTools={subagentTools}
+                active={running && index === rows.length - 1}
                 running={running}
                 sessionId={sessionId}
               />
             );
           }
-          const { item } = block;
+          const { item } = row;
           switch (item.kind) {
             case 'user':
               return (
@@ -736,10 +736,6 @@ export function Transcript({
                   repoUrl={repoUrl}
                 />
               );
-            case 'thinking':
-              return <Thinking key={item.id} text={item.text} />;
-            case 'todos':
-              return <TodoCard key={item.id} todos={item.todos} />;
             case 'result':
               return (
                 <ResultLine

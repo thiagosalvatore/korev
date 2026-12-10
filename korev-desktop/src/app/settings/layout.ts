@@ -122,7 +122,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: 'message-square',
     groups: [
       {
-        rows: ['defaultPlanMode', 'queueWhileRunning', 'loadout', 'snippets'],
+        rows: [
+          'defaultPlanMode',
+          'queueWhileRunning',
+          'chatActivity',
+          'loadout',
+          'snippets',
+        ],
       },
       { title: 'Voice input', rows: ['dictationLanguage', 'voiceModel'] },
     ],
