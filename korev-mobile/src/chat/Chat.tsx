@@ -57,7 +57,10 @@ import { useTheme, type Theme } from '../theme';
 import { ICON_BUTTON_ICON_SIZE, ICON_BUTTON_SIZE, IconButton } from '../ui';
 import { ChatMenu, ChatTitle, type ChatMenuEntry } from './ChatHeader';
 import { chatStatus } from './chatStatus';
-import { foldActivity, type TranscriptRow } from './activity';
+import {
+  foldActivity,
+  type TranscriptRow,
+} from '../../../korev-desktop/src/shared/activity';
 import { ActivityCard } from './ActivityCard';
 import { ChatItemView } from './ChatItemView';
 import { BAR_PADDING, Composer, useComposerBottomPadding } from './Composer';

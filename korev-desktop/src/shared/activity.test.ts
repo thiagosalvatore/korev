@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatItem } from '../../../korev-desktop/src/shared/model';
+import type { ChatItem } from './model';
 import {
   activityLabel,
   foldActivity,

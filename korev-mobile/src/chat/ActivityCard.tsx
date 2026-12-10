@@ -20,7 +20,11 @@ import type { Todo, TodoStatus } from '../../../korev-desktop/src/shared/model';
 import { LoadingRing } from '../LoadingRing';
 import { TYPE, MONO_FONT, useTheme, type Theme } from '../theme';
 import { MIN_TOUCH_TARGET } from '../ui';
-import { activityLabel, type ActivityRow, type ToolItem } from './activity';
+import {
+  activityLabel,
+  type ActivityRow,
+  type ToolItem,
+} from '../../../korev-desktop/src/shared/activity';
 import { ImageThumbnail } from './ImagePreview';
 
 const ICON_SIZE = 15;
