@@ -125,6 +125,11 @@ case "$message" in
     [ -d .context ] && echo "$steered" > .context/steered
     echo '{"type":"user","message":{"role":"user","content":"ack"}}'
     ;;
+  *long-command*)
+    command="git status --short; $(printf 'echo checking-every-file-in-the-repository; %.0s' 1 2 3 4 5 6 7 8 9 10)"
+    echo '{"type":"assistant","message":{"id":"lc1","content":[{"type":"tool_use","id":"long-1","name":"Bash","input":{"command":"'"$command"'"}}]}}'
+    IFS= read -r held
+    ;;
   *share-plan*)
     echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m0"}}}'
     echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"The plan is in ~/.claude/plans/crab.md."}}}'

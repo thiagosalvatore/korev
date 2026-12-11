@@ -579,6 +579,32 @@ test('asks before a tool call when approvals are on and continues after Allow', 
   }
 });
 
+test('truncates a long running command instead of scrolling the chat sideways', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await window.getByRole('textbox', { name: 'Message' }).fill('long-command');
+    await window.getByRole('textbox', { name: 'Message' }).press('Enter');
+
+    const running = window.getByRole('button', { name: /^Running git status/ });
+    await expect(running).toBeVisible();
+    const overflow = await running.evaluate(
+      (button) =>
+        button.getBoundingClientRect().right -
+        button.parentElement!.getBoundingClientRect().right,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await window.getByRole('button', { name: 'Stop agent' }).click();
+    await waitForAgentsToFinish(window);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test('reviews a turn, searches the workspace and edits a file', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
   const repo = await createRepo(home);

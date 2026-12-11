@@ -227,7 +227,7 @@ function ActivityGroup({
       <button
         type="button"
         aria-expanded={open}
-        className="flex min-w-0 cursor-pointer items-center gap-2 self-start rounded-sm border-0 bg-transparent px-1.5 py-1 text-left text-sm text-fg-3 hover:bg-hover hover:text-fg-1"
+        className="flex max-w-full min-w-0 cursor-pointer items-center gap-2 self-start rounded-sm border-0 bg-transparent px-1.5 py-1 text-left text-sm text-fg-3 hover:bg-hover hover:text-fg-1"
         onClick={() => setOpen((value) => !value)}
       >
         <ActivityStatus row={row} active={active} />
