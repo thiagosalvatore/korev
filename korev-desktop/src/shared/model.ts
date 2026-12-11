@@ -1305,6 +1305,10 @@ export const PLAN_FEEDBACK_PLACEHOLDER =
   'Tell the agent what to change in the plan';
 export const KEEP_PLANNING_HINT =
   'To change the plan, send feedback from the message box below.';
+export const LANES_LEGEND =
+  'Lanes: each ticked lane gets its own linked workspace. This chat builds the unticked ones.';
+export const COORDINATOR_HINT =
+  'This chat builds no lane. It coordinates them.';
 export const QUESTION_REPLY_PLACEHOLDER = 'Type your own answer';
 export const QUESTION_REPLY_HINT =
   'Pick an option, type your own answer below, or both. Then send.';
@@ -1369,27 +1373,16 @@ export function presetLaneRepo(laneName: string, repos: LaneRepo[]): string {
   return (exact ?? partial ?? repos[0]).id;
 }
 
-export function laneHere(
-  lanes: PlanLane[],
-  repos: LaneRepo[],
-): { here: PlanLane | undefined; others: PlanLane[] } {
-  const index = repos.length
-    ? lanes.findIndex(
-        (lane) => presetLaneRepo(lane.name, repos) === repos[0].id,
-      )
-    : 0;
-  return { here: lanes[index], others: lanes.filter((_, at) => at !== index) };
-}
-
 export function laneDrafts(
   lanes: PlanLane[],
   repos: LaneRepo[] = [],
 ): LaneDraft[] {
-  return lanes.map((lane) => ({
-    ...lane,
-    split: true,
-    repoId: repos.length ? presetLaneRepo(lane.name, repos) : undefined,
-  }));
+  return lanes.map((lane) => {
+    const repoId = repos.length ? presetLaneRepo(lane.name, repos) : undefined;
+    const loneLaneHere =
+      lanes.length === 1 && repoId !== undefined && repoId === repos[0].id;
+    return { ...lane, split: !loneLaneHere, repoId };
+  });
 }
 
 export function lanesToSplit(drafts: LaneDraft[]): PlanLane[] {

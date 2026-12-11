@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Button, Icon, Input, Select } from '../../design-system';
 import {
+  COORDINATOR_HINT,
   KEEP_PLANNING_HINT,
+  LANES_LEGEND,
   laneDrafts,
-  laneHere,
   lanesToSplit,
   planLanes,
   splitLabel,
@@ -126,12 +127,10 @@ function ToolApproval({ item, onRespond }: PermissionCardProps) {
 }
 
 function LaneList({
-  here,
   drafts,
   repos,
   onChange,
 }: {
-  here: PlanLane | undefined;
   drafts: LaneDraft[];
   repos: LaneRepo[];
   onChange(drafts: LaneDraft[]): void;
@@ -149,19 +148,8 @@ function LaneList({
   return (
     <fieldset className="m-0 mb-3 flex flex-col gap-1.5 border-0 p-0">
       <legend className="mb-1.5 text-sm font-medium text-fg-1">
-        Lanes: each ticked lane gets its own linked workspace
+        {LANES_LEGEND}
       </legend>
-      {here ? (
-        <div className="flex items-center gap-2 text-sm text-fg-2">
-          <input type="checkbox" checked disabled aria-label={here.name} />
-          <span className="font-medium text-fg-1">{here.name}</span>
-          <span className="text-xs text-fg-3">
-            {repos.length
-              ? `This workspace · ${repos[0].name}`
-              : 'This workspace'}
-          </span>
-        </div>
-      ) : null}
       {drafts.map((draft, index) => (
         <div key={index} className="flex items-center gap-2">
           <input
@@ -188,6 +176,9 @@ function LaneList({
           ) : null}
         </div>
       ))}
+      {drafts.every((draft) => draft.split) ? (
+        <p className="m-0 text-xs text-fg-3">{COORDINATOR_HINT}</p>
+      ) : null}
     </fieldset>
   );
 }
@@ -208,8 +199,7 @@ export function PlanReview({
   onHandoff,
 }: PlanReviewProps) {
   const lanes = planLanes(plan, laneRepos.length ? 1 : 2);
-  const { here, others } = laneHere(lanes, laneRepos);
-  const [drafts, setDrafts] = useState(() => laneDrafts(others, laneRepos));
+  const [drafts, setDrafts] = useState(() => laneDrafts(lanes, laneRepos));
   const split = lanesToSplit(drafts);
   return (
     <Shell title="Plan ready for review" icon="list-checks">
@@ -219,12 +209,7 @@ export function PlanReview({
         </div>
       ) : null}
       {lanes.length ? (
-        <LaneList
-          here={here}
-          drafts={drafts}
-          repos={laneRepos}
-          onChange={setDrafts}
-        />
+        <LaneList drafts={drafts} repos={laneRepos} onChange={setDrafts} />
       ) : null}
       <p className="m-0 mb-2 text-xs text-fg-3">{KEEP_PLANNING_HINT}</p>
       <div className="flex gap-2">

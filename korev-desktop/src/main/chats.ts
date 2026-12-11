@@ -9,6 +9,7 @@ import {
   finishedTextPlan,
   hasWorktree,
   PLAN_TOOL,
+  planLanes,
   planLimitsKey,
   QUESTION_TOOL,
   replyToQuestions,
@@ -149,13 +150,25 @@ function withLanesElsewhere(
   lanes: PlanLane[] = [],
 ): ControlRequest {
   if (request.tool !== PLAN_TOOL || !lanes.length) return request;
-  const plan = `${String(request.input.plan ?? '')}\n\n${lanesElsewhereNote(lanes)}`;
-  return { ...request, input: { ...request.input, plan } };
+  const plan = String(request.input.plan ?? '');
+  const withNote = `${plan}\n\n${lanesElsewhereNote(plan, lanes)}`;
+  return { ...request, input: { ...request.input, plan: withNote } };
 }
 
-export function lanesElsewhereNote(lanes: PlanLane[]): string {
+export function coordinatesLanes(plan: string, lanes: PlanLane[]): boolean {
+  return lanes.length >= planLanes(plan, 1).length;
+}
+
+export function lanesElsewhereNote(plan: string, lanes: PlanLane[]): string {
   const names = lanes.map((lane) => lane.name).join(', ');
-  return `${LANES_ELSEWHERE_NOTE}${names}.`;
+  return coordinatesLanes(plan, lanes)
+    ? coordinatorNote(names)
+    : `${LANES_ELSEWHERE_NOTE}${names}.`;
+}
+
+function coordinatorNote(names: string): string {
+  return `## You coordinate the lanes
+Every lane of this plan is built in its own linked workspace: ${names}. Do not build any lane here. Your system prompt lists the lane workspaces once they are set up: read them to answer the user's questions about the lanes. When the user wants to run the lanes together, merge the branches of the lanes in this repository into this workspace's branch and run the result here. Do not push this branch or open a pull request from it. Now tell the user which workspace builds which lane, then end your turn.`;
 }
 
 async function savePlan(workspacePath: string, plan: string) {

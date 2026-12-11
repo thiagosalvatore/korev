@@ -22,12 +22,13 @@ When you start workspaces from an Ask chat that already has a plan, every agent 
 
 A plan can have parts that can be built at the same time. The agent, Claude Code or Codex, ends such a plan with a **Lanes** section. The plan card then lists the lanes:
 
-- The first lane stays in this workspace.
-- Every ticked lane gets its own linked workspace in the same repository, branched from the same target branch. You can rename a lane before you approve.
-- In a workspace linked across repositories, each lane also has a repository picker. It is preset to the repository that the lane name matches. A lane goes to the waiting linked workspace of its repository. If that repository has no waiting workspace, the lane gets a new linked workspace there. The lane that stays in this workspace is the one for its own repository, and a plan can have just one lane, for example when only another repository needs changes.
-- An unticked lane stays in this workspace too.
+- Every lane is ticked. Every ticked lane gets its own linked workspace in the same repository, branched from the same target branch. You can rename a lane before you approve.
+- In a workspace linked across repositories, each lane also has a repository picker. It is preset to the repository that the lane name matches. A lane goes to the waiting linked workspace of its repository. If that repository has no waiting workspace, the lane gets a new linked workspace there. This is also true for the lane of this workspace's own repository. A plan can have just one lane, for example when only another repository needs changes. If that one lane is for this workspace's own repository, it is not ticked.
+- An unticked lane stays in this workspace.
 
 Press **Approve and split off N lanes**. Each new workspace gets the planning conversation and the plan, and its agent builds only its lane. The agent in this workspace is told which lanes are built elsewhere. **Approve here** builds every lane in this workspace.
+
+When every lane is split off, this workspace builds no lane. Its chat coordinates the lanes. Ask it how the lanes are going: it reads their workspaces. To run all the lanes together, ask it to merge the lane branches. It merges the branches of the lanes in its repository into its own branch and runs the result there. It does not push that branch.
 
 The lanes in this repository go into a [folder](./workspaces.mdx#folders-in-a-repository) with this workspace. The folder takes the name of this workspace. If this workspace is in a folder already, the lanes join that folder.
 
@@ -35,7 +36,7 @@ Sometimes the lanes need results from work that must run first, for example quer
 
 <Screenshot
   name="plan-review"
-  alt="A plan card with two lanes. The web lane is ticked, so it will get its own linked workspace."
+  alt="A plan card with two lanes. Both are ticked, so each gets its own linked workspace and this chat coordinates them."
 />
 
 ## What each agent can do

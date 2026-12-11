@@ -38,16 +38,6 @@ describe('PlanReview lanes across repositories', () => {
     return onApprove;
   }
 
-  it('splits each lane off to the repository it names', () => {
-    const onApprove = renderLanes();
-
-    fireEvent.click(screen.getByRole('button', { name: /split off 1 lane/ }));
-
-    expect(onApprove).toHaveBeenCalledWith([
-      { name: 'API', body: 'Endpoint.', repoId: 'api' },
-    ]);
-  });
-
   it('splits off a single lane that belongs to another repository', () => {
     const onApprove = vi.fn();
     render(
@@ -67,29 +57,33 @@ describe('PlanReview lanes across repositories', () => {
     ]);
   });
 
-  it('keeps the lane of its own repository here wherever it is listed', () => {
+  it('splits the lane of its own repository off too, so this chat coordinates', () => {
+    const onApprove = renderLanes();
+
+    expect(screen.getByText(/It coordinates them/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /split off 2 lanes/ }));
+
+    expect(onApprove).toHaveBeenCalledWith([
+      { name: 'korev-desktop', body: 'UI.', repoId: 'desktop' },
+      { name: 'API', body: 'Endpoint.', repoId: 'api' },
+    ]);
+  });
+
+  it('keeps a lone lane of its own repository here', () => {
     const onApprove = vi.fn();
     render(
       <PlanReview
-        plan={[
-          '## Lanes',
-          '### API',
-          'Endpoint.',
-          '### korev-desktop',
-          'UI.',
-        ].join('\n')}
+        plan={['## Lanes', '### korev-desktop', 'UI.'].join('\n')}
         showPlan={false}
         laneRepos={repos}
         onApprove={onApprove}
       />,
     );
 
-    expect(screen.getByText('This workspace · korev-desktop')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /split off 1 lane/ }));
+    expect(screen.queryByRole('button', { name: /split off/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve here' }));
 
-    expect(onApprove).toHaveBeenCalledWith([
-      { name: 'API', body: 'Endpoint.', repoId: 'api' },
-    ]);
+    expect(onApprove).toHaveBeenCalledWith([]);
   });
 
   it('splits a lane off to the repository the user picks', () => {
@@ -99,10 +93,37 @@ describe('PlanReview lanes across repositories', () => {
       screen.getByRole('combobox', { name: 'Repository for API' }),
       { target: { value: 'docs' } },
     );
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Split off korev-desktop' }),
+    );
     fireEvent.click(screen.getByRole('button', { name: /split off 1 lane/ }));
 
     expect(onApprove).toHaveBeenCalledWith([
       { name: 'API', body: 'Endpoint.', repoId: 'docs' },
+    ]);
+  });
+});
+
+describe('PlanReview lanes in one repository', () => {
+  it('splits off every lane by default and keeps unticked ones here', () => {
+    const onApprove = vi.fn();
+    render(
+      <PlanReview
+        plan={['## Lanes', '### api', 'Endpoint.', '### ui', 'Page.'].join(
+          '\n',
+        )}
+        showPlan={false}
+        onApprove={onApprove}
+      />,
+    );
+
+    expect(screen.getByText(/It coordinates them/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Split off ui' }));
+    expect(screen.queryByText(/It coordinates them/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /split off 1 lane/ }));
+
+    expect(onApprove).toHaveBeenCalledWith([
+      { name: 'api', body: 'Endpoint.', repoId: undefined },
     ]);
   });
 });

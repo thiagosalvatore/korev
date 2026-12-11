@@ -4050,7 +4050,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(apiPrompt).toContain('<plan>\n1. Add the login page\n</plan>');
     expect(
       await readFile(path.join(origin.path, '.context', 'plan-answer'), 'utf8'),
-    ).toContain('Do not build them here: Settings API, ui');
+    ).toContain('Do not build any lane here');
   });
 
   it('approves a Codex plan and splits off its lanes', async () => {
@@ -4069,6 +4069,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     );
 
     const approved = await korev.api.approvePlan(session.id, [
+      { name: 'api', body: 'Add the endpoint.' },
       { name: 'ui', body: 'Build the page.' },
     ]);
 
@@ -4076,17 +4077,17 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await waitFor(async () => (await userMessages(session.id)).length === 2);
     await waitForTurn(session.id);
     const { workspaces } = await korev.api.getState();
-    const lane = workspaces.find((ws) => ws.id !== origin.id)!;
+    const lanes = workspaces.filter((ws) => ws.id !== origin.id);
     const updated = workspaces.find((ws) => ws.id === origin.id)!;
-    expect(lane.branch).toBe('dev/ui');
-    expect(lane.groupId).toBe(updated.groupId);
+    expect(lanes.map((lane) => lane.branch)).toEqual(['dev/api', 'dev/ui']);
+    expect(lanes[1].groupId).toBe(updated.groupId);
     expect(updated.sessions[0].planMode).toBe(false);
     const prompt = await readFile(
       path.join(origin.path, '.context', 'codex-prompt'),
       'utf8',
     );
-    expect(prompt).toContain('Implement the plan.');
-    expect(prompt).toContain('Do not build them here: ui.');
+    expect(prompt).not.toContain('Implement the plan.');
+    expect(prompt).toContain('You coordinate the lanes');
     expect(
       await readFile(
         path.join(origin.path, '.context', 'plans', 'settings.md'),

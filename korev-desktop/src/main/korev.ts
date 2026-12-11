@@ -59,6 +59,7 @@ import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
 import {
+  coordinatesLanes,
   createChats,
   lanesElsewhereNote,
   type TurnOutcome,
@@ -1135,10 +1136,17 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const plan = latestPlan(history);
     if (!plan) return fail('There is no plan to approve');
     startLanes(chat.workspace, chat.session, plan, history, lanes);
-    const text = lanes.length
-      ? `${IMPLEMENT_APPROVED_PLAN}\n\n${lanesElsewhereNote(lanes)}`
-      : IMPLEMENT_APPROVED_PLAN;
-    return chats.send(sessionId, korevPrompt(chat.session, text));
+    return chats.send(
+      sessionId,
+      korevPrompt(chat.session, approvedPlanMessage(plan, lanes)),
+    );
+  }
+
+  function approvedPlanMessage(plan: string, lanes: PlanLane[]): string {
+    if (!lanes.length) return IMPLEMENT_APPROVED_PLAN;
+    const note = lanesElsewhereNote(plan, lanes);
+    if (coordinatesLanes(plan, lanes)) return note;
+    return `${IMPLEMENT_APPROVED_PLAN}\n\n${note}`;
   }
 
   function continueChat(sessionId: string, text: string) {
