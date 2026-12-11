@@ -12,6 +12,7 @@ import {
 } from './actions';
 import { api } from './bridge';
 import { ChatView } from './chat/ChatView';
+import { ClaudeAccountMenu } from './chat/ClaudeAccountPicker';
 import { parsePrUrl } from '../shared/explainer';
 import { Composer } from './chat/Composer';
 import { ShareChatButton } from './chat/exportConversation';
@@ -35,9 +36,16 @@ export function AskForm({
   onStarted(ask: AskChat): void;
 }) {
   const [repoIds, setRepoIds] = useState(initialRepoIds);
-  const { agent, model, effort, setEffort, choose } = useModelChoice(
-    state.settings,
-  );
+  const {
+    agent,
+    model,
+    effort,
+    claudeAccount,
+    account,
+    setEffort,
+    choose,
+    chooseAccount,
+  } = useModelChoice(state);
   const [fast, setFast] = useState(false);
 
   return (
@@ -46,8 +54,8 @@ export function AskForm({
       <Composer
         draftKey={NEW_ASK_DRAFT_KEY}
         agent={agent}
-        models={modelChoices(state, agent)}
-        loadout={loadoutChoices(state, agent)}
+        models={modelChoices(state, agent, account)}
+        loadout={loadoutChoices(state, agent, account)}
         snippets={state.settings.snippets}
         fast={fast}
         repoId={repoIds[0] ?? null}
@@ -59,6 +67,14 @@ export function AskForm({
         workspaceId={null}
         autoFocus={autoFocus}
         placeholder="Ask a question. Enter sends it."
+        accountPicker={
+          <ClaudeAccountMenu
+            agent={agent}
+            claudeAccount={claudeAccount}
+            settings={state.settings}
+            onChange={chooseAccount}
+          />
+        }
         onModelChange={choose}
         onEffortChange={setEffort}
         onPlanModeChange={() => undefined}
@@ -72,6 +88,7 @@ export function AskForm({
               effort,
               planMode: false,
               fast,
+              claudeAccount,
             },
             onStarted,
           )

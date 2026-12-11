@@ -1111,6 +1111,8 @@ export function createChats(
     requested: SendOptions,
   ): Promise<Result> {
     const { owner, session } = locate(sessionId);
+    if (requested.claudeAccount !== undefined)
+      session.claudeAccount = requested.claudeAccount;
     const options = withSupportedEffort(requested, session);
     const workspace = owner.kind === 'workspace' ? owner.workspace : null;
     if (workspace?.archivedAt)

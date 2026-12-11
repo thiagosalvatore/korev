@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **Pick a Claude account for a new workspace or Ask.** The **New workspace** (⌘N) and **Ask** pages now have the Claude account button next to the effort, once you have added a Claude account. The workspace or Ask starts on the account you pick, and the model menu lists the models of that account. **Start workspace** in an Ask now keeps the Ask's account.
+
 ## [0.49.0] - 2026-12-10
 
 The desktop chat now folds the agent's steps into one line, a workspace can stop tracking a pull request, and reviews can use another Claude account.

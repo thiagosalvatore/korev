@@ -12,6 +12,7 @@ import {
   selectWorkspace,
 } from './actions';
 import { api } from './bridge';
+import { ClaudeAccountMenu } from './chat/ClaudeAccountPicker';
 import { Composer } from './chat/Composer';
 import {
   createFromLabel,
@@ -119,9 +120,16 @@ export function NewWorkspacePage({
   const repos = state.repos.filter((entry) => repoIds.includes(entry.id));
   const singleRepo = repos.length === 1 ? repos[0] : null;
   const acrossRepos = repos.length > 1;
-  const { agent, model, effort, setEffort, choose } = useModelChoice(
-    state.settings,
-  );
+  const {
+    agent,
+    model,
+    effort,
+    claudeAccount,
+    account,
+    setEffort,
+    choose,
+    chooseAccount,
+  } = useModelChoice(state);
   const [chosenPlanMode, setPlanMode] = useState(
     state.settings.defaultPlanMode,
   );
@@ -155,7 +163,9 @@ export function NewWorkspacePage({
       from?.kind === 'issue' ? issuePrompt(from.issue, text ?? '') : text;
     const created = await createWorkspaces(
       repos.map((entry) => entry.id),
-      prompt ? { text: prompt, agent, model, effort, planMode, fast } : null,
+      prompt
+        ? { text: prompt, agent, model, effort, planMode, fast, claudeAccount }
+        : null,
       singleRepo ? workspaceSource(from, baseBranch) : undefined,
       keepAfterMerge,
     );
@@ -260,8 +270,8 @@ export function NewWorkspacePage({
           <Composer
             draftKey={NEW_WORKSPACE_DRAFT_KEY}
             agent={agent}
-            models={modelChoices(state, agent)}
-            loadout={loadoutChoices(state, agent)}
+            models={modelChoices(state, agent, account)}
+            loadout={loadoutChoices(state, agent, account)}
             snippets={state.settings.snippets}
             fast={fast}
             repoId={singleRepo?.id ?? null}
@@ -273,6 +283,14 @@ export function NewWorkspacePage({
             workspaceId={null}
             autoFocus={Boolean(initialRepoId) || filled}
             placeholder={`Describe a task for ${AGENT_LABELS[agent]}. Enter creates the workspace and starts it.`}
+            accountPicker={
+              <ClaudeAccountMenu
+                agent={agent}
+                claudeAccount={claudeAccount}
+                settings={state.settings}
+                onChange={chooseAccount}
+              />
+            }
             onModelChange={choose}
             onEffortChange={setEffort}
             onPlanModeChange={

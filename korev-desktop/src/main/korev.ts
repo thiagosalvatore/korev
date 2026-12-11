@@ -1710,6 +1710,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
           effort: ask.session.effort,
           planMode: false,
           fast: ask.session.fast,
+          claudeAccount: ask.session.claudeAccount,
         },
         sendWithHistory(history, () => deleteAskChat(askChatId)),
         plan,

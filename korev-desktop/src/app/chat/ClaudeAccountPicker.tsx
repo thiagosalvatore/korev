@@ -2,6 +2,7 @@ import { Icon } from '../../design-system';
 import {
   chatClaudeAccount,
   DEFAULT_CLAUDE_ACCOUNT,
+  type AgentKind,
   type ChatSession,
   type Settings,
 } from '../../shared/model';
@@ -29,10 +30,35 @@ export function ClaudeAccountPicker({
   session: ChatSession;
   settings: Settings;
 }) {
-  if (session.agent !== 'claude' || !settings.claudeAccounts.length)
-    return null;
-  const pick = (claudeAccount: string | null) =>
-    void api.updateSession(session.id, { claudeAccount });
+  return (
+    <ClaudeAccountMenu
+      agent={session.agent}
+      claudeAccount={session.claudeAccount}
+      settings={settings}
+      onChange={(claudeAccount) =>
+        void api.updateSession(session.id, {
+          claudeAccount:
+            claudeAccount === undefined
+              ? DEFAULT_CLAUDE_ACCOUNT
+              : claudeAccount,
+        })
+      }
+    />
+  );
+}
+
+export function ClaudeAccountMenu({
+  agent,
+  claudeAccount,
+  settings,
+  onChange,
+}: {
+  agent: AgentKind;
+  claudeAccount: string | null | undefined;
+  settings: Settings;
+  onChange(claudeAccount: string | null | undefined): void;
+}) {
+  if (agent !== 'claude' || !settings.claudeAccounts.length) return null;
   const accounts = [
     { id: null, name: CLAUDE_LOGIN_LABEL },
     ...settings.claudeAccounts,
@@ -45,14 +71,14 @@ export function ClaudeAccountPicker({
         {
           id: DEFAULT_CLAUDE_ACCOUNT,
           label: `Default (${accountName(settings, settings.claudeAccount)})`,
-          checked: session.claudeAccount === undefined,
-          onSelect: () => pick(DEFAULT_CLAUDE_ACCOUNT),
+          checked: claudeAccount === undefined,
+          onSelect: () => onChange(undefined),
         },
         ...accounts.map((account) => ({
           id: account.id ?? LOGIN_ITEM_ID,
           label: account.name,
-          checked: session.claudeAccount === account.id,
-          onSelect: () => pick(account.id),
+          checked: claudeAccount === account.id,
+          onSelect: () => onChange(account.id),
         })),
       ]}
       trigger={({ toggle }) => (
@@ -64,7 +90,10 @@ export function ClaudeAccountPicker({
           onClick={toggle}
         >
           <Icon name="user-round" size={13} />
-          {accountName(settings, chatClaudeAccount(session, settings))}
+          {accountName(
+            settings,
+            chatClaudeAccount({ agent, claudeAccount }, settings),
+          )}
         </button>
       )}
     />
