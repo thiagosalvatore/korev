@@ -1217,7 +1217,7 @@ export type ChatItem =
       queued?: boolean;
       fromKorev?: boolean;
     }
-  | { id: string; kind: 'assistant'; text: string }
+  | { id: string; kind: 'assistant'; text: string; at?: string }
   | { id: string; kind: 'thinking'; text: string }
   | {
       id: string;

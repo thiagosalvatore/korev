@@ -87,8 +87,9 @@ describe('Transcript', () => {
     expect(screen.getByText('Bash')).toBeTruthy();
   });
 
-  it('shows when a message was sent and when its turn finished', () => {
+  it('shows when each message was sent and when its turn finished', () => {
     const sentAt = '2026-10-28T09:05:00.000Z';
+    const repliedAt = '2026-10-28T09:06:10.000Z';
     const finishedAt = '2026-10-28T09:07:30.000Z';
     render(
       <Transcript
@@ -100,6 +101,12 @@ describe('Transcript', () => {
             text: 'Add a note',
             at: sentAt,
             checkpoint: null,
+          },
+          {
+            id: 'assistant-1',
+            kind: 'assistant',
+            text: 'Waiting.',
+            at: repliedAt,
           },
           {
             id: 'result-1',
@@ -121,6 +128,7 @@ describe('Transcript', () => {
     );
 
     expect(screen.getByText(dateTime(sentAt))).toBeTruthy();
+    expect(screen.getByText(dateTime(repliedAt))).toBeTruthy();
     expect(
       screen.getByText(`Completed in 2m 30s · $0.42 · ${dateTime(finishedAt)}`),
     ).toBeTruthy();

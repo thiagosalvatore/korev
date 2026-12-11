@@ -483,9 +483,11 @@ function ExplainerChip({ onOpen }: { onOpen: () => void }) {
 
 function AssistantMessage({
   text,
+  at,
   onOpenExplainer,
   ...markdownProps
 }: Omit<ComponentProps<typeof Markdown>, 'className'> & {
+  at?: string;
   onOpenExplainer?: () => void;
 }) {
   const explains = Boolean(onOpenExplainer) && hasExplainerBlock(text);
@@ -502,13 +504,16 @@ function AssistantMessage({
       {explains && onOpenExplainer ? (
         <ExplainerChip onOpen={onOpenExplainer} />
       ) : null}
-      <div className="flex px-1 opacity-0 group-hover:opacity-100">
-        <IconButton
-          icon="copy"
-          label="Copy message"
-          size="sm"
-          onClick={() => void copyMarkdown(text)}
-        />
+      <div className="flex items-center gap-1 px-1.5">
+        {at ? <span className="text-2xs text-fg-4">{dateTime(at)}</span> : null}
+        <div className="opacity-0 group-hover:opacity-100">
+          <IconButton
+            icon="copy"
+            label="Copy message"
+            size="sm"
+            onClick={() => void copyMarkdown(text)}
+          />
+        </div>
       </div>
     </div>
   );
@@ -730,6 +735,7 @@ export function Transcript({
                 <AssistantMessage
                   key={item.id}
                   text={item.text}
+                  at={item.at}
                   onOpenFile={onOpenFile}
                   onOpenImage={setPreviewImage}
                   onOpenExplainer={onOpenExplainer}
