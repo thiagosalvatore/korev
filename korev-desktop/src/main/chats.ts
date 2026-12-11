@@ -750,7 +750,8 @@ export function createChats(
     const updates = parser.feed(event);
     for (const item of updates) {
       const scoped = scopedToTurn(item, turn.id);
-      if (scoped.kind === 'result') scoped.at = ctx.deps.now().toISOString();
+      if (scoped.kind === 'result' || scoped.kind === 'assistant')
+        scoped.at = ctx.deps.now().toISOString();
       upsert(session.id, items, scoped);
     }
     if (updates.some(isFailedSigning)) nudgeAboutSigning(session, items, turn);

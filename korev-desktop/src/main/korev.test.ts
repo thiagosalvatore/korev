@@ -1274,6 +1274,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       'tool',
       'result',
     ]);
+    expect(transcript[1]).toMatchObject({ at: expect.any(String) });
     expect(transcript[3]).toMatchObject({
       kind: 'result',
       at: expect.any(String),
