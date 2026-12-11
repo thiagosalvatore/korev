@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import {
+  COORDINATOR_HINT,
   KEEP_PLANNING_HINT,
+  LANES_LEGEND,
   laneDrafts,
-  laneHere,
   lanesToSplit,
   planLanes,
   splitLabel,
@@ -88,12 +89,10 @@ function ToolApproval({ item, onRespond }: PermissionCardProps) {
 }
 
 function LaneList({
-  here,
   drafts,
   repos,
   onChange,
 }: {
-  here: PlanLane | undefined;
   drafts: LaneDraft[];
   repos: Repo[];
   onChange(drafts: LaneDraft[]): void;
@@ -108,25 +107,7 @@ function LaneList({
     );
   return (
     <View style={styles.question}>
-      <Text style={styles.body}>
-        Lanes: each ticked lane gets its own linked workspace
-      </Text>
-      {here ? (
-        <View style={styles.lane}>
-          <Switch
-            value
-            disabled
-            accessibilityLabel={here.name}
-            trackColor={switchTrack(theme)}
-          />
-          <Text style={styles.optionLabel}>{here.name}</Text>
-          <Text style={styles.optionDescription}>
-            {repos.length
-              ? `This workspace · ${repos[0].name}`
-              : 'This workspace'}
-          </Text>
-        </View>
-      ) : null}
+      <Text style={styles.body}>{LANES_LEGEND}</Text>
       {drafts.map((draft, index) => (
         <View key={index} style={styles.laneDraft}>
           <View style={styles.lane}>
@@ -154,6 +135,9 @@ function LaneList({
           ) : null}
         </View>
       ))}
+      {drafts.every((draft) => draft.split) ? (
+        <Text style={styles.optionDescription}>{COORDINATOR_HINT}</Text>
+      ) : null}
     </View>
   );
 }
@@ -175,8 +159,7 @@ export function PlanReview({
 }: PlanReviewProps) {
   const styles = useStyles();
   const lanes = planLanes(plan, laneRepos.length ? 1 : 2);
-  const { here, others } = laneHere(lanes, laneRepos);
-  const [drafts, setDrafts] = useState(() => laneDrafts(others, laneRepos));
+  const [drafts, setDrafts] = useState(() => laneDrafts(lanes, laneRepos));
   const split = lanesToSplit(drafts);
   const { pending, run } = usePendingAction({ holdOnSuccess: true });
   return (
@@ -184,12 +167,7 @@ export function PlanReview({
       <Text style={styles.title}>Plan ready for review</Text>
       {showPlan ? <MarkdownView value={plan} /> : null}
       {lanes.length ? (
-        <LaneList
-          here={here}
-          drafts={drafts}
-          repos={laneRepos}
-          onChange={setDrafts}
-        />
+        <LaneList drafts={drafts} repos={laneRepos} onChange={setDrafts} />
       ) : null}
       <Text style={styles.hint}>{KEEP_PLANNING_HINT}</Text>
       <View style={styles.actions}>

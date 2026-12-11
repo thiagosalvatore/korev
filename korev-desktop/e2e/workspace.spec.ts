@@ -258,7 +258,7 @@ test('plans a task across two repositories once and hands each its lane', async 
     ).toBeVisible();
     await snap(window, '07-lanes-across-repositories');
     await window
-      .getByRole('button', { name: 'Approve and split off 1 lane' })
+      .getByRole('button', { name: 'Approve and split off 2 lanes' })
       .click();
 
     await expect(member).not.toContainText('Waits for the plan');
@@ -268,7 +268,7 @@ test('plans a task across two repositories once and hands each its lane', async 
     ).toBeVisible();
     await expect(
       sidebar.getByRole('button', { name: /^Workspace .+ in acme-/ }),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
     await waitForAgentsToFinish(window);
   } finally {
     await app.close();
