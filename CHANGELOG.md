@@ -4,9 +4,19 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-11
+
+The planning chat now coordinates the lanes of a plan, you can pick a Claude account for a new workspace or Ask, and each agent message shows its time.
+
 ### New
 
 - **Pick a Claude account for a new workspace or Ask.** The **New workspace** (⌘N) and **Ask** pages now have the Claude account button next to the effort, once you have added a Claude account. The workspace or Ask starts on the account you pick, and the model menu lists the models of that account. **Start workspace** in an Ask now keeps the Ask's account.
+- **The planning chat coordinates the lanes.** When you approve a plan with lanes, every lane is now ticked by default and gets its own linked workspace. The planning chat builds no lane. It answers your questions about the lanes, and it can merge their branches into its own branch so you can run them together. Untick a lane to build it in the planning chat instead.
+- **Time under each agent message.** In the desktop chat, each agent message now shows the time the agent wrote it, as your own messages already do.
+
+### Fixed
+
+- A long running command in the chat activity row is now cut off with an ellipsis. Before, the whole command showed on one line and the chat scrolled sideways.
 
 ## [0.49.0] - 2026-12-10
 
