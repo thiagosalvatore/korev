@@ -42,6 +42,8 @@ function stateWith(repos: Repo[]): AppState {
       defaultPlanMode: false,
       loadout: [],
       snippets: [],
+      claudeAccounts: [],
+      claudeAccount: null,
     },
   } as unknown as AppState;
 }
@@ -108,6 +110,45 @@ describe('NewWorkspacePage', () => {
     const message = screen.getByRole('textbox', { name: 'Message' });
     expect(message).toHaveProperty('value', 'Fix the login bug');
     expect(document.activeElement).toBe(message);
+  });
+
+  it('starts the workspace on the picked Claude account with its model', async () => {
+    const base = stateWith([repo('korev')]);
+    const state = {
+      ...base,
+      agents: [
+        {
+          agent: 'claude',
+          version: '2.1.400',
+          account: 'me@example.com',
+          models: [{ id: 'opus', label: 'Opus' }],
+        },
+      ],
+      claudeAccountModels: { team: [{ id: 'mythos', label: 'Mythos' }] },
+      settings: {
+        ...base.settings,
+        claudeAccounts: [{ id: 'team', name: 'Team' }],
+      },
+    } as unknown as AppState;
+    vi.mocked(window.korev.call).mockResolvedValue({ ok: false, message: '' });
+    render(<NewWorkspacePage state={state} repoId={null} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Claude account' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Team' }));
+    const message = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.change(message, { target: { value: 'Add a note' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+
+    expect(screen.getByRole('button', { name: 'Model' }).textContent).toContain(
+      'Mythos',
+    );
+    await vi.waitFor(() =>
+      expect(window.korev.call).toHaveBeenCalledWith('createWorkspaces', [
+        ['korev'],
+        expect.objectContaining({ model: 'mythos', claudeAccount: 'team' }),
+        expect.anything(),
+      ]),
+    );
   });
 
   it('starts in plan mode while several repositories are picked', () => {

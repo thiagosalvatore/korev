@@ -2719,6 +2719,40 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await claudeTokenSeenBy(workspace)).toBe(`${TEAM_TOKEN}\n`);
   });
 
+  it('starts a new workspace on the Claude account picked with its task', async () => {
+    const team = await addTeamAccount();
+
+    await createWorkspace({
+      ...task('show-claude-token'),
+      claudeAccount: team.id,
+    });
+
+    const [workspace] = (await korev.api.getState()).workspaces;
+    expect(workspace.sessions[0].claudeAccount).toBe(team.id);
+    expect(
+      await readFile(
+        path.join(workspace.path, '.context', 'claude-token'),
+        'utf8',
+      ),
+    ).toBe(`${TEAM_TOKEN}\n`);
+  });
+
+  it('keeps the Claude account of an Ask when it moves to a workspace', async () => {
+    const team = await addTeamAccount();
+    const repo = await addRepo();
+    const ask = await korev.api.createAskChat([repo.id]);
+    await korev.api.updateSession(ask.session.id, { claudeAccount: team.id });
+    await sendAndWait(ask.session.id, 'Where is the README?');
+
+    const started = await korev.api.startFromAsk(ask.id);
+
+    if (!started.ok) throw new Error(started.message);
+    const { workspace } = await waitUntilCreated(started.value[0].id);
+    await waitForTurn(workspace.sessions[0].id);
+    const state = await korev.api.getState();
+    expect(state.workspaces[0].sessions[0].claudeAccount).toBe(team.id);
+  });
+
   it('titles a chat on the Claude account picked for it', async () => {
     await korev.api.updateSettings({ autoRenameBranches: true });
     const team = await addTeamAccount();

@@ -1573,6 +1573,7 @@ export interface SendOptions {
   effort: string;
   planMode: boolean;
   fast: boolean;
+  claudeAccount?: string | null;
   answers?: Record<string, string[]>;
   fromKorev?: boolean;
 }

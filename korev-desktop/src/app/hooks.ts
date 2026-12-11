@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  accountModels,
   applyChatUpdate,
+  chatClaudeAccount,
+  fitModel,
   type AppState,
   type ChatItem,
   type ChatUpdate,
   type ModelChoice,
-  type Settings,
 } from '../shared/model';
 import { api, on } from './bridge';
 
@@ -21,16 +23,42 @@ export function useAppState(): AppState | null {
   return state;
 }
 
-export function useModelChoice(settings: Settings) {
+export function useModelChoice(state: AppState) {
+  const { settings } = state;
   const [agent, setAgent] = useState(settings.defaultAgent);
   const [model, setModel] = useState(settings.defaultModels[agent]);
   const [effort, setEffort] = useState(settings.defaultEffort[agent]);
+  const [claudeAccount, setClaudeAccount] = useState<string | null>();
+  const account = chatClaudeAccount({ agent, claudeAccount }, settings);
   function choose(choice: ModelChoice) {
     if (choice.agent !== agent) setEffort(settings.defaultEffort[choice.agent]);
     setAgent(choice.agent);
     setModel(choice.id);
   }
-  return { agent, model, effort, setEffort, choose };
+  function chooseAccount(picked: string | null | undefined) {
+    const fitted = fitModel(
+      accountModels(
+        state,
+        agent,
+        chatClaudeAccount({ agent, claudeAccount: picked }, settings),
+      ),
+      { agent, model, effort },
+      settings.defaultModels[agent],
+    );
+    setClaudeAccount(picked);
+    setModel(fitted.model);
+    setEffort(fitted.effort);
+  }
+  return {
+    agent,
+    model,
+    effort,
+    claudeAccount,
+    account,
+    setEffort,
+    choose,
+    chooseAccount,
+  };
 }
 
 export function useTranscript(sessionId: string): ChatItem[] | null {
