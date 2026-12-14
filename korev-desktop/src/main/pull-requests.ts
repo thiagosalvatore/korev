@@ -319,9 +319,12 @@ function responseBody(stdout: string): string {
     : stdout;
 }
 
+const NO_PR_DATA = 'GitHub returned no data';
+
 interface BatchResult {
   viewer: string;
   nodes: (JsonRecord | undefined)[];
+  error: string | null;
 }
 
 // One aliased GraphQL request per chunk, instead of several `gh` calls per PR.
@@ -331,7 +334,7 @@ async function queryBatch(
   cwd: string,
   selections: string[],
 ): Promise<BatchResult> {
-  const batch: BatchResult = { viewer: '', nodes: [] };
+  const batch: BatchResult = { viewer: '', nodes: [], error: null };
   for (let start = 0; start < selections.length; start += PR_BATCH_SIZE) {
     const chunk = selections.slice(start, start + PR_BATCH_SIZE);
     const query = `query {
@@ -339,17 +342,21 @@ async function queryBatch(
   ${chunk.map((selection, index) => `q${index}: ${selection}`).join('\n  ')}
 }`;
     let data: JsonRecord | undefined;
+    let failure = '';
     try {
       const result = await run(
         'gh',
         ['api', '-i', 'graphql', '-f', `query=${query}`],
         { cwd, env, timeoutMs: GH_TIMEOUT_MS },
       );
+      failure = result.stderr;
       data = (JSON.parse(responseBody(result.stdout)) as { data?: JsonRecord })
         .data;
-    } catch {
+    } catch (error) {
       data = undefined;
+      failure ||= error instanceof Error ? error.message : String(error);
     }
+    if (!data) batch.error ??= firstLine(failure);
     batch.viewer ||= str((data?.viewer as JsonRecord | undefined)?.login);
     batch.nodes.push(
       ...chunk.map((_, index) => {
@@ -418,6 +425,7 @@ export interface PrLookup {
 export interface PrLookupResult {
   prs: Map<string, PrStatus>;
   branchPrs: Map<BranchRef, string>;
+  error: string | null;
 }
 
 export async function fetchPrs(
@@ -454,7 +462,11 @@ export async function fetchPrs(
       toPrStatus(pr, checks.get(url) ?? [], viewer),
     ]),
   );
-  return { prs, branchPrs };
+  return { prs, branchPrs, error: first.error ?? second.error };
+}
+
+function firstLine(text: string): string {
+  return text.trim().split('\n')[0] || NO_PR_DATA;
 }
 
 export async function fetchPrStatus(

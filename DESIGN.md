@@ -152,6 +152,32 @@ as one entry in Across repos:
   name.
 - When the lead is archived or fails, the next member becomes the lead.
 
+## Board
+
+The Board has two layouts, switched with `pill` Tabs in the page header: **By status** (four
+columns by agent status) and **By task**. ⌘⇧B opens the layout you used last.
+
+By task:
+
+- One box per task (`bg-surface`, `border-1`, `rounded-lg`), one page scroll. Inside, one grid:
+  the workspace column, one 84 px column per stage, and a **Now** column. Past the window width the
+  page scrolls sideways.
+- Box header: fold chevron, the name (semibold), a progress bar and "N of M done" in `fg-3`, and the
+  needs-you count as a `warning` `Badge`. Other workspaces shows a count instead of progress. A task
+  where everything is done starts folded.
+- One row per workspace. The stages are dots on a line: passed stages are filled on a solid line
+  (`accent`, or `success` once merged), later stages are hollow on a dashed `border-2` line. The
+  current stage is a pill: `accent` while it waits on an agent or a reviewer (with the
+  `LoadingRing` while the agent works), `success` when it waits on you to act (To test, Ready to
+  merge, Merged), and `warning-subtle` with a flag when it needs you.
+- The planning workspace that coordinates the lanes is the first row, with a map icon and a
+  `success` "Plan" pill. Lanes hang from it with tree lines in `border-2`; a stacked pull request
+  hangs from the row of its base and shows "stacked on #N".
+- The Now column shows "Needs you" in `warning-text`, then the PR number with its step `Badge`,
+  else what the agent does now, else its last line. The row is one button; actions stay in the
+  workspace header.
+- Show on board scrolls to the box and flashes its header `bg-active` once.
+
 ## Next git action
 
 The header button walks a workspace to merge: **Create PR** → **Resolve conflicts** (PR

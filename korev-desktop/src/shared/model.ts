@@ -891,6 +891,7 @@ export interface WorkspaceRuntime {
   setupError: string | null;
   pendingPrompt: string | null;
   runUrl: string | null;
+  prPollError?: string | null;
 }
 
 export type PrStep =

@@ -706,6 +706,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       urls: lookups.flatMap((lookup) => lookup.urls),
       branches: lookups.flatMap((lookup) => lookup.branch ?? []),
     });
+    setPrPollError(live, fetched.error);
     const results: PrStatus[][] = [];
     for (const { workspace, branch } of lookups) {
       const branchUrl = branch ? fetched.branchPrs.get(branch) : undefined;
@@ -713,6 +714,15 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       results.push(await applyPrs(workspace, fetched.prs));
     }
     return results;
+  }
+
+  function setPrPollError(workspaces: Workspace[], error: string | null) {
+    const changed = workspaces.filter(
+      (workspace) => (ctx.runtime(workspace.id).prPollError ?? null) !== error,
+    );
+    for (const workspace of changed)
+      ctx.runtime(workspace.id).prPollError = error;
+    if (changed.length) ctx.emitState();
   }
 
   async function applyPrs(

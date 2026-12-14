@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **Board by task.** The Board has a new **By task** layout. Each task is a box, and each workspace of the task is a row of stages: Plan, Build, To test, PR checks, PR review, Ready to merge and Merged. The stage the workspace is at now is highlighted, and amber when it needs you. Lanes hang from the planning workspace that split them off, and a stacked pull request hangs from the one it is stacked on. Choose **Show on board** in the menu of a folder or a linked group to jump to its task.
+
 ## [0.51.0] - 2026-12-14
 
 Agents can now send a message to any open workspace, not only to the workspaces in their run.

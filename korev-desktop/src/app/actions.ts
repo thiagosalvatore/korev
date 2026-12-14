@@ -476,6 +476,15 @@ export function openBoard() {
   setUi({ page: { kind: 'board' } });
 }
 
+export function showOnBoard(swimlaneId: string | null, name: string) {
+  setUi({
+    page: { kind: 'board' },
+    boardLayout: 'task',
+    boardTarget: swimlaneId,
+  });
+  if (!swimlaneId) toast(`Everything in ${name} is archived`, 'neutral');
+}
+
 export function openAutomations() {
   setUi({ page: { kind: 'automations' } });
 }

@@ -48,6 +48,8 @@ export type Page =
 
 export type GridLayout = '2x1' | '1x2' | '2x2';
 
+export type BoardLayout = 'status' | 'task';
+
 export interface WorkspacePane {
   workspaceId: string;
   tabKey: string;
@@ -126,6 +128,9 @@ export interface UiState {
   handsFree: boolean;
   prFilter: InboxFilter;
   prView: InboxViewId;
+  boardLayout: BoardLayout;
+  swimlaneFolds: Record<string, boolean>;
+  boardTarget: string | null;
 }
 
 const STORAGE_KEY = 'korev:ui';
@@ -163,6 +168,9 @@ const INITIAL: UiState = {
   handsFree: false,
   prFilter: EMPTY_INBOX_FILTER,
   prView: 'all',
+  boardLayout: 'status',
+  swimlaneFolds: {},
+  boardTarget: null,
 };
 
 export const EMPTY_WORKSPACE_UI: WorkspaceUi = {
@@ -198,6 +206,7 @@ function load(): UiState {
       handsFree: false,
       prFilter: EMPTY_INBOX_FILTER,
       prView: 'all',
+      boardTarget: null,
     };
   } catch {
     return INITIAL;

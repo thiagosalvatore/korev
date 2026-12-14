@@ -736,6 +736,28 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(query?.match(/q\d+: resource/g)).toHaveLength(6);
   });
 
+  it('keeps why the last PR check failed until a check works again', async () => {
+    const workspace = await createWorkspace();
+    openPr = { number: 7, url: BRANCH_PR_URL, state: 'OPEN' };
+    await korev.api.prStatuses(workspace.id);
+    const pollError = async () =>
+      (await korev.api.getState()).runtime[workspace.id].prPollError;
+
+    ghFailure = {
+      exitCode: 1,
+      stdout: '',
+      stderr:
+        'error connecting to api.github.com\ncheck your internet connection',
+    };
+    await korev.api.prStatuses(workspace.id);
+    expect(await pollError()).toContain('error connecting to api.github.com');
+    expect(await pollError()).not.toContain('check your internet');
+
+    ghFailure = null;
+    await korev.api.prStatuses(workspace.id);
+    expect(await pollError()).toBeNull();
+  });
+
   it('stops calling gh while GitHub rate-limits, until the limit resets', async () => {
     await pollingKorev();
     const workspace = await createWorkspace();

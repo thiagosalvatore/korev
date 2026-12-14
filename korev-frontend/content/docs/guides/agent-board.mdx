@@ -1,6 +1,6 @@
 ---
 title: Agent board
-description: 'See every workspace in four columns, sorted by what each agent is doing.'
+description: 'See every workspace by what its agent is doing, or every task by the stage of its work.'
 ---
 
 The agent board shows all your workspaces on one page, from every repository. Each workspace is a card in one of four columns. Use it to see which agents need you and which ones have finished.
@@ -25,3 +25,29 @@ The board uses the same rules as the icons in the sidebar, so a spinner in the s
 Each card shows the repository, the workspace name, the branch and the last line that the agent wrote in the chat. If the workspace has a pull request, the card also shows its next step, such as **Checks running** or **Merge**.
 
 Click a card to open its workspace. When you open a workspace from **Done**, it moves to **Idle**.
+
+## By task
+
+The **By status** | **By task** switch in the Board header changes the layout. Korev keeps the layout you used last.
+
+**By task** shows each task as one box. A task is a workspace folder. When you approve a plan with lanes, Korev puts the lanes in a folder named after the planning workspace, so each plan gets its own box. Linked workspaces in other repositories join the box of their group. A group across repositories with no folder gets its own box. All other workspaces are in **Other workspaces**.
+
+Each workspace is a row of stages. The stage the workspace is at now is highlighted: blue while it waits for an agent or a reviewer, green when it waits for you to act, and amber with a flag when it needs you. The stages are:
+
+| Stage          | The workspace is at this stage when                                                 |
+| -------------- | ----------------------------------------------------------------------------------- |
+| Plan           | It waits for its lane, or a chat is in plan mode and there are no changes yet.      |
+| Build          | The agent works, or there are no changes yet. A failed workspace stays here.        |
+| To test        | The agent stopped and the branch has changes.                                       |
+| PR checks      | The pull request has checks running or failing, conflicts, or is a draft.           |
+| PR review      | The pull request waits for a review, has changes requested, or waits for its stack. |
+| Ready to merge | The pull request can be merged.                                                     |
+| Merged         | The pull request is merged.                                                         |
+
+The lines on the left show how the workspaces connect. The planning workspace that split off the lanes is the first row, and its lanes hang from it. A pull request that is stacked on the pull request of another workspace hangs from that workspace and shows **stacked on #N**. The **Now** column shows **Needs you** when the agent waits for you or the pull request has a problem, then the pull request number and its next step, or what the agent does now, or its last line. Click a row to open the workspace.
+
+The box header shows how many workspaces are done (merged or archived) and how many need you. A task where everything is done starts folded.
+
+To jump to one task, open the menu of a folder or of a group in **Across repos** in the sidebar, and choose **Show on board**.
+
+If Korev cannot read the pull requests from GitHub, a line under the header says why.

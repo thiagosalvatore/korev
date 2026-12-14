@@ -41,6 +41,7 @@ import {
   prSummary,
   repoSections,
   sidebarEntries,
+  taskSwimlanes,
   unansweredLabel,
   waitsForLane,
   waitsForYou,
@@ -63,6 +64,7 @@ import {
   openSettings,
   openWorkspace,
   restoreWorkspace,
+  showOnBoard,
   toggleCompactNav,
   toggleHideIdleRepos,
 } from './actions';
@@ -922,6 +924,18 @@ function WorkspaceFolderSection({
                 onSelect: () => setRenaming(true),
               },
               {
+                id: 'show-on-board',
+                label: 'Show on board',
+                icon: 'square-kanban',
+                onSelect: () =>
+                  showOnBoard(
+                    taskSwimlanes(state).some((lane) => lane.id === folder.id)
+                      ? folder.id
+                      : null,
+                    folder.name,
+                  ),
+              },
+              {
                 id: 'delete',
                 label: 'Delete folder',
                 icon: 'trash-2',
@@ -981,6 +995,15 @@ function MemberChip({
   );
 }
 
+function swimlaneHolding(state: AppState, workspaceId: string): string | null {
+  const swimlane = taskSwimlanes(state).find((lane) =>
+    [...lane.workspaces, ...lane.coordinators].some(
+      (ws) => ws.id === workspaceId,
+    ),
+  );
+  return swimlane?.id ?? null;
+}
+
 function LinkedGroup({
   state,
   lead,
@@ -1002,38 +1025,66 @@ function LinkedGroup({
       aria-label={`Linked workspace ${workspaceLabel(lead)}`}
       className="flex flex-col gap-0.5"
     >
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        className={cn(ROW, 'min-h-11 py-1.5')}
-        onClick={toggle}
-      >
-        <span className="flex w-4 justify-center self-start pt-0.5">
-          <Icon name="link" size={14} className="text-fg-3" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-fg-1">
-            {workspaceLabel(lead)}
+      <div className="group relative">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          className={cn(ROW, 'min-h-11 py-1.5')}
+          onClick={toggle}
+        >
+          <span className="flex w-4 justify-center self-start pt-0.5">
+            <Icon name="link" size={14} className="text-fg-3" />
           </span>
-          <span className="mt-0.5 flex flex-wrap gap-1">
-            {members.map((workspace) => (
-              <MemberChip
-                key={workspace.id}
-                state={state}
-                workspace={workspace}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold text-fg-1">
+              {workspaceLabel(lead)}
+            </span>
+            <span className="mt-0.5 flex flex-wrap gap-1">
+              {members.map((workspace) => (
+                <MemberChip
+                  key={workspace.id}
+                  state={state}
+                  workspace={workspace}
+                />
+              ))}
+            </span>
+          </span>
+          <Icon
+            name="chevron-down"
+            size={12}
+            className={cn(
+              'mt-1 self-start text-fg-4 transition-transform',
+              collapsed && '-rotate-90',
+            )}
+          />
+        </button>
+        <span className="absolute top-1 right-6 hidden group-hover:flex has-[[role=menu]]:flex">
+          <Menu
+            label={`${workspaceLabel(lead)} actions`}
+            align="right"
+            items={[
+              {
+                id: 'show-on-board',
+                label: 'Show on board',
+                icon: 'square-kanban',
+                onSelect: () =>
+                  showOnBoard(
+                    swimlaneHolding(state, lead.id),
+                    workspaceLabel(lead),
+                  ),
+              },
+            ]}
+            trigger={({ toggle: toggleMenu }) => (
+              <IconButton
+                icon="ellipsis"
+                label={`${workspaceLabel(lead)} actions`}
+                size="sm"
+                onClick={toggleMenu}
               />
-            ))}
-          </span>
+            )}
+          />
         </span>
-        <Icon
-          name="chevron-down"
-          size={12}
-          className={cn(
-            'mt-1 self-start text-fg-4 transition-transform',
-            collapsed && '-rotate-90',
-          )}
-        />
-      </button>
+      </div>
       {collapsed ? null : (
         <div className="ml-4 flex flex-col gap-0.5 border-l border-border-2 pl-1.5">
           {members.flatMap((workspace) => {
