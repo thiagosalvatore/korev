@@ -53,4 +53,5 @@ Agents learn the commands from `korev help`. The main ones:
 | `korev done --outcome succeeded --summary "..."`             | worker            | Reports the result.                        |
 | `korev ask --question "..."`                                 | worker            | Asks the coordinator.                      |
 | `korev send --to @coordinator --body "..."`                  | anyone            | Sends a message.                           |
+| `korev send --to <workspace name> --body "..."`              | any agent         | Sends a message to another workspace.      |
 | `korev gate create --task t1 --question "..." --options a,b` | anyone in the run | Asks you to decide.                        |
