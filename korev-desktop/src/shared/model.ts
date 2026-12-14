@@ -554,6 +554,7 @@ export interface Workspace {
   prProblemsDismissed: string[];
   untrackedPrs: string[];
   awaitsLane: boolean;
+  coordinatesLanes?: boolean;
   folderId?: string | null;
   sessions: ChatSession[];
   prs: TrackedPr[];
@@ -634,6 +635,12 @@ export function taskState(
   const completed = (id: string) =>
     run.tasks.some((other) => other.id === id && other.status === 'completed');
   return task.deps.every(completed) ? 'ready' : 'pending';
+}
+
+export function runIsActive(run: OrchestrationRun): boolean {
+  return run.tasks.some(
+    (task) => task.status !== 'completed' && task.status !== 'failed',
+  );
 }
 
 export const MAX_WAKES_PER_RUN = 100;

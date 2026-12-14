@@ -22,8 +22,10 @@ import {
   laneRepos,
   pickerRepos,
   repoSections,
+  taskSwimlanes,
   waitsForLane,
   workspacesWaitingForYou,
+  workspaceStage,
 } from './workspaces';
 
 function repo(id: string, folderId: string | null = null): Repo {
@@ -522,6 +524,175 @@ describe('pickerRepos', () => {
       ['Beta', false],
       ['gamma', false],
       ['zeta', false],
+    ]);
+  });
+});
+
+describe('workspaceStage', () => {
+  const openPr = (overrides: Partial<PrStatus> = {}) =>
+    ({
+      url: 'https://github.com/o/r/pull/7',
+      number: 7,
+      state: 'OPEN',
+      isDraft: false,
+      mergeable: 'MERGEABLE',
+      reviewDecision: 'APPROVED',
+      headRefName: 'dev/feature',
+      checks: [],
+      stack: null,
+      unansweredThreads: [],
+      ...overrides,
+    }) as unknown as PrStatus;
+  const ws = (overrides: Partial<Workspace> = {}) =>
+    ({
+      branch: 'dev/feature',
+      awaitsLane: false,
+      sessions: [{ planMode: false }],
+      prs: [],
+      ...overrides,
+    }) as unknown as Workspace;
+  const rt = (overrides: Partial<WorkspaceRuntime> = {}) =>
+    ({
+      status: 'idle',
+      stats: null,
+      prs: [],
+      ...overrides,
+    }) as WorkspaceRuntime;
+  const diff = { additions: 3, deletions: 1 };
+  const tracked = (pr: PrStatus) =>
+    ws({ prs: [{ url: pr.url, sessionId: null }] });
+
+  it('follows the PR step once there is a PR', () => {
+    const stageOf = (pr: PrStatus) =>
+      workspaceStage(tracked(pr), rt({ prs: [pr], stats: diff }));
+    expect(stageOf(openPr({ state: 'MERGED' }))).toBe('merged');
+    expect(stageOf(openPr())).toBe('merge');
+    expect(stageOf(openPr({ reviewDecision: 'REVIEW_REQUIRED' }))).toBe(
+      'pr-review',
+    );
+    expect(stageOf(openPr({ isDraft: true }))).toBe('checks');
+    expect(stageOf(openPr({ state: 'CLOSED' }))).toBe('to-test');
+  });
+
+  it('puts a tracked PR whose status has not loaded yet in PR checks', () => {
+    expect(workspaceStage(tracked(openPr()), rt())).toBe('checks');
+  });
+
+  it('is in Plan while it waits for its lane or plans with no work yet', () => {
+    const planning = ws({ sessions: [{ planMode: true }] as never });
+    expect(workspaceStage(ws({ awaitsLane: true }), rt())).toBe('plan');
+    expect(workspaceStage(planning, rt())).toBe('plan');
+    expect(workspaceStage(planning, rt({ stats: diff }))).toBe('to-test');
+  });
+
+  it('is in To test when the agent stopped with changes, else in Build', () => {
+    expect(workspaceStage(ws(), rt({ stats: diff }))).toBe('to-test');
+    expect(workspaceStage(ws(), rt({ status: 'working', stats: diff }))).toBe(
+      'build',
+    );
+    expect(workspaceStage(ws(), rt({ status: 'failed' }))).toBe('build');
+    expect(workspaceStage(ws(), rt())).toBe('build');
+  });
+});
+
+describe('taskSwimlanes', () => {
+  const member = (
+    id: string,
+    repoId: string,
+    createdAt: string,
+    extra: Partial<Workspace> = {},
+  ) =>
+    ({
+      ...workspace(id, repoId, createdAt, extra.groupId ?? null),
+      sessions: [],
+      prs: [],
+      ...extra,
+    }) as Workspace;
+  const board = (workspaces: Workspace[], extra: Partial<AppState> = {}) =>
+    ({
+      ...state,
+      workspaces,
+      workspaceFolders: [{ id: 'checkout', repoId: 'web', name: 'Checkout' }],
+      runs: [],
+      runtime: {},
+      ...extra,
+    }) as unknown as AppState;
+  const summary = (appState: AppState) =>
+    taskSwimlanes(appState).map((lane) => ({
+      name: lane.name,
+      cards: lane.workspaces.map((ws) => ws.id),
+      header: lane.coordinators.map((ws) => ws.id),
+      progress: `${lane.done}/${lane.total}`,
+    }));
+
+  it('holds a folder with its linked members from other repos, the rest last', () => {
+    const appState = board([
+      member('lead', 'web', '2026-01-01', {
+        folderId: 'checkout',
+        groupId: 'g',
+        coordinatesLanes: true,
+      }),
+      member('web-lane', 'web', '2026-01-02', {
+        folderId: 'checkout',
+        groupId: 'g',
+      }),
+      member('api-lane', 'api', '2026-01-02', { groupId: 'g' }),
+      member('gone', 'web', '2026-01-02', {
+        folderId: 'checkout',
+        archivedAt: '2026-01-03',
+      }),
+      member('alone', 'blog', '2026-01-04'),
+    ]);
+
+    expect(summary(appState)).toEqual([
+      {
+        name: 'Checkout',
+        cards: ['web-lane', 'api-lane'],
+        header: ['lead'],
+        progress: '1/3',
+      },
+      {
+        name: 'Other workspaces',
+        cards: ['alone'],
+        header: [],
+        progress: '0/1',
+      },
+    ]);
+  });
+
+  it('gives a cross-repo group with no folder its own swimlane named after its lead', () => {
+    const appState = board([
+      member('web-lead', 'web', '2026-01-01', {
+        groupId: 'g',
+        label: 'Billing',
+      }),
+      member('api-lane', 'api', '2026-01-01', { groupId: 'g' }),
+    ]);
+    expect(summary(appState).map((lane) => [lane.name, lane.cards])).toEqual([
+      ['Billing', ['web-lead', 'api-lane']],
+    ]);
+  });
+
+  it('shows the coordinator of an active run in the header and hides a fully archived folder', () => {
+    const archived = member('old', 'web', '2026-01-01', {
+      folderId: 'checkout',
+      archivedAt: '2026-01-02',
+    });
+    const coordinator = member('coord', 'blog', '2026-01-03');
+    const run = {
+      coordinatorWorkspaceId: 'coord',
+      tasks: [{ status: 'dispatched' }],
+    };
+
+    expect(
+      summary(board([archived, coordinator], { runs: [run] as never })),
+    ).toEqual([
+      {
+        name: 'Other workspaces',
+        cards: [],
+        header: ['coord'],
+        progress: '0/0',
+      },
     ]);
   });
 });

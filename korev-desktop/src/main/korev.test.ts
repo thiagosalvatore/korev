@@ -4073,6 +4073,9 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(groupId).not.toBeNull();
     expect([api.groupId, ui.groupId]).toEqual([groupId, groupId]);
     const folderId = workspaces.find((ws) => ws.id === origin.id)!.folderId;
+    expect(workspaces.find((ws) => ws.id === origin.id)!.coordinatesLanes).toBe(
+      true,
+    );
     expect((await korev.api.getState()).workspaceFolders).toEqual([
       { id: folderId, repoId: origin.repoId, name: 'Settings page' },
     ]);
@@ -4156,6 +4159,10 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await contextFile('opencode-prompt')).toContain(
       'Implement the plan.',
     );
+    const approvedOrigin = (await korev.api.getState()).workspaces.find(
+      (ws) => ws.id === origin.id,
+    );
+    expect(approvedOrigin?.coordinatesLanes).toBe(false);
     const args = await contextFile('opencode-args');
     expect(args).toContain('--session ses_fake');
     expect(args).not.toContain('--agent plan');

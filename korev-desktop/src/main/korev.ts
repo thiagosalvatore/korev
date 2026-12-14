@@ -1113,6 +1113,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     history: ChatItem[],
     lanes: PlanLane[],
   ) {
+    origin.coordinatesLanes = lanes.length > 0 && coordinatesLanes(plan, lanes);
     if (lanes.length)
       createLaneWorkspaces(
         ctx,
