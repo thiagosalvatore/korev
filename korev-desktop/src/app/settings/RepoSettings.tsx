@@ -38,6 +38,9 @@ import { Row, TextSetting } from './controls';
 
 const SETTINGS_FILE = '.korev/settings.toml';
 
+const AGENT_REVIEW_HELP =
+  'After a build from an approved plan, a second agent reviews the branch on the Review model and sends blocking findings back, up to 2 rounds. Starts with the next plan you approve. Uses tokens on that account. To try it alone, use Save on this Mac or .korev/settings.local.toml.';
+
 const TEXTAREA_CLASS =
   'w-full resize-y rounded-sm border border-border-2 bg-inset px-2.5 py-2 font-mono text-xs text-fg-1 outline-none focus:border-accent-border read-only:text-fg-3';
 
@@ -713,6 +716,14 @@ export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
         badge={badge('spotlightTesting')}
       >
         <SwitchField field={field('spotlightTesting')} />
+      </RepoField>
+      <RepoField
+        title="Agent review"
+        description={AGENT_REVIEW_HELP}
+        field={field('agentReview')}
+        badge={badge('agentReview')}
+      >
+        <SwitchField field={field('agentReview')} />
       </RepoField>
 
       <GroupTitle>New workspaces</GroupTitle>

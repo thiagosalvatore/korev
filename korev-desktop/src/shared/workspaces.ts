@@ -1,15 +1,23 @@
 import {
   failingRequiredChecks,
   keepsPrReady,
+  MAX_REVIEW_ROUNDS,
+  nextPrStep,
   prBadge,
   PR_BADGE_LABELS,
+  primaryPr,
   prProblems,
+  runIsActive,
   type AppState,
   type AskChat,
   type PrProblem,
   type PrStatus,
+  type PrStep,
   type Repo,
   type RepoFolder,
+  type WorkflowReason,
+  type WorkflowReasonCode,
+  type WorkflowState,
   type Workspace,
   type WorkspaceRuntime,
   type WorkspaceStatus,
@@ -295,12 +303,18 @@ export function crossRepoLeads(state: AppState): Map<string, Workspace> {
   const leads = new Map<string, Workspace>();
   for (const [groupId, members] of activeGroups(state)) {
     if (new Set(members.map((ws) => ws.repoId)).size < 2) continue;
-    const created = members.find(
-      (ws) => state.runtime[ws.id]?.status !== 'failed',
-    );
-    leads.set(groupId, created ?? members[0]);
+    leads.set(groupId, groupLead(state, members) ?? members[0]);
   }
   return leads;
+}
+
+function groupLead(
+  state: Pick<AppState, 'runtime'>,
+  members: Workspace[],
+): Workspace | undefined {
+  return members.find(
+    (ws) => !ws.archivedAt && state.runtime[ws.id]?.status !== 'failed',
+  );
 }
 
 export function isAcrossRepos(
@@ -534,4 +548,242 @@ export function workspacesWaitingForYou(state: AppState): Workspace[] {
     prNeedsYou(state, workspace),
   );
   return [...inColumn, ...prsNeedingYou];
+}
+
+export function needsYou(
+  state: Pick<AppState, 'runtime' | 'settings'>,
+  workspace: Workspace,
+): boolean {
+  const runtime = state.runtime[workspace.id];
+  return (
+    (runtime !== undefined && boardColumn(runtime) === 'needs-you') ||
+    prNeedsYou(state, workspace) ||
+    reasonNeedsYou(workspace.workflow?.reason)
+  );
+}
+
+const QUIET_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
+  'clean',
+  'stopped',
+  'skipped-no-checkpoint',
+]);
+
+export function reasonNeedsYou(
+  reason: WorkflowReason | null | undefined,
+): boolean {
+  return Boolean(reason && !reason.seen && !QUIET_REASONS.has(reason.code));
+}
+
+export function workflowReasonLabel(reason: WorkflowReason): string {
+  const detail = reason.detail ?? '';
+  switch (reason.code) {
+    case 'clean':
+      return 'Agent review: no blocking findings';
+    case 'findings-left':
+      return `${detail} blocking findings left after ${MAX_REVIEW_ROUNDS} rounds`;
+    case 'review-stopped':
+      return 'Agent review stopped before it finished';
+    case 'review-failed':
+      return `Agent review failed: ${detail}`;
+    case 'no-review-block':
+      return 'Reviewer reply had no korev-review block';
+    case 'start-failed':
+      return `Agent review could not start on ${detail}`;
+    case 'fix-unfinished':
+      return 'Fix did not finish';
+    case 'send-failed':
+      return `Could not send to the ${reason.chat ?? 'builder'} chat: ${detail}`;
+    case 'interrupted':
+      return 'Agent review interrupted when Korev quit';
+    case 'stopped':
+      return `Agent review stopped: ${detail}`;
+    case 'skipped-no-checkpoint':
+      return "Agent review skipped: Korev could not record this turn's changes";
+  }
+}
+
+const REVIEW_CHAT_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
+  'clean',
+  'findings-left',
+  'review-stopped',
+  'review-failed',
+  'no-review-block',
+  'interrupted',
+]);
+
+export function workflowChatToOpen(workflow: WorkflowState): string | null {
+  const reviewChat =
+    workflow.stage !== 'idle' ||
+    (workflow.reason &&
+      (REVIEW_CHAT_REASONS.has(workflow.reason.code) ||
+        workflow.reason.chat === 'review'));
+  return reviewChat ? workflow.reviewSessionId : workflow.builderSessionId;
+}
+
+export type WorkspaceStage =
+  | 'plan'
+  | 'build'
+  | 'agent-review'
+  | 'to-test'
+  | 'checks'
+  | 'pr-review'
+  | 'merge'
+  | 'merged';
+
+export const STAGE_LABELS: Record<WorkspaceStage, string> = {
+  plan: 'Plan',
+  build: 'Build',
+  'agent-review': 'Agent review',
+  'to-test': 'To test',
+  checks: 'PR checks',
+  'pr-review': 'PR review',
+  merge: 'Ready to merge',
+  merged: 'Merged',
+};
+
+export const WORKSPACE_STAGES = Object.keys(STAGE_LABELS) as WorkspaceStage[];
+
+const STAGE_BY_PR_STEP: Record<PrStep, WorkspaceStage> = {
+  create: 'build',
+  archive: 'merged',
+  'resolve-conflicts': 'checks',
+  'fix-errors': 'checks',
+  'checks-running': 'checks',
+  draft: 'checks',
+  'changes-requested': 'pr-review',
+  'waiting-for-review': 'pr-review',
+  'stack-blocked': 'pr-review',
+  merge: 'merge',
+  'merge-partial-stack': 'merge',
+  'merge-stack': 'merge',
+};
+
+export function hasDiff(runtime: WorkspaceRuntime | undefined): boolean {
+  const stats = runtime?.stats;
+  return Boolean(stats && stats.additions + stats.deletions > 0);
+}
+
+export function loadingPrUrls(
+  workspace: Workspace,
+  runtime: WorkspaceRuntime | undefined,
+): string[] {
+  const loaded = new Set((runtime?.prs ?? []).map((pr) => pr.url));
+  return workspace.prs
+    .map((tracked) => tracked.url)
+    .filter((url) => !loaded.has(url));
+}
+
+function isPlanning(
+  workspace: Workspace,
+  runtime: WorkspaceRuntime | undefined,
+): boolean {
+  if (workspace.awaitsLane) return true;
+  return workspace.sessions.some((s) => s.planMode) && !hasDiff(runtime);
+}
+
+export function workspaceStage(
+  workspace: Workspace,
+  runtime: WorkspaceRuntime | undefined,
+): WorkspaceStage {
+  const pr = primaryPr(workspace, runtime);
+  if (pr && pr.state !== 'CLOSED') return STAGE_BY_PR_STEP[nextPrStep(pr)];
+  if (loadingPrUrls(workspace, runtime).length) return 'checks';
+  if (workspace.workflow && workspace.workflow.stage !== 'idle')
+    return 'agent-review';
+  if (isPlanning(workspace, runtime)) return 'plan';
+  if (runtime?.status === 'idle' && hasDiff(runtime)) return 'to-test';
+  return 'build';
+}
+
+export const OTHER_SWIMLANE = 'other';
+export const OTHER_SWIMLANE_NAME = 'Other workspaces';
+const GROUP_SWIMLANE_PREFIX = 'group:';
+
+export interface Swimlane {
+  id: string;
+  name: string;
+  workspaces: Workspace[];
+  coordinators: Workspace[];
+  done: number;
+  total: number;
+}
+
+function groupFolders(
+  state: AppState,
+  ordered: Workspace[],
+  folderIds: Set<string>,
+): Map<string, string> {
+  const folders = new Map<string, string>();
+  const inFolder = (ws: Workspace) =>
+    ws.folderId && folderIds.has(ws.folderId) ? ws.folderId : null;
+  for (const ws of ordered) {
+    const folderId = inFolder(ws);
+    if (ws.groupId && folderId && !folders.has(ws.groupId))
+      folders.set(ws.groupId, folderId);
+  }
+  for (const [groupId, members] of activeGroups(state)) {
+    const leadFolder = inFolder(groupLead(state, members) ?? members[0]);
+    if (leadFolder) folders.set(groupId, leadFolder);
+  }
+  return folders;
+}
+
+export function taskSwimlanes(state: AppState): Swimlane[] {
+  const ordered = activeWorkspaces(state);
+  const folderNames = new Map(
+    state.workspaceFolders.map((folder) => [folder.id, folder.name]),
+  );
+  const folderOfGroup = groupFolders(
+    state,
+    ordered,
+    new Set(folderNames.keys()),
+  );
+  const leads = crossRepoLeads(state);
+  const runCoordinators = new Set(
+    state.runs.filter(runIsActive).map((run) => run.coordinatorWorkspaceId),
+  );
+  const coordinates = (ws: Workspace) =>
+    Boolean(ws.coordinatesLanes) || runCoordinators.has(ws.id);
+  const swimlaneOf = (ws: Workspace): string => {
+    if (ws.folderId && folderNames.has(ws.folderId)) return ws.folderId;
+    if (!ws.groupId) return OTHER_SWIMLANE;
+    const groupFolder = folderOfGroup.get(ws.groupId);
+    if (groupFolder) return groupFolder;
+    return leads.has(ws.groupId)
+      ? `${GROUP_SWIMLANE_PREFIX}${ws.groupId}`
+      : OTHER_SWIMLANE;
+  };
+  const nameOf = (id: string): string => {
+    if (id === OTHER_SWIMLANE) return OTHER_SWIMLANE_NAME;
+    const lead = leads.get(id.slice(GROUP_SWIMLANE_PREFIX.length));
+    return folderNames.get(id) ?? (lead ? workspaceLabel(lead) : id);
+  };
+
+  const swimlanes = new Map<string, Swimlane>();
+  for (const ws of ordered) {
+    const id = swimlaneOf(ws);
+    let swimlane = swimlanes.get(id);
+    if (!swimlane) {
+      swimlane = {
+        id,
+        name: nameOf(id),
+        workspaces: [],
+        coordinators: [],
+        done: 0,
+        total: 0,
+      };
+      swimlanes.set(id, swimlane);
+    }
+    (coordinates(ws) ? swimlane.coordinators : swimlane.workspaces).push(ws);
+  }
+  for (const ws of state.workspaces) {
+    const swimlane = swimlanes.get(swimlaneOf(ws));
+    if (!swimlane || coordinates(ws)) continue;
+    swimlane.total += 1;
+    if (ws.archivedAt || workspaceStage(ws, state.runtime[ws.id]) === 'merged')
+      swimlane.done += 1;
+  }
+  const other = swimlanes.get(OTHER_SWIMLANE);
+  swimlanes.delete(OTHER_SWIMLANE);
+  return other ? [...swimlanes.values(), other] : [...swimlanes.values()];
 }

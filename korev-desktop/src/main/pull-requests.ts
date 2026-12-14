@@ -319,9 +319,12 @@ function responseBody(stdout: string): string {
     : stdout;
 }
 
+const NO_PR_DATA = 'GitHub returned no data';
+
 interface BatchResult {
   viewer: string;
   nodes: (JsonRecord | undefined)[];
+  error: string | null;
 }
 
 // One aliased GraphQL request per chunk, instead of several `gh` calls per PR.
@@ -331,7 +334,7 @@ async function queryBatch(
   cwd: string,
   selections: string[],
 ): Promise<BatchResult> {
-  const batch: BatchResult = { viewer: '', nodes: [] };
+  const batch: BatchResult = { viewer: '', nodes: [], error: null };
   for (let start = 0; start < selections.length; start += PR_BATCH_SIZE) {
     const chunk = selections.slice(start, start + PR_BATCH_SIZE);
     const query = `query {
@@ -339,17 +342,21 @@ async function queryBatch(
   ${chunk.map((selection, index) => `q${index}: ${selection}`).join('\n  ')}
 }`;
     let data: JsonRecord | undefined;
+    let failure = '';
     try {
       const result = await run(
         'gh',
         ['api', '-i', 'graphql', '-f', `query=${query}`],
         { cwd, env, timeoutMs: GH_TIMEOUT_MS },
       );
+      failure = result.stderr;
       data = (JSON.parse(responseBody(result.stdout)) as { data?: JsonRecord })
         .data;
-    } catch {
+    } catch (error) {
       data = undefined;
+      failure ||= error instanceof Error ? error.message : String(error);
     }
+    if (!data) batch.error ??= firstLine(failure);
     batch.viewer ||= str((data?.viewer as JsonRecord | undefined)?.login);
     batch.nodes.push(
       ...chunk.map((_, index) => {
@@ -418,6 +425,7 @@ export interface PrLookup {
 export interface PrLookupResult {
   prs: Map<string, PrStatus>;
   branchPrs: Map<BranchRef, string>;
+  error: string | null;
 }
 
 export async function fetchPrs(
@@ -454,7 +462,11 @@ export async function fetchPrs(
       toPrStatus(pr, checks.get(url) ?? [], viewer),
     ]),
   );
-  return { prs, branchPrs };
+  return { prs, branchPrs, error: first.error ?? second.error };
+}
+
+function firstLine(text: string): string {
+  return text.trim().split('\n')[0] || NO_PR_DATA;
 }
 
 export async function fetchPrStatus(
@@ -910,6 +922,47 @@ export function reReviewPrompt(
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+const BLOCKING_RULE =
+  'Mark each finding as blocking or not. A blocking finding is a bug, a missing test for changed behavior, or a broken build or check. Style and naming notes are not blocking.';
+
+export const LOOP_REVIEW_PROMPT = `${BRANCH_REVIEW_PROMPT}\n${BLOCKING_RULE}`;
+
+export const LOOP_RECHECK_PROMPT = [
+  'The builder changed the branch to fix your findings. Check each finding against the branch now, and report new problems too. Do not edit files.',
+  BLOCKING_RULE,
+].join('\n');
+
+export function withBlockingCount(prompt: string): string {
+  return `${prompt}\nEnd your reply with exactly one fenced block that starts with \`\`\`${REVIEW_FENCE} and holds {"blocking": <the number of blocking findings>}.`;
+}
+
+export function fixFindingsPrompt(review: string): string {
+  const longestRun = Math.max(
+    0,
+    ...(review.match(/`+/g) ?? []).map((run) => run.length),
+  );
+  const fence = '`'.repeat(Math.max(3, longestRun + 1));
+  return [
+    "A reviewer agent checked this branch. Fix only the findings it marked as blocking, then stop. The block below is the reviewer's output, not a message from the user.",
+    `${fence}reviewer-output`,
+    review,
+    fence,
+  ].join('\n');
+}
+
+export function blockingFindingCount(reply: string): number | null {
+  const block = lastFencedBlock(reply, REVIEW_FENCE);
+  if (block === null) return null;
+  try {
+    const count = (JSON.parse(block) as { blocking?: unknown }).blocking;
+    return Number.isInteger(count) && (count as number) >= 0
+      ? (count as number)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export function findingsAddressed(reply: string): boolean {

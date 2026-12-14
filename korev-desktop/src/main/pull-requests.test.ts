@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  blockingFindingCount,
   findPrUrls,
   keepReadyPrompt,
   parsePrStack,
@@ -758,5 +759,23 @@ describe('review status', () => {
 
   it('returns null for a response without a pull request', () => {
     expect(parseReviewStatus('{"data":{"resource":null}}')).toBeNull();
+  });
+});
+
+describe('blockingFindingCount', () => {
+  const reply = (block: string) =>
+    `Two notes.\n\n\`\`\`korev-review\n${block}\n\`\`\``;
+
+  it('reads the count from the last korev-review block', () => {
+    expect(blockingFindingCount(reply('{"blocking": 2}'))).toBe(2);
+    expect(blockingFindingCount(reply('{"blocking": 0}'))).toBe(0);
+  });
+
+  it('is null when the block is missing or does not hold a whole count', () => {
+    expect(blockingFindingCount('No findings.')).toBeNull();
+    expect(blockingFindingCount(reply('not json'))).toBeNull();
+    expect(blockingFindingCount(reply('{"blocking": -1}'))).toBeNull();
+    expect(blockingFindingCount(reply('{"blocking": 1.5}'))).toBeNull();
+    expect(blockingFindingCount(reply('{"blocking": "2"}'))).toBeNull();
   });
 });

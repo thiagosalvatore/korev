@@ -7,6 +7,7 @@ import {
   Inbox as InboxIcon,
   Link,
   Smartphone,
+  SquareKanban,
   SquareTerminal,
   type LucideIcon,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import {
   Phone,
   Review,
   Ship,
+  Stages,
   Worktrees,
 } from '@/components/landing/Graph';
 import { Install } from '@/components/landing/Install';
@@ -164,6 +166,23 @@ function FeatureGraph() {
           'Open a review chat with its own model',
         ]}
         card={<Review />}
+      />
+      <MainCommit sha="7a2c4e1" message="Merge #487 Checkout redesign" />
+      <BranchSection
+        name="Board"
+        icon={SquareKanban}
+        shortcut="⌘⇧B · By task"
+        title="See where every task is, from plan to merge."
+        body="Board by task shows each workspace of a task as a row of stages, with the stage it is at now highlighted. Lanes hang from the plan that split them off, and a stacked pull request hangs from its base, so you see how the work connects, which agent works on what, and what needs you."
+        points={[
+          'Plan, Build, Agent review, To test, PR checks, PR review, Ready to merge, Merged',
+          <>
+            Turn on <code>agent_review</code>, and a second agent reviews each
+            approved build and sends blocking findings back
+          </>,
+          'You get one notification when the review ends, with the reason',
+        ]}
+        card={<Stages />}
       />
       <MainCommit sha="d58c2a7" message="Merge #485 Queue webhook deliveries" />
       <BranchSection

@@ -136,6 +136,7 @@ import { listInbox, listIssues, listPullRequests } from './sources';
 import { rangeFileDiff, rangeFiles, searchFiles } from './git-review';
 import { findLocalUrl } from './workspace-setup';
 import { createOrchestration } from './orchestration';
+import { AGENT_REVIEW_TITLE, armWorkflow, createWorkflow } from './workflow';
 import { createAppCommands } from './app-commands';
 import { createSpotlight } from './spotlight';
 import { repoFavicon } from './repo-icon';
@@ -502,8 +503,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       explainers.turnFinished(session, outcome);
       automations.turnFinished(session, outcome);
       reviewTurnFinished(session, outcome);
+      workflow.turnFinished(session, outcome);
     },
     (workspace, attention) => voice.announce(workspace, attention),
+    {
+      isLoopTurn: (sessionId) => workflow.isLoopTurn(sessionId),
+      userSent: (sessionId) => workflow.userSent(sessionId),
+    },
   );
   const voice = createVoiceCommands(ctx, {
     transcript: (sessionId) => chats.transcript(sessionId),
@@ -706,6 +712,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       urls: lookups.flatMap((lookup) => lookup.urls),
       branches: lookups.flatMap((lookup) => lookup.branch ?? []),
     });
+    setPrPollError(live, fetched.error);
     const results: PrStatus[][] = [];
     for (const { workspace, branch } of lookups) {
       const branchUrl = branch ? fetched.branchPrs.get(branch) : undefined;
@@ -713,6 +720,15 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       results.push(await applyPrs(workspace, fetched.prs));
     }
     return results;
+  }
+
+  function setPrPollError(workspaces: Workspace[], error: string | null) {
+    const changed = workspaces.filter(
+      (workspace) => (ctx.runtime(workspace.id).prPollError ?? null) !== error,
+    );
+    for (const workspace of changed)
+      ctx.runtime(workspace.id).prPollError = error;
+    if (changed.length) ctx.emitState();
   }
 
   async function applyPrs(
@@ -1113,6 +1129,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     history: ChatItem[],
     lanes: PlanLane[],
   ) {
+    origin.coordinatesLanes = lanes.length > 0 && coordinatesLanes(plan, lanes);
+    armWorkflow(origin, session.id);
     if (lanes.length)
       createLaneWorkspaces(
         ctx,
@@ -1154,6 +1172,26 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     if (!chat) return Promise.resolve(fail('That chat no longer exists'));
     return chats.send(sessionId, korevPrompt(chat.session, text));
   }
+
+  const workflow = createWorkflow(ctx, {
+    config: (workspace) => workspaceConfig(ctx, workspace),
+    isRunning: (sessionId) => chats.isRunning(sessionId),
+    async hasQueued(sessionId) {
+      const items = await chats.transcript(sessionId);
+      return items.some((item) => item.kind === 'user' && item.queued);
+    },
+    addReviewChat(workspace) {
+      const session = chatSessionOn(ctx, store.state.settings.reviewModel);
+      session.title = AGENT_REVIEW_TITLE;
+      workspace.sessions.push(session);
+      saveAndEmit();
+      return session;
+    },
+    send: continueChat,
+    alert: (workspace, sessionId, body, attention) =>
+      chats.alert(workspace, sessionId, body, attention),
+  });
+  workflow.interruptAll();
 
   const orchestration = createOrchestration({
     ctx,
@@ -1217,6 +1255,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       planMode: false,
       pendingPlan: { plan: plan.value, from: title },
     });
+    armWorkflow(chat.workspace, session.id);
     store.save();
     ctx.emitState();
     return { ok: true, value: session.id };
@@ -1769,6 +1808,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       ctx.workspace(workspaceId).keepAfterMerge = keep;
       saveAndEmit();
     },
+    async pauseAgentReview(workspaceId, paused) {
+      workflow.setPaused(workspaceId, paused);
+    },
+    runAgentReview: (workspaceId) => workflow.run(workspaceId),
     async setKeepPrReady(workspaceId, keep) {
       const workspace = ctx.workspace(workspaceId);
       if (store.state.settings.keepPrsReady) workspace.pausePrReady = !keep;
@@ -1860,6 +1903,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     async focusWorkspaces(workspaceIds) {
       ctx.focusedWorkspaceIds = workspaceIds;
+      workflow.markSeen(workspaceIds);
       const unread = workspaceIds
         .map((workspaceId) => ctx.runtime(workspaceId))
         .filter((runtime) => runtime.unread);

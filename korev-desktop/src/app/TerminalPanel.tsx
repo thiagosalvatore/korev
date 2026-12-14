@@ -58,7 +58,7 @@ function ScriptEmptyState({
   );
 }
 
-function useWorkspaceConfig(workspace: Workspace) {
+export function useWorkspaceConfig(workspace: Workspace) {
   const [config, setConfig] = useState<RepoConfig | null>(null);
   useEffect(() => {
     if (workspace.archivedAt) return;

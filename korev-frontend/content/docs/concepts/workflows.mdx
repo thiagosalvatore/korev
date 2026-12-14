@@ -1,0 +1,100 @@
+---
+title: Agent review
+description: 'After a build from an approved plan, a second agent reviews the branch and sends blocking findings back to the builder, before you open a pull request.'
+---
+
+When you approve a plan, the agent builds it. With agent review on, Korev then starts a second chat in the same workspace, titled **Agent review**. That chat uses the **Review** model and account from Settings, and the repository's `code_review` prompt. It reviews the branch and does not edit files.
+
+The reviewer marks each finding as blocking or not. A blocking finding is a bug, a missing test for changed behavior, or a broken build or check. Style and naming notes are not blocking, and they stay in the review chat.
+
+1. If the review has no blocking findings, the loop ends.
+2. If it has some, Korev sends the review to the builder chat and asks it to fix only the blocking findings.
+3. When the fix ends, the same review chat checks each finding again and looks for new problems.
+4. The loop stops after 2 review rounds. Findings left after the second round are not sent to the builder.
+
+The review and fix turns do not notify you. When the loop ends, Korev notifies you once, marks the workspace unread, and shows the reason under **Waiting for you** and on the [Board](../guides/agent-board.mdx). Then you test the work and create the pull request.
+
+On the Board, a workspace in a loop is in the **Agent review** column, with its round, for example "Round 1/2 · fixing".
+
+## Try it
+
+Turn it on for yourself only, in `.korev/settings.local.toml` in the repository:
+
+```toml
+[workflow]
+agent_review = true
+```
+
+You can also use **Save on this Mac** on the repository settings page. The key in `.korev/settings.toml` turns it on for everyone who opens the repository. See [`[workflow]`](../reference/repository-config.mdx#workflow).
+
+The loop starts with the next build from a plan you approve: a plan card's **Approve**, Claude's plan approval, a plan handed off to a new chat, and each lane workspace. A turn you start by hand later does not start a loop. To review a workspace now, use **Agent review → Run agent review** in the workspace header.
+
+## Cost
+
+Each approved build uses up to 2 review turns and 1 fix turn, on the accounts of those chats. In a plan with lanes, each lane workspace runs its own loop. The workspace that only coordinates the lanes runs none.
+
+## Pause it
+
+**Agent review → Pause agent review** in the workspace header stops a running loop and stops new ones in that workspace. Turning it off again does not start a loop.
+
+If you send a message to the builder chat or to the review chat while the loop runs, Korev stops the loop and leaves the chats to you. Answering a question from either agent does not stop it.
+
+## Why a review did not run
+
+A build starts a loop only when all of these are true:
+
+- `agent_review` is on for the repository.
+- The build came from a plan you approved, and no loop ran since then.
+- The workspace is not paused.
+- The turn was in the chat that builds the plan, and it was not stopped and did not fail. A stopped or failed build cancels the review for that plan.
+- The chat is not in plan mode.
+- The turn changed files. A turn with no changes keeps the review waiting for the next build turn.
+- The workspace has no open pull request, and the turn did not open one.
+- No message is queued in the builder chat.
+- The workspace does not only coordinate lanes, and it is not part of an [orchestration](./orchestration.mdx) run that is still going.
+
+## Reasons
+
+### clean
+
+Agent review: no blocking findings. The review chat has the notes that are not blocking.
+
+### findings-left
+
+N blocking findings left after 2 rounds. Open the review chat to read them.
+
+### review-stopped
+
+The review turn was stopped before it finished.
+
+### review-failed
+
+The review turn failed. The reason shows the first line of the error.
+
+### no-review-block
+
+The reviewer's reply did not end with its `korev-review` block, so Korev could not count the blocking findings. Read the reply in the review chat, or use **Run agent review** again.
+
+### start-failed
+
+The review chat could not start. The reason names the Review model and account. Check them in Settings.
+
+### fix-unfinished
+
+The builder's fix turn was stopped or failed.
+
+### send-failed
+
+Korev could not send the findings or the re-check. "The builder chat was busy" means the builder was running a turn when the review ended.
+
+### interrupted
+
+Korev quit during a loop.
+
+### stopped
+
+The loop stopped without a notification: a pull request opened, the workspace was archived, the setting was turned off, the review chat was closed, you sent a message, or you paused it.
+
+### skipped-no-checkpoint
+
+Korev could not record the changes of the build turn, so it did not start a review. The next build turn can still start one.

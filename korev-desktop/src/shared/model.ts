@@ -187,6 +187,7 @@ export interface RepoConfig {
   deleteBranchOnArchive: boolean;
   branchPrefix: BranchPrefix;
   spotlightTesting: boolean;
+  agentReview: boolean;
   worktreePoolSize: number;
   sources: Record<RepoSettingKey, RepoLayer>;
 }
@@ -198,6 +199,7 @@ export interface Repo {
   defaultBranch: string;
   scripts: RepoScripts;
   spotlightTesting?: boolean;
+  agentReview?: boolean;
   prompts?: RepoPrompts;
   fileIncludeGlobs?: string;
   worktreePoolSize?: number;
@@ -554,10 +556,48 @@ export interface Workspace {
   prProblemsDismissed: string[];
   untrackedPrs: string[];
   awaitsLane: boolean;
+  coordinatesLanes?: boolean;
+  workflow?: WorkflowState;
   folderId?: string | null;
   sessions: ChatSession[];
   prs: TrackedPr[];
 }
+
+export type WorkflowStage = 'idle' | 'reviewing' | 'fixing';
+
+export type WorkflowReasonCode =
+  | 'clean'
+  | 'findings-left'
+  | 'review-stopped'
+  | 'review-failed'
+  | 'no-review-block'
+  | 'start-failed'
+  | 'fix-unfinished'
+  | 'send-failed'
+  | 'interrupted'
+  | 'stopped'
+  | 'skipped-no-checkpoint';
+
+export type WorkflowChat = 'builder' | 'review';
+
+export interface WorkflowReason {
+  code: WorkflowReasonCode;
+  detail?: string;
+  chat?: WorkflowChat;
+  seen?: boolean;
+}
+
+export interface WorkflowState {
+  stage: WorkflowStage;
+  round: number;
+  builderSessionId: string | null;
+  reviewSessionId: string | null;
+  reason: WorkflowReason | null;
+  paused: boolean;
+  armed: boolean;
+}
+
+export const MAX_REVIEW_ROUNDS = 2;
 
 export type TaskStatus =
   | 'pending'
@@ -634,6 +674,12 @@ export function taskState(
   const completed = (id: string) =>
     run.tasks.some((other) => other.id === id && other.status === 'completed');
   return task.deps.every(completed) ? 'ready' : 'pending';
+}
+
+export function runIsActive(run: OrchestrationRun): boolean {
+  return run.tasks.some(
+    (task) => task.status !== 'completed' && task.status !== 'failed',
+  );
 }
 
 export const MAX_WAKES_PER_RUN = 100;
@@ -884,6 +930,7 @@ export interface WorkspaceRuntime {
   setupError: string | null;
   pendingPrompt: string | null;
   runUrl: string | null;
+  prPollError?: string | null;
 }
 
 export type PrStep =

@@ -39,11 +39,14 @@ import {
   prNeedsYou,
   prsWithProblems,
   prSummary,
+  reasonNeedsYou,
   repoSections,
   sidebarEntries,
+  taskSwimlanes,
   unansweredLabel,
   waitsForLane,
   waitsForYou,
+  workflowReasonLabel,
   workspaceLabel,
   workspacesWaitingForYou,
   type AcrossReposCounts,
@@ -63,6 +66,7 @@ import {
   openSettings,
   openWorkspace,
   restoreWorkspace,
+  showOnBoard,
   toggleCompactNav,
   toggleHideIdleRepos,
 } from './actions';
@@ -298,7 +302,13 @@ function WaitingForYou({
   const done = waiting.filter((ws) => !needsYou.includes(ws));
   const repoName = (workspace: Workspace) =>
     state.repos.find((repo) => repo.id === workspace.repoId)?.name ?? '';
+  const loopReason = (workspace: Workspace) => {
+    const reason = workspace.workflow?.reason;
+    return reason && state.runtime[workspace.id]?.unread ? reason : null;
+  };
   const waitingReason = (workspace: Workspace) => {
+    const reason = loopReason(workspace);
+    if (reason) return workflowReasonLabel(reason);
     if (!prNeedsYou(state, workspace)) return repoName(workspace);
     const [pr] = prsWithProblems(state.runtime[workspace.id]!);
     return prSummary(pr);
@@ -313,6 +323,7 @@ function WaitingForYou({
         icon={<StatusIcon workspace={workspace} runtime={runtime} />}
         title={label}
         detail={waitingReason(workspace)}
+        warning={reasonNeedsYou(loopReason(workspace))}
         selected={workspace.id === selectedId}
         unread={runtime.unread}
         unanswered={unansweredCount(runtime)}
@@ -353,6 +364,7 @@ function WaitingRow({
   icon,
   title,
   detail,
+  warning = false,
   selected,
   unread,
   unanswered,
@@ -362,6 +374,7 @@ function WaitingRow({
   icon: ReactNode;
   title: string;
   detail: string;
+  warning?: boolean;
   selected: boolean;
   unread: boolean;
   unanswered: number;
@@ -381,7 +394,13 @@ function WaitingRow({
     >
       <span className="flex w-4 flex-none justify-center">{icon}</span>
       <span className="truncate font-semibold text-fg-1">{title}</span>
-      <span className="flex-1 truncate text-xs text-fg-3" title={detail}>
+      <span
+        className={cn(
+          'flex-1 truncate text-xs',
+          warning ? 'text-warning-text' : 'text-fg-3',
+        )}
+        title={detail}
+      >
         {detail}
       </span>
       <UnansweredCount count={unanswered} />
@@ -922,6 +941,18 @@ function WorkspaceFolderSection({
                 onSelect: () => setRenaming(true),
               },
               {
+                id: 'show-on-board',
+                label: 'Show on board',
+                icon: 'square-kanban',
+                onSelect: () =>
+                  showOnBoard(
+                    taskSwimlanes(state).some((lane) => lane.id === folder.id)
+                      ? folder.id
+                      : null,
+                    folder.name,
+                  ),
+              },
+              {
                 id: 'delete',
                 label: 'Delete folder',
                 icon: 'trash-2',
@@ -981,6 +1012,15 @@ function MemberChip({
   );
 }
 
+function swimlaneHolding(state: AppState, workspaceId: string): string | null {
+  const swimlane = taskSwimlanes(state).find((lane) =>
+    [...lane.workspaces, ...lane.coordinators].some(
+      (ws) => ws.id === workspaceId,
+    ),
+  );
+  return swimlane?.id ?? null;
+}
+
 function LinkedGroup({
   state,
   lead,
@@ -1002,38 +1042,66 @@ function LinkedGroup({
       aria-label={`Linked workspace ${workspaceLabel(lead)}`}
       className="flex flex-col gap-0.5"
     >
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        className={cn(ROW, 'min-h-11 py-1.5')}
-        onClick={toggle}
-      >
-        <span className="flex w-4 justify-center self-start pt-0.5">
-          <Icon name="link" size={14} className="text-fg-3" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-fg-1">
-            {workspaceLabel(lead)}
+      <div className="group relative">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          className={cn(ROW, 'min-h-11 py-1.5')}
+          onClick={toggle}
+        >
+          <span className="flex w-4 justify-center self-start pt-0.5">
+            <Icon name="link" size={14} className="text-fg-3" />
           </span>
-          <span className="mt-0.5 flex flex-wrap gap-1">
-            {members.map((workspace) => (
-              <MemberChip
-                key={workspace.id}
-                state={state}
-                workspace={workspace}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold text-fg-1">
+              {workspaceLabel(lead)}
+            </span>
+            <span className="mt-0.5 flex flex-wrap gap-1">
+              {members.map((workspace) => (
+                <MemberChip
+                  key={workspace.id}
+                  state={state}
+                  workspace={workspace}
+                />
+              ))}
+            </span>
+          </span>
+          <Icon
+            name="chevron-down"
+            size={12}
+            className={cn(
+              'mt-1 self-start text-fg-4 transition-transform',
+              collapsed && '-rotate-90',
+            )}
+          />
+        </button>
+        <span className="absolute top-1 right-6 hidden group-hover:flex has-[[role=menu]]:flex">
+          <Menu
+            label={`${workspaceLabel(lead)} actions`}
+            align="right"
+            items={[
+              {
+                id: 'show-on-board',
+                label: 'Show on board',
+                icon: 'square-kanban',
+                onSelect: () =>
+                  showOnBoard(
+                    swimlaneHolding(state, lead.id),
+                    workspaceLabel(lead),
+                  ),
+              },
+            ]}
+            trigger={({ toggle: toggleMenu }) => (
+              <IconButton
+                icon="ellipsis"
+                label={`${workspaceLabel(lead)} actions`}
+                size="sm"
+                onClick={toggleMenu}
               />
-            ))}
-          </span>
+            )}
+          />
         </span>
-        <Icon
-          name="chevron-down"
-          size={12}
-          className={cn(
-            'mt-1 self-start text-fg-4 transition-transform',
-            collapsed && '-rotate-90',
-          )}
-        />
-      </button>
+      </div>
       {collapsed ? null : (
         <div className="ml-4 flex flex-col gap-0.5 border-l border-border-2 pl-1.5">
           {members.flatMap((workspace) => {

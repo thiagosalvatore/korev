@@ -270,6 +270,13 @@ test('plans a task across two repositories once and hands each its lane', async 
       sidebar.getByRole('button', { name: /^Workspace .+ in acme-/ }),
     ).toHaveCount(3);
     await waitForAgentsToFinish(window);
+
+    await sidebar.getByRole('button', { name: /^Board/ }).click();
+    await window.getByRole('tab', { name: 'By task' }).click();
+    await expect(
+      window.getByRole('button', { name: /, To test$/ }),
+    ).toHaveCount(2);
+    await snap(window, '07b-board-by-task');
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });

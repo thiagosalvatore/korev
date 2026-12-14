@@ -51,6 +51,7 @@ import { claudeAccountEnv } from './claude-accounts';
 import { signingEnv, signingKey } from './commit-signing';
 import { DEFAULT_SHELL } from './login-path';
 import { loadRepoConfig, withPrompt } from './repo-config';
+import { armWorkflow } from './workflow';
 import {
   allocatePort,
   copyIncludedFiles,
@@ -1207,7 +1208,9 @@ export function createLaneWorkspaces(
     const laneOptions = { ...options, text: laneTask(lane) };
     const member = lane.repoId && awaitingMember(ctx, groupId, lane.repoId);
     if (member) sendLane(ctx, member, laneOptions, plan, send);
-    else addLinkedWorkspace(ctx, origin, lane, laneOptions, plan, send);
+    const builder =
+      member || addLinkedWorkspace(ctx, origin, lane, laneOptions, plan, send);
+    armWorkflow(builder, builder.sessions[0]?.id ?? null);
   }
   ctx.store.save();
   ctx.emitState();
