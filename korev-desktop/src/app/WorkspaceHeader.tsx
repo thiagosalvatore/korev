@@ -12,6 +12,7 @@ import {
   type PrStep,
   type PrStepTone,
   type Workspace,
+  type WorkspaceRuntime,
 } from '../shared/model';
 import {
   archiveWorkspace,
@@ -25,9 +26,14 @@ import {
   resolveConflicts,
 } from './actions';
 import { api } from './bridge';
-import { groupRepoName, workspaceLabel } from '../shared/workspaces';
+import {
+  groupRepoName,
+  loadingPrUrls,
+  workspaceLabel,
+} from '../shared/workspaces';
 import { DRAG_REGION, NO_DRAG, TRAFFIC_LIGHT_GUTTER } from './layout';
 import { prIcon } from './Sidebar';
+import { useWorkspaceConfig } from './TerminalPanel';
 import { Menu, type MenuItem } from './ui/Menu';
 import { toast } from './ui/toast';
 import { setUi, updateWorkspaceUi, useUi } from './ui-store';
@@ -269,6 +275,52 @@ function NextActionButton({
   );
 }
 
+function AgentReviewMenu({
+  workspace,
+  runtime,
+}: {
+  workspace: Workspace;
+  runtime: WorkspaceRuntime | undefined;
+}) {
+  const config = useWorkspaceConfig(workspace);
+  if (!config?.agentReview) return null;
+  const workflow = workspace.workflow;
+  const hasPr =
+    (runtime?.prs ?? []).some((pr) => pr.state === 'OPEN') ||
+    loadingPrUrls(workspace, runtime).length > 0;
+  const canRun = !hasPr && (workflow?.stage ?? 'idle') === 'idle';
+  return (
+    <Menu
+      label="Agent review"
+      items={[
+        {
+          id: 'run',
+          label: 'Run agent review',
+          icon: 'play',
+          disabled: !canRun,
+          onSelect: () =>
+            void api.runAgentReview(workspace.id).then((result) => {
+              if (!result.ok) toast(result.message);
+            }),
+        },
+        {
+          id: 'pause',
+          label: 'Pause agent review',
+          icon: 'pause',
+          checked: Boolean(workflow?.paused),
+          onSelect: () =>
+            void api.pauseAgentReview(workspace.id, !workflow?.paused),
+        },
+      ]}
+      trigger={({ toggle }) => (
+        <Button size="sm" variant="ghost" icon="scan-eye" onClick={toggle}>
+          Agent review
+        </Button>
+      )}
+    />
+  );
+}
+
 export function WorkspaceHeader({
   state,
   workspace,
@@ -351,6 +403,7 @@ export function WorkspaceHeader({
             Keep PR ready
           </Button>
         ) : null}
+        <AgentReviewMenu workspace={workspace} runtime={runtime} />
       </div>
       <div className="flex-1" />
       <div className={cn('flex items-center gap-1.5', NO_DRAG)}>

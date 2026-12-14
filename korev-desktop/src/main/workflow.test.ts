@@ -1,0 +1,276 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  type ChatSession,
+  type OrchestrationRun,
+  type RepoConfig,
+  type Result,
+  type Workspace,
+  type WorkspaceRuntime,
+} from '../shared/model';
+import { defaultSettings } from '../shared/settings-registry';
+import type { TurnOutcome } from './chats';
+import type { Context } from './context';
+import { armWorkflow, createWorkflow, type WorkflowHost } from './workflow';
+
+const OK: Result = { ok: true, value: undefined };
+const CHANGED = [{ path: 'a.ts', status: 'M' }] as TurnOutcome['files'];
+
+function chat(id: string): ChatSession {
+  return { id, planMode: false } as ChatSession;
+}
+
+function reply(blocking: number) {
+  return `Findings.\n\`\`\`korev-review\n{"blocking": ${blocking}}\n\`\`\``;
+}
+
+function turn(overrides: Partial<TurnOutcome> = {}): TurnOutcome {
+  return {
+    reply: '',
+    stopped: false,
+    error: null,
+    files: CHANGED,
+    prUrls: [],
+    ...overrides,
+  };
+}
+
+function setup() {
+  const workspace = {
+    id: 'ws',
+    archivedAt: null,
+    coordinatesLanes: false,
+    sessions: [chat('builder')],
+    prs: [],
+  } as unknown as Workspace;
+  const state = {
+    workspaces: [workspace],
+    runs: [] as OrchestrationRun[],
+    settings: defaultSettings('/home'),
+  };
+  const runtime = { prs: [], unread: false } as unknown as WorkspaceRuntime;
+  const ctx = {
+    store: { state, save: () => undefined },
+    emitState: () => undefined,
+    focusedWorkspaceIds: [],
+    deps: { isWindowFocused: () => false },
+    runtime: () => runtime,
+    workspace: () => workspace,
+    background: (task: Promise<unknown>) => tasks.push(task),
+  } as unknown as Context;
+  const tasks: Promise<unknown>[] = [];
+  const config = { agentReview: true, prompts: {} } as RepoConfig;
+  const sent: { sessionId: string; text: string }[] = [];
+  const running = new Set<string>();
+  const host = {
+    config: vi.fn(async () => config),
+    isRunning: (sessionId: string) => running.has(sessionId),
+    hasQueued: vi.fn(async () => false),
+    addReviewChat: vi.fn(() => {
+      const review = chat(`review-${workspace.sessions.length}`);
+      workspace.sessions.push(review);
+      return review;
+    }),
+    send: vi.fn(async (sessionId: string, text: string) => {
+      sent.push({ sessionId, text });
+      return OK;
+    }),
+    alert: vi.fn(),
+  } satisfies WorkflowHost;
+  const workflow = createWorkflow(ctx, host);
+  const settled = async () => {
+    while (tasks.length) await tasks.shift();
+  };
+  async function finishTurn(sessionId: string, outcome: TurnOutcome) {
+    workflow.turnFinished(chat(sessionId), outcome);
+    await settled();
+  }
+  const reviewId = () => workspace.workflow?.reviewSessionId ?? '';
+  return {
+    workspace,
+    state,
+    runtime,
+    config,
+    host,
+    sent,
+    running,
+    workflow,
+    finishTurn,
+    reviewId,
+  };
+}
+
+describe('agent review loop', () => {
+  it('reviews an armed build and ends clean on round 1', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'reviewing',
+      round: 1,
+      armed: false,
+    });
+    expect(t.sent.at(-1)?.text).toContain('"blocking"');
+    expect(t.workflow.isLoopTurn(t.reviewId())).toBe(true);
+    await t.finishTurn(t.reviewId(), turn({ reply: reply(0) }));
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'idle',
+      reason: { code: 'clean' },
+    });
+    expect(t.runtime.unread).toBe(true);
+    expect(t.host.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends blocking findings to the builder and re-checks in the same chat', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    const review = t.reviewId();
+    await t.finishTurn(review, turn({ reply: reply(2) }));
+    expect(t.workspace.workflow?.stage).toBe('fixing');
+    expect(t.sent.at(-1)).toMatchObject({ sessionId: 'builder' });
+    expect(t.sent.at(-1)?.text).toContain('reviewer-output');
+    expect(t.workflow.isLoopTurn('builder')).toBe(true);
+    await t.finishTurn('builder', turn());
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'reviewing',
+      round: 2,
+    });
+    expect(t.sent.at(-1)?.sessionId).toBe(review);
+    await t.finishTurn(review, turn({ reply: reply(1) }));
+    expect(t.workspace.workflow?.reason).toEqual({
+      code: 'findings-left',
+      detail: '1',
+    });
+    expect(t.sent).toHaveLength(3);
+  });
+
+  it('stops with a reason when the reply has no block or the builder is busy', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    await t.finishTurn(t.reviewId(), turn({ reply: 'Looks fine.' }));
+    expect(t.workspace.workflow?.reason?.code).toBe('no-review-block');
+
+    await t.workflow.run('ws');
+    t.running.add('builder');
+    await t.finishTurn(t.reviewId(), turn({ reply: reply(1) }));
+    expect(t.workspace.workflow?.reason).toMatchObject({
+      code: 'send-failed',
+      chat: 'builder',
+    });
+    expect(t.sent.filter((s) => s.sessionId === 'builder')).toEqual([]);
+  });
+
+  it('keeps the workspace armed after a turn with no changes or no checkpoint', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn({ files: [] }));
+    await t.finishTurn('builder', turn({ files: undefined }));
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'idle',
+      armed: true,
+      reason: { code: 'skipped-no-checkpoint' },
+    });
+    await t.finishTurn('builder', turn({ stopped: true }));
+    expect(t.workspace.workflow?.armed).toBe(false);
+    expect(t.sent).toEqual([]);
+  });
+
+  it('starts no loop for a workspace the guards rule out', async () => {
+    const blockers: ((t: ReturnType<typeof setup>) => void)[] = [
+      (t) => (t.config.agentReview = false),
+      (t) => (t.workspace.coordinatesLanes = true),
+      (t) => t.workspace.prs.push({ url: 'https://pr', sessionId: null }),
+      (t) => t.host.hasQueued.mockResolvedValue(true),
+      (t) =>
+        t.state.runs.push({
+          coordinatorWorkspaceId: 'ws',
+          tasks: [{ status: 'dispatched' }],
+        } as OrchestrationRun),
+    ];
+    for (const block of blockers) {
+      const t = setup();
+      block(t);
+      armWorkflow(t.workspace, 'builder');
+      await t.finishTurn('builder', turn());
+      expect(t.sent).toEqual([]);
+    }
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn({ prUrls: ['https://pr'] }));
+    expect(t.sent).toEqual([]);
+  });
+
+  it('drops the loop when you send a message, even while it waits', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    let release = () => {};
+    t.host.config.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(t.config);
+        }),
+    );
+    t.workflow.turnFinished(chat(t.reviewId()), turn({ reply: reply(2) }));
+    t.workflow.userSent('builder');
+    release();
+    await t.finishTurn('other', turn());
+    expect(t.workspace.workflow?.reason).toEqual({
+      code: 'stopped',
+      detail: 'you sent a message',
+    });
+    expect(t.sent).toHaveLength(1);
+    expect(t.host.alert).not.toHaveBeenCalled();
+  });
+
+  it('marks an attention reason seen when you write to the builder', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    await t.finishTurn(t.reviewId(), turn({ stopped: true }));
+    t.workflow.userSent('builder');
+    expect(t.workspace.workflow?.reason).toEqual({
+      code: 'review-stopped',
+      seen: true,
+    });
+  });
+
+  it('runs on request in the same review chat without arming', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    const review = t.reviewId();
+    await t.finishTurn(review, turn({ reply: reply(0) }));
+    expect(await t.workflow.run('ws')).toEqual(OK);
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'reviewing',
+      round: 1,
+      armed: false,
+      reviewSessionId: review,
+    });
+    expect(t.host.addReviewChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses a running loop and does not arm when unpaused', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    t.workflow.setPaused('ws', true);
+    expect(t.workspace.workflow?.stage).toBe('idle');
+    t.workflow.setPaused('ws', false);
+    expect(t.workspace.workflow).toMatchObject({ paused: false, armed: false });
+  });
+
+  it('marks a loop that Korev quit during as interrupted and unread', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    t.workflow.interruptAll();
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'idle',
+      reason: { code: 'interrupted' },
+    });
+    expect(t.runtime.unread).toBe(true);
+  });
+});

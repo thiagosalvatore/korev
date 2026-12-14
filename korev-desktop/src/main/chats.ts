@@ -15,6 +15,7 @@ import {
   replyToQuestions,
   type AskChat,
   type ChatItem,
+  type FileChange,
   type ChatMatch,
   type ChatSession,
   type Checkpoint,
@@ -95,6 +96,7 @@ const NO_PLAN_WAITING_MESSAGE = 'No plan is waiting for an answer';
 const AGENT_FINISHED_TITLE = 'Agent finished';
 const AGENT_FAILED_TITLE = 'Agent failed';
 const AGENT_NEEDS_INPUT_TITLE = 'Agent needs your input';
+const NO_RESULT_ERROR = 'The agent ended without a result';
 const HANDOFF_MESSAGE =
   'The user handed this plan off to a new chat tab, where another agent will implement it. Do not implement it here. End your turn.';
 const ASK_PLAN_MESSAGE =
@@ -275,7 +277,20 @@ interface ActiveTurn {
 export interface TurnOutcome {
   reply: string;
   stopped: boolean;
+  error: string | null;
+  files: FileChange[] | undefined;
+  prUrls: string[];
 }
+
+export interface LoopHooks {
+  isLoopTurn(sessionId: string): boolean;
+  userSent(sessionId: string): void;
+}
+
+const NO_LOOP: LoopHooks = {
+  isLoopTurn: () => false,
+  userSent: () => undefined,
+};
 
 export interface TurnPrLinks {
   sessionId: string;
@@ -340,6 +355,12 @@ export interface Chats {
   forget(sessionId: string): Promise<void>;
   shutdown(): Promise<void>;
   search(query: string): Promise<ChatMatch[]>;
+  alert(
+    workspace: Workspace,
+    sessionId: string,
+    body: string,
+    attention: Attention,
+  ): void;
 }
 
 const CHAT_MATCH_LIMIT = 20;
@@ -377,6 +398,7 @@ export function createChats(
   onWorkspaceTurnFinished: (workspaceId: string, links: TurnPrLinks) => void,
   onSessionTurnFinished: (session: ChatSession, outcome: TurnOutcome) => void,
   onAttention: (workspace: Workspace, attention: Attention) => void,
+  loop: LoopHooks = NO_LOOP,
 ): Chats {
   const transcripts = new Map<string, ChatItem[]>();
   // Conversation text of transcripts not loaded in `transcripts`, so search
@@ -508,8 +530,9 @@ export function createChats(
     items: ChatItem[],
     turn: ActiveTurn,
   ) {
+    const loopTurn = loop.isLoopTurn(session.id);
     const runtime = ctx.runtime(workspace.id);
-    if (!isWatching(workspace)) runtime.unread = true;
+    if (!isWatching(workspace) && !loopTurn) runtime.unread = true;
     ctx.background(refreshStats(ctx, workspace));
     const textPlan = finishedTextPlan(session, items, false);
     if (textPlan) keepPlan(workspace, textPlan.plan);
@@ -518,6 +541,7 @@ export function createChats(
       startedAt: turn.startedAt,
       urls: turnPrUrls(items, turn),
     });
+    if (loopTurn) return;
     const last = items.findLast((item) => item.kind === 'result');
     const failure = last?.kind === 'result' && !last.ok ? last.text : null;
     alertUser(
@@ -536,11 +560,21 @@ export function createChats(
     owner.ask.lastMessageAt = ctx.deps.now().toISOString();
   }
 
+  function turnError(items: ChatItem[], turn: ActiveTurn): string | null {
+    const result = turnResult(items, turn);
+    if (result) return result.ok ? null : result.text;
+    const notice = items.findLast(
+      (item) => item.kind === 'notice' && item.id === `${turn.id}:notice`,
+    );
+    return notice?.kind === 'notice' ? notice.text : NO_RESULT_ERROR;
+  }
+
   function finishTurn(
     owner: Owner,
     session: ChatSession,
     items: ChatItem[],
     turn: ActiveTurn,
+    files: FileChange[] | undefined,
   ) {
     ctx.runningSessions.delete(session.id);
     persist(session.id, items);
@@ -551,6 +585,9 @@ export function createChats(
     onSessionTurnFinished(session, {
       reply: turnReply(items, turn),
       stopped: turn.stopRequested,
+      error: turn.stopRequested ? null : turnError(items, turn),
+      files,
+      prUrls: turnPrUrls(items, turn),
     });
     ctx.store.save();
     ctx.emitState();
@@ -865,9 +902,9 @@ export function createChats(
       }
       expirePermissions(session.id, items, turn);
       if (parser) await recordUsage(session, items, turn, parser, limitsKey);
-      await recordTurnChanges(session.id, items, turn);
+      const files = await recordTurnChanges(session.id, items, turn);
       turns.delete(session.id);
-      finishTurn(turn.owner, session, items, turn);
+      finishTurn(turn.owner, session, items, turn, files);
       track(sendQueued(session.id, options));
     }
   }
@@ -925,20 +962,21 @@ export function createChats(
     sessionId: string,
     items: ChatItem[],
     turn: ActiveTurn,
-  ) {
-    if (turn.owner.kind !== 'workspace' || !turn.start) return;
+  ): Promise<FileChange[] | undefined> {
+    if (turn.owner.kind !== 'workspace' || !turn.start) return undefined;
     const { workspace } = turn.owner;
     const result = turnResult(items, turn);
-    if (!result) return;
+    if (!result) return undefined;
     try {
       const end = await createCheckpoint(ctx.git, workspace.path);
-      if (!end) return;
+      if (!end) return undefined;
       const range = { from: turn.start.snapshot, to: end.snapshot };
       const files = await rangeFiles(ctx.git, workspace.path, range);
       if (files.length)
         upsert(sessionId, items, { ...result, turn: { range, files } });
+      return files;
     } catch {
-      return;
+      return undefined;
     }
   }
 
@@ -1139,6 +1177,7 @@ export function createChats(
       const questionId = waitingRequestId(sessionId, QUESTION_TOOL);
       if (questionId)
         return replyToQuestion(sessionId, items, questionId, options);
+      if (!options.fromKorev) loop.userSent(sessionId);
       if (
         queuesUserMessage(options) ||
         !steer(sessionId, items, active, options)
@@ -1146,6 +1185,7 @@ export function createChats(
         queue(sessionId, items, options);
       return { ok: true, value: undefined };
     }
+    if (!options.fromKorev) loop.userSent(sessionId);
     const firstMessage = !items.some((item) => item.kind === 'user');
     const message = userItem(options.text, options.fromKorev);
     upsert(sessionId, items, message);
@@ -1422,6 +1462,14 @@ export function createChats(
       while (running.size) await Promise.allSettled(running);
     },
     search,
+    alert: (workspace, sessionId, body, attention) =>
+      alertUser(
+        { kind: 'workspace', workspace },
+        sessionId,
+        AGENT_FINISHED_TITLE,
+        `${workspaceLabel(workspace)}: ${body}`,
+        attention,
+      ),
     async forget(sessionId) {
       stop(sessionId);
       transcripts.delete(sessionId);

@@ -5,6 +5,8 @@ import {
   type AskChat,
   type PrStatus,
   type Repo,
+  type WorkflowStage,
+  type WorkflowState,
   type Workspace,
   type WorkspaceRuntime,
 } from './model';
@@ -21,6 +23,7 @@ import {
   isAcrossRepos,
   laneRepos,
   pickerRepos,
+  reasonNeedsYou,
   repoSections,
   taskSwimlanes,
   waitsForLane,
@@ -592,6 +595,32 @@ describe('workspaceStage', () => {
     );
     expect(workspaceStage(ws(), rt({ status: 'failed' }))).toBe('build');
     expect(workspaceStage(ws(), rt())).toBe('build');
+  });
+
+  it('is in Agent review while the loop reviews or fixes, before any PR', () => {
+    const looping = (stage: WorkflowStage) =>
+      ws({ workflow: { stage } as WorkflowState });
+    expect(workspaceStage(looping('reviewing'), rt({ stats: diff }))).toBe(
+      'agent-review',
+    );
+    expect(workspaceStage(looping('fixing'), rt({ status: 'working' }))).toBe(
+      'agent-review',
+    );
+    expect(workspaceStage(looping('idle'), rt({ stats: diff }))).toBe(
+      'to-test',
+    );
+  });
+});
+
+describe('reasonNeedsYou', () => {
+  it('needs you for an unseen problem, not for a clean review or a stop', () => {
+    expect(reasonNeedsYou({ code: 'findings-left', detail: '2' })).toBe(true);
+    expect(reasonNeedsYou({ code: 'findings-left', seen: true })).toBe(false);
+    expect(reasonNeedsYou({ code: 'clean' })).toBe(false);
+    expect(reasonNeedsYou({ code: 'stopped', detail: 'PR opened' })).toBe(
+      false,
+    );
+    expect(reasonNeedsYou(null)).toBe(false);
   });
 });
 

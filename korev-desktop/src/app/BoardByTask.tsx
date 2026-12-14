@@ -3,6 +3,7 @@ import { Badge, cn, Icon, LoadingRing, type BadgeTone } from '../design-system';
 import { activityLabel, foldActivity } from '../shared/activity';
 import {
   AGENT_LABELS,
+  MAX_REVIEW_ROUNDS,
   nextPrStep,
   primaryPr,
   PR_STEPS,
@@ -17,15 +18,17 @@ import {
   loadingPrUrls,
   needsYou,
   OTHER_SWIMLANE,
+  reasonNeedsYou,
   STAGE_LABELS,
   taskSwimlanes,
+  workflowReasonLabel,
   workspaceLabel,
   workspaceStage,
   WORKSPACE_STAGES,
   type Swimlane,
   type WorkspaceStage,
 } from '../shared/workspaces';
-import { activeSessionId, selectWorkspace } from './actions';
+import { activeSessionId, openWorkspace } from './actions';
 import { useTranscript } from './hooks';
 import { setUi, useUi } from './ui-store';
 
@@ -181,6 +184,51 @@ function PrDetail({
   const loading = loadingPrUrls(workspace, state.runtime[workspace.id])[0];
   if (!loading) return null;
   return <span className="text-fg-3">PR #{prNumberOf(loading)} · loading</span>;
+}
+
+function reviewRound(workspace: Workspace): string {
+  return `Review ${workspace.workflow?.round ?? 1}/${MAX_REVIEW_ROUNDS}`;
+}
+
+function NowDetail({
+  state,
+  workspace,
+  stage,
+  working,
+}: {
+  state: AppState;
+  workspace: Workspace;
+  stage: WorkspaceStage;
+  working: boolean;
+}) {
+  const runtime = state.runtime[workspace.id];
+  const items = useTranscript(activeSessionId(workspace));
+  const hasPr =
+    primaryPr(workspace, runtime) !== null ||
+    loadingPrUrls(workspace, runtime).length > 0;
+  if (hasPr) return <PrDetail state={state} workspace={workspace} />;
+  const workflow = workspace.workflow;
+  if (stage === 'agent-review' && workflow)
+    return (
+      <span className="truncate">
+        {workflow.stage === 'fixing'
+          ? 'Builder fixing the blocking findings'
+          : 'Reviewer checking the branch'}
+      </span>
+    );
+  const activity = working ? currentActivity(items) : null;
+  if (!activity && workflow?.reason)
+    return (
+      <span
+        className={cn(
+          'truncate',
+          reasonNeedsYou(workflow.reason) && 'text-warning-text',
+        )}
+      >
+        {workflowReasonLabel(workflow.reason)}
+      </span>
+    );
+  return <span className="truncate">{activity ?? lastLine(items)}</span>;
 }
 
 function TrackCell({
@@ -343,22 +391,17 @@ function LaneRowButton({
   coordinates?: boolean;
 }) {
   const { workspace } = row;
-  const runtime = state.runtime[workspace.id];
-  const items = useTranscript(activeSessionId(workspace));
   const working = isWorking(state, workspace);
   const stage: WorkspaceStage = coordinates
     ? 'plan'
-    : workspaceStage(workspace, runtime);
-  const hasPr =
-    primaryPr(workspace, runtime) !== null ||
-    loadingPrUrls(workspace, runtime).length > 0;
+    : workspaceStage(workspace, state.runtime[workspace.id]);
   const waiting = needsYou(state, workspace);
   const label = workspaceLabel(workspace);
   return (
     <button
       type="button"
       aria-label={`${label}, ${coordinates ? 'coordinates lanes' : STAGE_LABELS[stage]}`}
-      onClick={() => selectWorkspace(workspace.id)}
+      onClick={() => openWorkspace(state, workspace)}
       className="col-span-full grid h-14 cursor-pointer grid-cols-subgrid items-center border-0 border-t border-border-1 bg-transparent p-0 text-left hover:bg-hover"
     >
       <LaneName
@@ -371,7 +414,11 @@ function LaneRowButton({
       <StageTrack
         current={WORKSPACE_STAGES.indexOf(stage)}
         tone={pillTone(state, workspace, stage, coordinates)}
-        label={STAGE_LABELS[stage]}
+        label={
+          stage === 'agent-review'
+            ? reviewRound(workspace)
+            : STAGE_LABELS[stage]
+        }
         working={working}
         merged={stage === 'merged'}
       />
@@ -381,13 +428,12 @@ function LaneRowButton({
             Needs you
           </span>
         ) : null}
-        {hasPr ? (
-          <PrDetail state={state} workspace={workspace} />
-        ) : (
-          <span className="truncate">
-            {(working ? currentActivity(items) : null) ?? lastLine(items)}
-          </span>
-        )}
+        <NowDetail
+          state={state}
+          workspace={workspace}
+          stage={stage}
+          working={working}
+        />
       </span>
     </button>
   );

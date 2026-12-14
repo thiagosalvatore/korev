@@ -1,6 +1,7 @@
 import {
   failingRequiredChecks,
   keepsPrReady,
+  MAX_REVIEW_ROUNDS,
   nextPrStep,
   prBadge,
   PR_BADGE_LABELS,
@@ -14,6 +15,9 @@ import {
   type PrStep,
   type Repo,
   type RepoFolder,
+  type WorkflowReason,
+  type WorkflowReasonCode,
+  type WorkflowState,
   type Workspace,
   type WorkspaceRuntime,
   type WorkspaceStatus,
@@ -553,13 +557,73 @@ export function needsYou(
   const runtime = state.runtime[workspace.id];
   return (
     (runtime !== undefined && boardColumn(runtime) === 'needs-you') ||
-    prNeedsYou(state, workspace)
+    prNeedsYou(state, workspace) ||
+    reasonNeedsYou(workspace.workflow?.reason)
   );
+}
+
+const QUIET_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
+  'clean',
+  'stopped',
+  'skipped-no-checkpoint',
+]);
+
+export function reasonNeedsYou(
+  reason: WorkflowReason | null | undefined,
+): boolean {
+  return Boolean(reason && !reason.seen && !QUIET_REASONS.has(reason.code));
+}
+
+export function workflowReasonLabel(reason: WorkflowReason): string {
+  const detail = reason.detail ?? '';
+  switch (reason.code) {
+    case 'clean':
+      return 'Agent review: no blocking findings';
+    case 'findings-left':
+      return `${detail} blocking findings left after ${MAX_REVIEW_ROUNDS} rounds`;
+    case 'review-stopped':
+      return 'Agent review stopped before it finished';
+    case 'review-failed':
+      return `Agent review failed: ${detail}`;
+    case 'no-review-block':
+      return 'Reviewer reply had no korev-review block';
+    case 'start-failed':
+      return `Agent review could not start on ${detail}`;
+    case 'fix-unfinished':
+      return 'Fix did not finish';
+    case 'send-failed':
+      return `Could not send to the ${reason.chat ?? 'builder'} chat: ${detail}`;
+    case 'interrupted':
+      return 'Agent review interrupted when Korev quit';
+    case 'stopped':
+      return `Agent review stopped: ${detail}`;
+    case 'skipped-no-checkpoint':
+      return "Agent review skipped: Korev could not record this turn's changes";
+  }
+}
+
+const REVIEW_CHAT_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
+  'clean',
+  'findings-left',
+  'review-stopped',
+  'review-failed',
+  'no-review-block',
+  'interrupted',
+]);
+
+export function workflowChatToOpen(workflow: WorkflowState): string | null {
+  const reviewChat =
+    workflow.stage !== 'idle' ||
+    (workflow.reason &&
+      (REVIEW_CHAT_REASONS.has(workflow.reason.code) ||
+        workflow.reason.chat === 'review'));
+  return reviewChat ? workflow.reviewSessionId : workflow.builderSessionId;
 }
 
 export type WorkspaceStage =
   | 'plan'
   | 'build'
+  | 'agent-review'
   | 'to-test'
   | 'checks'
   | 'pr-review'
@@ -569,6 +633,7 @@ export type WorkspaceStage =
 export const STAGE_LABELS: Record<WorkspaceStage, string> = {
   plan: 'Plan',
   build: 'Build',
+  'agent-review': 'Agent review',
   'to-test': 'To test',
   checks: 'PR checks',
   'pr-review': 'PR review',
@@ -623,6 +688,8 @@ export function workspaceStage(
   const pr = primaryPr(workspace, runtime);
   if (pr && pr.state !== 'CLOSED') return STAGE_BY_PR_STEP[nextPrStep(pr)];
   if (loadingPrUrls(workspace, runtime).length) return 'checks';
+  if (workspace.workflow && workspace.workflow.stage !== 'idle')
+    return 'agent-review';
   if (isPlanning(workspace, runtime)) return 'plan';
   if (runtime?.status === 'idle' && hasDiff(runtime)) return 'to-test';
   return 'build';

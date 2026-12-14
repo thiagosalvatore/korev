@@ -588,3 +588,106 @@ export function Phone() {
     </div>
   );
 }
+
+const STAGE_COUNT = 8;
+
+interface Lane {
+  name: string;
+  stage: number;
+  label: string;
+  tone: 'accent' | 'success' | 'warning';
+  detail: string;
+  stack?: boolean;
+}
+
+const LANES: Lane[] = [
+  {
+    name: 'api-schema',
+    stage: 7,
+    label: 'Merged',
+    tone: 'success',
+    detail: '#41 merged',
+  },
+  {
+    name: 'api-tests',
+    stage: 5,
+    label: 'PR review',
+    tone: 'accent',
+    detail: '#43 on #41',
+    stack: true,
+  },
+  {
+    name: 'web-form',
+    stage: 1,
+    label: 'Build',
+    tone: 'accent',
+    detail: 'Running npm test…',
+  },
+  {
+    name: 'web-checkout',
+    stage: 2,
+    label: 'Review 1/2',
+    tone: 'accent',
+    detail: 'Fixing 2 findings',
+  },
+  {
+    name: 'web-copy',
+    stage: 4,
+    label: '⚑ Checks',
+    tone: 'warning',
+    detail: '2 checks failing',
+  },
+];
+
+function LaneTrack({ lane }: { lane: Lane }) {
+  return (
+    <span className="track">
+      {Array.from({ length: STAGE_COUNT }, (_, index) => (
+        <span
+          key={index}
+          className={
+            index < lane.stage
+              ? 'cell done'
+              : index === lane.stage
+                ? 'cell now'
+                : 'cell'
+          }
+        >
+          {index === lane.stage ? (
+            <span className={`pill ${lane.tone}`}>{lane.label}</span>
+          ) : (
+            <span className="dot" />
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function Stages() {
+  return (
+    <div className="b-card">
+      <div className="hd">
+        <Layers size={13} />
+        Checkout redesign · 1 of 5 done
+        <span className="r">
+          <span className="b-badge warning">1 needs you</span>
+        </span>
+      </div>
+      <div className="b-lanes">
+        {LANES.map((lane) => (
+          <div
+            key={lane.name}
+            className={lane.stack ? 'b-lane stack' : 'b-lane'}
+          >
+            <span className="n">{lane.name}</span>
+            <LaneTrack lane={lane} />
+            <span className={lane.tone === 'warning' ? 'd warn' : 'd'}>
+              {lane.detail}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -193,6 +193,39 @@ describe('BoardView by task', () => {
     expect(checkout.getByText('0 of 4 done')).toBeTruthy();
   });
 
+  it('shows the agent review round and the reason a loop ended', () => {
+    const loop = (stage: string, reason: unknown = null) => ({
+      workflow: { stage, round: 1, armed: false, paused: false, reason },
+    });
+    render(
+      <BoardView
+        state={stageState({
+          workspaces: [
+            stageWorkspace('form', loop('reviewing')),
+            stageWorkspace(
+              'api',
+              loop('idle', { code: 'findings-left', detail: '2' }),
+            ),
+          ],
+          runtime: {
+            form: idle({ status: 'working' }),
+            api: idle({ stats: { additions: 1, deletions: 0 } }),
+          },
+        })}
+      />,
+    );
+
+    const reviewing = screen.getByRole('button', {
+      name: 'form, Agent review',
+    });
+    expect(within(reviewing).getByText('Review 1/2')).toBeTruthy();
+    const left = screen.getByRole('button', { name: 'api, To test' });
+    expect(
+      within(left).getByText('2 blocking findings left after 2 rounds'),
+    ).toBeTruthy();
+    expect(within(left).getByText('Needs you')).toBeTruthy();
+  });
+
   it('starts a finished swimlane folded', () => {
     const merged = { ...apiPr, state: 'MERGED' };
     render(

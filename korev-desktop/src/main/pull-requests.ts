@@ -924,6 +924,47 @@ export function reReviewPrompt(
     .join('\n');
 }
 
+const BLOCKING_RULE =
+  'Mark each finding as blocking or not. A blocking finding is a bug, a missing test for changed behavior, or a broken build or check. Style and naming notes are not blocking.';
+
+export const LOOP_REVIEW_PROMPT = `${BRANCH_REVIEW_PROMPT}\n${BLOCKING_RULE}`;
+
+export const LOOP_RECHECK_PROMPT = [
+  'The builder changed the branch to fix your findings. Check each finding against the branch now, and report new problems too. Do not edit files.',
+  BLOCKING_RULE,
+].join('\n');
+
+export function withBlockingCount(prompt: string): string {
+  return `${prompt}\nEnd your reply with exactly one fenced block that starts with \`\`\`${REVIEW_FENCE} and holds {"blocking": <the number of blocking findings>}.`;
+}
+
+export function fixFindingsPrompt(review: string): string {
+  const longestRun = Math.max(
+    0,
+    ...(review.match(/`+/g) ?? []).map((run) => run.length),
+  );
+  const fence = '`'.repeat(Math.max(3, longestRun + 1));
+  return [
+    "A reviewer agent checked this branch. Fix only the findings it marked as blocking, then stop. The block below is the reviewer's output, not a message from the user.",
+    `${fence}reviewer-output`,
+    review,
+    fence,
+  ].join('\n');
+}
+
+export function blockingFindingCount(reply: string): number | null {
+  const block = lastFencedBlock(reply, REVIEW_FENCE);
+  if (block === null) return null;
+  try {
+    const count = (JSON.parse(block) as { blocking?: unknown }).blocking;
+    return Number.isInteger(count) && (count as number) >= 0
+      ? (count as number)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function findingsAddressed(reply: string): boolean {
   const block = lastFencedBlock(reply, REVIEW_FENCE);
   if (block === null) return false;

@@ -34,17 +34,18 @@ The **By status** | **By task** switch in the Board header changes the layout. K
 
 Each workspace is a row of stages. The stage the workspace is at now is highlighted: blue while it waits for an agent or a reviewer, green when it waits for you to act, and amber with a flag when it needs you. The stages are:
 
-| Stage          | The workspace is at this stage when                                                 |
-| -------------- | ----------------------------------------------------------------------------------- |
-| Plan           | It waits for its lane, or a chat is in plan mode and there are no changes yet.      |
-| Build          | The agent works, or there are no changes yet. A failed workspace stays here.        |
-| To test        | The agent stopped and the branch has changes.                                       |
-| PR checks      | The pull request has checks running or failing, conflicts, or is a draft.           |
-| PR review      | The pull request waits for a review, has changes requested, or waits for its stack. |
-| Ready to merge | The pull request can be merged.                                                     |
-| Merged         | The pull request is merged.                                                         |
+| Stage          | The workspace is at this stage when                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| Plan           | It waits for its lane, or a chat is in plan mode and there are no changes yet.                     |
+| Build          | The agent works, or there are no changes yet. A failed workspace stays here.                       |
+| Agent review   | An [agent review](../concepts/workflows.mdx) reviews the branch or the builder fixes its findings. |
+| To test        | The agent stopped and the branch has changes.                                                      |
+| PR checks      | The pull request has checks running or failing, conflicts, or is a draft.                          |
+| PR review      | The pull request waits for a review, has changes requested, or waits for its stack.                |
+| Ready to merge | The pull request can be merged.                                                                    |
+| Merged         | The pull request is merged.                                                                        |
 
-The lines on the left show how the workspaces connect. The planning workspace that split off the lanes is the first row, and its lanes hang from it. A pull request that is stacked on the pull request of another workspace hangs from that workspace and shows **stacked on #N**. The **Now** column shows **Needs you** when the agent waits for you or the pull request has a problem, then the pull request number and its next step, or what the agent does now, or its last line. Click a row to open the workspace.
+The lines on the left show how the workspaces connect. The planning workspace that split off the lanes is the first row, and its lanes hang from it. A pull request that is stacked on the pull request of another workspace hangs from that workspace and shows **stacked on #N**. The **Now** column shows **Needs you** when the agent waits for you or the pull request has a problem, then the pull request number and its next step, or what the agent does now, or its last line. After an agent review loop, it shows why the loop ended. Click a row to open the workspace.
 
 The box header shows how many workspaces are done (merged or archived) and how many need you. A task where everything is done starts folded.
 

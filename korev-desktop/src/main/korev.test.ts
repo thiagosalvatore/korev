@@ -4102,6 +4102,16 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       { id: folderId, repoId: origin.repoId, name: 'Settings page' },
     ]);
     expect([api.folderId, ui.folderId]).toEqual([folderId, folderId]);
+    expect([api.workflow, ui.workflow]).toEqual([
+      expect.objectContaining({
+        armed: true,
+        builderSessionId: api.sessions[0].id,
+      }),
+      expect.objectContaining({
+        armed: true,
+        builderSessionId: ui.sessions[0].id,
+      }),
+    ]);
     expect([api.branch, ui.branch]).toEqual(['dev/settings-api', 'dev/ui']);
     expect([api.repoId, api.baseBranch]).toEqual([origin.repoId, 'main']);
     const apiPrompt = (await userMessages(api.sessions[0].id)).at(-1);
@@ -4110,6 +4120,53 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(
       await readFile(path.join(origin.path, '.context', 'plan-answer'), 'utf8'),
     ).toContain('Do not build any lane here');
+  });
+
+  it('reviews the build of an approved plan in an Agent review chat', async () => {
+    await mkdir(path.join(repoPath, '.korev'));
+    await writeFile(
+      path.join(repoPath, '.korev', 'settings.local.toml'),
+      '[workflow]\nagent_review = true\n',
+    );
+    const origin = await createWorkspace();
+    const [session] = origin.sessions;
+    await korev.api.send(session.id, {
+      ...task('make-plan for the settings page'),
+      planMode: true,
+    });
+    let permissionId = '';
+    await waitFor(async () => {
+      const pending = (await korev.api.transcript(session.id)).find(
+        (item) => item.kind === 'permission',
+      );
+      permissionId = pending?.id ?? '';
+      return Boolean(pending);
+    });
+    await korev.api.respondPermission(session.id, permissionId, {
+      allow: true,
+    });
+    await waitFor(
+      async () => (await korev.api.getState()).runningSessions.length === 0,
+    );
+    notify.mockClear();
+    windowFocused = false;
+
+    await sendAndWait(session.id, 'build it');
+    await waitFor(async () => {
+      const ws = (await korev.api.getState()).workspaces[0];
+      return ws.workflow?.reason?.code === 'clean';
+    });
+
+    const { workspaces, runtime } = await korev.api.getState();
+    const { workflow, sessions } = workspaces[0];
+    const review = sessions.find((s) => s.id === workflow?.reviewSessionId);
+    expect(review?.title).toBe('Agent review');
+    expect(workflow).toMatchObject({ stage: 'idle', armed: false, round: 1 });
+    expect(runtime[origin.id].unread).toBe(true);
+    expect(notify.mock.calls.map(([notice]) => notice.body)).toEqual([
+      origin.name,
+      `${origin.name}: Agent review: no blocking findings`,
+    ]);
   });
 
   it('approves a Codex plan and splits off its lanes', async () => {

@@ -19,6 +19,7 @@ import {
   activeWorkspaces,
   reviewExplainedBy,
   reviewOfPullRequest,
+  workflowChatToOpen,
   workspaceLabel,
 } from '../shared/workspaces';
 import { api } from './bridge';
@@ -51,13 +52,25 @@ export function selectWorkspace(workspaceId: string) {
   void api.focusWorkspaces([workspaceId]);
 }
 
+function loopChatToOpen(state: AppState, workspace: Workspace) {
+  const workflow = workspace.workflow;
+  if (!workflow) return null;
+  const justFinished =
+    workflow.reason !== null && state.runtime[workspace.id]?.unread;
+  if (workflow.stage === 'idle' && !justFinished) return null;
+  const sessionId = workflowChatToOpen(workflow);
+  return workspace.sessions.some((session) => session.id === sessionId)
+    ? sessionId
+    : null;
+}
+
 export function openWorkspace(state: AppState, workspace: Workspace) {
   selectWorkspace(workspace.id);
   const waiting = workspace.sessions.find((session) =>
     state.waitingSessions.includes(session.id),
   );
-  if (waiting)
-    activateTab(workspace.id, tabKey({ kind: 'chat', sessionId: waiting.id }));
+  const sessionId = waiting?.id ?? loopChatToOpen(state, workspace);
+  if (sessionId) activateTab(workspace.id, tabKey({ kind: 'chat', sessionId }));
 }
 
 export function toggleHandsFree() {

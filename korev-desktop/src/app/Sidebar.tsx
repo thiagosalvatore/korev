@@ -39,12 +39,14 @@ import {
   prNeedsYou,
   prsWithProblems,
   prSummary,
+  reasonNeedsYou,
   repoSections,
   sidebarEntries,
   taskSwimlanes,
   unansweredLabel,
   waitsForLane,
   waitsForYou,
+  workflowReasonLabel,
   workspaceLabel,
   workspacesWaitingForYou,
   type AcrossReposCounts,
@@ -300,7 +302,13 @@ function WaitingForYou({
   const done = waiting.filter((ws) => !needsYou.includes(ws));
   const repoName = (workspace: Workspace) =>
     state.repos.find((repo) => repo.id === workspace.repoId)?.name ?? '';
+  const loopReason = (workspace: Workspace) => {
+    const reason = workspace.workflow?.reason;
+    return reason && state.runtime[workspace.id]?.unread ? reason : null;
+  };
   const waitingReason = (workspace: Workspace) => {
+    const reason = loopReason(workspace);
+    if (reason) return workflowReasonLabel(reason);
     if (!prNeedsYou(state, workspace)) return repoName(workspace);
     const [pr] = prsWithProblems(state.runtime[workspace.id]!);
     return prSummary(pr);
@@ -315,6 +323,7 @@ function WaitingForYou({
         icon={<StatusIcon workspace={workspace} runtime={runtime} />}
         title={label}
         detail={waitingReason(workspace)}
+        warning={reasonNeedsYou(loopReason(workspace))}
         selected={workspace.id === selectedId}
         unread={runtime.unread}
         unanswered={unansweredCount(runtime)}
@@ -355,6 +364,7 @@ function WaitingRow({
   icon,
   title,
   detail,
+  warning = false,
   selected,
   unread,
   unanswered,
@@ -364,6 +374,7 @@ function WaitingRow({
   icon: ReactNode;
   title: string;
   detail: string;
+  warning?: boolean;
   selected: boolean;
   unread: boolean;
   unanswered: number;
@@ -383,7 +394,13 @@ function WaitingRow({
     >
       <span className="flex w-4 flex-none justify-center">{icon}</span>
       <span className="truncate font-semibold text-fg-1">{title}</span>
-      <span className="flex-1 truncate text-xs text-fg-3" title={detail}>
+      <span
+        className={cn(
+          'flex-1 truncate text-xs',
+          warning ? 'text-warning-text' : 'text-fg-3',
+        )}
+        title={detail}
+      >
         {detail}
       </span>
       <UnansweredCount count={unanswered} />

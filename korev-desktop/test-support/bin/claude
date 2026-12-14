@@ -144,6 +144,10 @@ case "$message" in
   *korev-explainer*)
     cat "$(dirname "$0")/../explainer-reply.jsonl"
     ;;
+  *'number of blocking findings'*)
+    echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"r0"}}}'
+    printf '%s\n' '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Nothing blocks.\n```korev-review\n{\"blocking\": 0}\n```\n"}}}'
+    ;;
   *korev-review*)
     cat "$(dirname "$0")/../review-reply.jsonl"
     ;;

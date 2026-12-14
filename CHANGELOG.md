@@ -7,6 +7,7 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 ### New
 
 - **Board by task.** The Board has a new **By task** layout. Each task is a box, and each workspace of the task is a row of stages: Plan, Build, To test, PR checks, PR review, Ready to merge and Merged. The stage the workspace is at now is highlighted, and amber when it needs you. Lanes hang from the planning workspace that split them off, and a stacked pull request hangs from the one it is stacked on. Choose **Show on board** in the menu of a folder or a linked group to jump to its task.
+- **Agent review.** Turn on `[workflow] agent_review` for a repository, and the build of each plan you approve gets a review from a second agent before you open a pull request. Blocking findings go back to the builder, for up to 2 review rounds. You get one notification when it ends, with the reason. **Agent review** in the workspace header runs or pauses it. Try it alone with `.korev/settings.local.toml`.
 
 ## [0.51.0] - 2026-12-14
 
