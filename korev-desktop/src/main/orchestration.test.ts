@@ -314,4 +314,59 @@ describe('orchestration', () => {
     expect(run.tasks[0].status).toBe('dispatched');
     expect(delivered).toEqual([expect.objectContaining({ sessionId: worker })]);
   });
+
+  it('sends to another workspace by name without a run', async () => {
+    const { cli, state, delivered } = setup();
+    state.workspaces.push(workspace('other', null));
+
+    const reply = await cli(
+      'lead-chat',
+      'send',
+      '--to',
+      'other',
+      '--body',
+      'hi',
+    );
+
+    expect(reply.ok).toBe(true);
+    expect(delivered).toEqual([
+      {
+        sessionId: 'other-chat',
+        text: expect.stringContaining('korev send --to lead'),
+      },
+    ]);
+  });
+
+  it('lists the open workspaces when the target name is unknown', async () => {
+    const { cli, state } = setup();
+    state.workspaces.push(workspace('other', null));
+
+    const reply = await cli(
+      'lead-chat',
+      'send',
+      '--to',
+      'nope',
+      '--body',
+      'hi',
+    );
+
+    expect(reply).toMatchObject({ ok: false });
+    expect(reply.output).toContain('other');
+  });
+
+  it('still needs a run for @ targets', async () => {
+    const { cli } = setup();
+
+    const reply = await cli(
+      'lead-chat',
+      'send',
+      '--to',
+      '@all',
+      '--body',
+      'hi',
+    );
+
+    expect(reply).toMatchObject({ ok: false });
+    expect(reply.output).toContain('not part of any run');
+  });
 });

@@ -23,7 +23,8 @@ import { commitsBehind } from './git';
 export const MAX_RUN_DEPTH = 2;
 export const STALE_COMMIT_LIMIT = 20;
 const TASK_ID_PREFIX = 't';
-const COORDINATOR = '@coordinator';
+const RUN_TARGET_PREFIX = '@';
+const COORDINATOR = `${RUN_TARGET_PREFIX}coordinator`;
 const MESSAGE_TYPES = ['status', 'escalation', 'handoff', 'merge_ready'];
 const OUTCOMES: TaskOutcome[] = ['succeeded', 'failed'];
 const SETTABLE_STATUSES = ['pending', 'completed', 'failed'] as const;
@@ -79,8 +80,9 @@ Worker
 Everyone
   korev send --to <target> --body "<text>" [--type status|escalation|handoff|merge_ready]
       Targets: @coordinator, @all (every worker in the run), @idle (workers
-      that are not running), ${AGENT_KINDS.map((kind) => `@${kind}`).join(', ')}, a task id (t1) or a
-      linked workspace name.
+      that are not running), ${AGENT_KINDS.map((kind) => `@${kind}`).join(', ')}, a task id (t1), or the
+      name of any open workspace. Sending to a workspace name works outside
+      a run too.
   korev gate create --task t1 --question "<decision>" --options a,b
   korev gate list [--task t1]
       A decision gate blocks its task until the user picks an option in
@@ -379,7 +381,13 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
   function senderName(sessionId: string): string {
     const task = workerTask(sessionId)?.task;
     if (task) return `worker of ${task.id}`;
-    return coordinatedRun(sessionId) ? 'coordinator' : 'agent';
+    if (coordinatedRun(sessionId)) return 'coordinator';
+    return `workspace ${workspaceLabel(workspaceChat(sessionId).workspace)}`;
+  }
+
+  function withReplyHint(sessionId: string, body: string): string {
+    const { workspace } = workspaceChat(sessionId);
+    return `${body}\n\nReply with \`korev send --to ${workspace.name} --body "..."\`.`;
   }
 
   function agentOptions(
@@ -418,6 +426,32 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     if (!workspace)
       throw new CliError(`There is no linked workspace named ${name}.`);
     return workspace;
+  }
+
+  function openWorkspaceNamed(sender: Workspace, name: string) {
+    const open = ctx.store.state.workspaces.filter(
+      (entry) => !entry.archivedAt && entry.id !== sender.id,
+    );
+    const matches = open.filter(
+      (entry) =>
+        entry.id === name || entry.name === name || entry.label === name,
+    );
+    const sameRepo = matches.filter((entry) => entry.repoId === sender.repoId);
+    const [target, ...others] = sameRepo.length ? sameRepo : matches;
+    if (!target)
+      throw new CliError(
+        `There is no open workspace named ${name}. Open workspaces: ${open.map((entry) => entry.name).join(', ') || 'none'}.`,
+      );
+    if (others.length)
+      throw new CliError(
+        `Several workspaces are named ${name}. Send to one by its id: ${matches.map((entry) => entry.id).join(', ')}.`,
+      );
+    return target;
+  }
+
+  function workspaceRecipient(sessionId: string, name: string): string {
+    const { workspace } = workspaceChat(sessionId);
+    return openWorkspaceNamed(workspace, name).sessions[0].id;
   }
 
   async function reuseWorkspace(
@@ -782,9 +816,17 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         required(values.to, 'to'),
       );
       if (!sessionIds.length) return done('Nobody matched that target.');
-      const text = korevMessage(senderName(call.sessionId), type, body);
+      const text = korevMessage(
+        senderName(call.sessionId),
+        type,
+        run ? body : withReplyHint(call.sessionId, body),
+      );
       const results = await Promise.all(
-        sessionIds.map((sessionId) => deliver(run, sessionId, text)),
+        sessionIds.map((sessionId) =>
+          run
+            ? deliver(run, sessionId, text)
+            : deps.continueChat(sessionId, text),
+        ),
       );
       const problems = results.flatMap((result) =>
         result.ok ? [] : [result.message],
@@ -863,7 +905,10 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     return runs().find((entry) => entry.id === runId);
   }
 
-  function recipients(sessionId: string, to: string) {
+  function recipients(
+    sessionId: string,
+    to: string,
+  ): { run: OrchestrationRun | null; sessionIds: string[] } {
     const ownRun = coordinatedRun(sessionId);
     const workerRun = workerTask(sessionId)?.run;
     if (to === COORDINATOR) {
@@ -871,7 +916,11 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       return { run: workerRun, sessionIds: [workerRun.coordinatorSessionId] };
     }
     const run = ownRun ?? workerRun;
-    if (!run) throw new CliError('You are not part of any run.');
+    if (!run) {
+      if (to.startsWith(RUN_TARGET_PREFIX))
+        throw new CliError('You are not part of any run.');
+      return { run: null, sessionIds: [workspaceRecipient(sessionId, to)] };
+    }
     const live = run.tasks.filter(
       (task) =>
         task.status === 'dispatched' &&
@@ -890,9 +939,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       return sessions(live.filter((task) => taskAgent(task) === agent));
     const task = run.tasks.find((entry) => entry.id === to);
     if (task?.sessionId) return { run, sessionIds: [task.sessionId] };
-    const { workspace } = workspaceChat(sessionId);
-    const target = linkedWorkspace(workspace, to);
-    return { run, sessionIds: [target.sessions[0].id] };
+    return { run, sessionIds: [workspaceRecipient(sessionId, to)] };
   }
 
   function isRunning(task: OrchestrationTask) {
