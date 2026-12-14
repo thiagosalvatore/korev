@@ -4,6 +4,14 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-14
+
+Agents can now send a message to any open workspace, not only to the workspaces in their run.
+
+### New
+
+- **Send a message to any workspace.** `korev send --to <workspace name>` now reaches any open workspace, also when the agent is not in a run. Before, Korev refused with "You are not part of any run." If two repositories have a workspace with that name, Korev picks the one in the repository of the sender.
+
 ## [0.50.0] - 2026-12-11
 
 The planning chat now coordinates the lanes of a plan, you can pick a Claude account for a new workspace or Ask, and each agent message shows its time.
