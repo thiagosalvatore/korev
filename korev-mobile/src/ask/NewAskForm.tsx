@@ -4,8 +4,10 @@ import type {
   AskChat,
 } from '../../../korev-desktop/src/shared/model';
 import { insertDictation } from '../../../korev-desktop/src/shared/dictation';
+import { formatAttachments } from '../../../korev-desktop/src/shared/message';
 import { pickerRepos } from '../../../korev-desktop/src/shared/workspaces';
 import { attempt } from '../attempt';
+import { useAttachments } from '../chat/pickAttachments';
 import { MicButton } from '../VoiceInput';
 import { useDictation } from '../dictation';
 import { useModelChoice, usePendingAction } from '../hooks';
@@ -40,7 +42,8 @@ export function NewAskForm({
       (current) => insertDictation(current, current.length, spoken).text,
     ),
   );
-  const text = question.trim();
+  const files = useAttachments(null);
+  const text = question.trim() + formatAttachments(files.attachments);
 
   async function ask() {
     let created: AskChat | undefined;
@@ -72,6 +75,7 @@ export function NewAskForm({
       placeholder="Ask a question about the code. The agent reads it and changes nothing."
       dictation={dictation}
       onChangeText={setQuestion}
+      files={files}
       options={
         <TaskChip>
           <ModelPicker
@@ -88,7 +92,12 @@ export function NewAskForm({
           large
           label="Ask"
           pending={asking.pending !== null}
-          disabled={!text || !repoIds.length || dictation.phase !== 'idle'}
+          disabled={
+            !text ||
+            !repoIds.length ||
+            dictation.phase !== 'idle' ||
+            files.uploading > 0
+          }
           onPress={() => void asking.run('ask', ask)}
         />
       }

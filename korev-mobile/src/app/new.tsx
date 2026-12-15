@@ -7,11 +7,13 @@ import {
   type Workspace,
 } from '../../../korev-desktop/src/shared/model';
 import { insertDictation } from '../../../korev-desktop/src/shared/dictation';
+import { formatAttachments } from '../../../korev-desktop/src/shared/message';
 import {
   pickerRepos,
   repoSections,
 } from '../../../korev-desktop/src/shared/workspaces';
 import { attempt } from '../attempt';
+import { useAttachments } from '../chat/pickAttachments';
 import { succeeded } from '../haptics';
 import { MicButton } from '../VoiceInput';
 import { useDictation } from '../dictation';
@@ -46,8 +48,9 @@ function NewWorkspaceForm({
       (current) => insertDictation(current, current.length, spoken).text,
     ),
   );
+  const files = useAttachments(null);
   const task: SendOptions = {
-    text: prompt.trim(),
+    text: prompt.trim() + formatAttachments(files.attachments),
     agent,
     model,
     effort,
@@ -82,6 +85,7 @@ function NewWorkspaceForm({
       planMode={planMode}
       dictation={dictation}
       onChangeText={setPrompt}
+      files={files}
       options={
         <>
           <TaskChip>
@@ -101,7 +105,9 @@ function NewWorkspaceForm({
           large
           label={task.text ? 'Start' : 'Create'}
           pending={creating.pending !== null}
-          disabled={!repoId || dictation.phase !== 'idle'}
+          disabled={
+            !repoId || dictation.phase !== 'idle' || files.uploading > 0
+          }
           onPress={() => void creating.run('create', create)}
         />
       }

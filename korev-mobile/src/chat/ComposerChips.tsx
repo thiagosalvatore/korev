@@ -49,16 +49,16 @@ export function ComposerChips({
   onDiscardPlan,
   onRemoveAttachment,
 }: {
-  pendingPlan: ChatSession['pendingPlan'];
+  pendingPlan?: ChatSession['pendingPlan'];
   attachments: string[];
   uploading: number;
-  onDiscardPlan(): void;
+  onDiscardPlan?(): void;
   onRemoveAttachment(file: string): void;
 }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const chips: ReactNode[] = [];
-  if (pendingPlan)
+  if (pendingPlan && onDiscardPlan)
     chips.push(
       <View key="pending-plan" style={styles.chip}>
         <PlanChip

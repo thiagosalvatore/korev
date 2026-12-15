@@ -1,4 +1,4 @@
-import { ListTodo } from 'lucide-react-native';
+import { ListTodo, Paperclip } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import {
   Pressable,
@@ -8,6 +8,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { ComposerChips } from './chat/ComposerChips';
+import type { Attachments } from './chat/pickAttachments';
 import type { Dictation } from './dictation';
 import { TYPE, useTheme, type Theme } from './theme';
 import { CHROME_FONT_SCALE, touchSlop } from './ui';
@@ -51,6 +53,28 @@ export function PlanToggle({
   );
 }
 
+function AttachChip({ onPress }: { onPress: () => void }) {
+  const theme = useTheme();
+  const styles = makeStyles(theme);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Attach a photo or file"
+      hitSlop={touchSlop(CHIP_HEIGHT)}
+      style={styles.chip}
+      onPress={onPress}
+    >
+      <Paperclip size={CHIP_ICON_SIZE} color={theme.fg2} />
+      <Text
+        maxFontSizeMultiplier={CHROME_FONT_SCALE}
+        style={[styles.chipText, { color: theme.fg2 }]}
+      >
+        Attach
+      </Text>
+    </Pressable>
+  );
+}
+
 export function TaskSheet({
   picker,
   text,
@@ -58,6 +82,7 @@ export function TaskSheet({
   planMode = false,
   dictation,
   onChangeText,
+  files,
   options,
   mic,
   action,
@@ -68,6 +93,7 @@ export function TaskSheet({
   planMode?: boolean;
   dictation: Dictation;
   onChangeText: (text: string) => void;
+  files?: Attachments;
   options: ReactNode;
   mic: ReactNode;
   action: ReactNode;
@@ -95,7 +121,15 @@ export function TaskSheet({
       ) : (
         <RecordingBar dictation={dictation} style={fieldStyle} />
       )}
+      {files ? (
+        <ComposerChips
+          attachments={files.attachments}
+          uploading={files.uploading}
+          onRemoveAttachment={files.remove}
+        />
+      ) : null}
       <View style={styles.options}>
+        {files ? <AttachChip onPress={() => void files.attach()} /> : null}
         {options}
         <View style={styles.grow} />
         {mic}
