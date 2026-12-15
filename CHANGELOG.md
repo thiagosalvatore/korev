@@ -4,6 +4,10 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+### New
+
+- **Pull request stacks on the board.** When a workspace has a stack of pull requests, **By task** shows each one in its own row under the workspace, from the bottom of the stack up, with its own stages and next step. Click one to open the workspace on that pull request.
+
 ## [0.52.0] - 2026-12-14
 
 The Board can now show your work by task, and a second agent can review a build before you open a pull request.

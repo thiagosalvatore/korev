@@ -173,6 +173,10 @@ By task:
 - The planning workspace that coordinates the lanes is the first row, with a map icon and a
   `success` "Plan" pill. Lanes hang from it with tree lines in `border-2`; a stacked pull request
   hangs from the row of its base and shows "stacked on #N".
+- A workspace with a stack of pull requests gets one shorter row per pull request under its own
+  row, bottom first: tree line, `#N` in mono and the title in `fg-3`, its own stage track (no
+  needs-you or working state) and the `#N` step `Badge` in Now. Clicking one opens the workspace on
+  that pull request.
 - The Now column shows "Needs you" in `warning-text`, then the PR number with its step `Badge`,
   else what the agent does now, else its last line. The row is one button; actions stay in the
   workspace header.

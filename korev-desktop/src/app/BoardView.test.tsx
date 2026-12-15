@@ -125,6 +125,7 @@ describe('BoardView by task', () => {
     reviewDecision: 'REVIEW_REQUIRED',
     headRefName: head,
     baseRefName: base,
+    createdAt: '2026-01-01T00:00:00Z',
     checks: [],
     stack: null,
     unansweredThreads: [],
@@ -143,6 +144,7 @@ describe('BoardView by task', () => {
       ...state,
       settings: { keepPrsReady: false },
       runs: [],
+      waitingSessions: [],
       workspaceFolders: [{ id: 'checkout', repoId: 'r1', name: 'Checkout' }],
       workspaces: [
         stageWorkspace('form'),
@@ -191,6 +193,45 @@ describe('BoardView by task', () => {
     const loading = checkout.getByRole('button', { name: 'mobile, PR checks' });
     expect(within(loading).getByText('PR #44 · loading')).toBeTruthy();
     expect(checkout.getByText('0 of 4 done')).toBeTruthy();
+  });
+
+  it('lists each PR of a stack in one workspace under its row', () => {
+    const merged = { ...pr(51, 'one', 'main'), state: 'MERGED' };
+    const reviewed = {
+      ...pr(52, 'two', 'one'),
+      reviewDecision: 'CHANGES_REQUESTED',
+    };
+    const checking = {
+      ...pr(53, 'branch-api', 'two'),
+      checks: [{ required: true, state: 'pending' }],
+    };
+    render(
+      <BoardView
+        state={stageState({
+          workspaces: [stageWorkspace('api'), stageWorkspace('form')],
+          runtime: {
+            api: idle({ prs: [checking, merged, reviewed] }),
+            form: idle({ prs: [apiPr] }),
+          },
+        })}
+      />,
+    );
+
+    const stackRows = screen
+      .getAllByRole('button', { name: /^#\d+, / })
+      .map((row) => row.getAttribute('aria-label'));
+    expect(stackRows).toEqual([
+      '#51, Merged',
+      '#52, PR review',
+      '#53, PR checks',
+    ]);
+    const reviewRow = screen.getByRole('button', { name: '#52, PR review' });
+    expect(within(reviewRow).getByText('Changes requested')).toBeTruthy();
+
+    fireEvent.click(reviewRow);
+
+    expect(getUi().workspaceId).toBe('api');
+    expect(getUi().workspaces.api?.prUrl).toBe(reviewed.url);
   });
 
   it('shows the agent review round and the reason a loop ended', () => {

@@ -27,6 +27,7 @@ import {
   repoSections,
   taskSwimlanes,
   waitsForLane,
+  workspacePrStack,
   workspacesWaitingForYou,
   workspaceStage,
 } from './workspaces';
@@ -609,6 +610,39 @@ describe('workspaceStage', () => {
     expect(workspaceStage(looping('idle'), rt({ stats: diff }))).toBe(
       'to-test',
     );
+  });
+});
+
+describe('workspacePrStack', () => {
+  const pr = (
+    number: number,
+    head: string,
+    base: string,
+    state: PrStatus['state'] = 'OPEN',
+  ) =>
+    ({
+      number,
+      state,
+      headRefName: head,
+      baseRefName: base,
+      createdAt: '2026-01-01',
+    }) as PrStatus;
+  const numbersOf = (prs: PrStatus[]) =>
+    workspacePrStack({ prs } as WorkspaceRuntime).map((entry) => entry.number);
+
+  it('lists the PRs from the bottom of the stack up', () => {
+    const bottom = pr(1, 'one', 'main', 'MERGED');
+    const middle = pr(2, 'two', 'one');
+    const top = pr(3, 'three', 'two');
+
+    expect(numbersOf([top, bottom, middle])).toEqual([1, 2, 3]);
+  });
+
+  it('leaves out closed PRs and a workspace with a single PR', () => {
+    expect(
+      numbersOf([pr(1, 'one', 'main'), pr(2, 'old', 'main', 'CLOSED')]),
+    ).toEqual([]);
+    expect(numbersOf([pr(1, 'one', 'main')])).toEqual([]);
   });
 });
 
