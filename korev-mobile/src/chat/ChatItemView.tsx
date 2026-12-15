@@ -46,6 +46,9 @@ function useStyles() {
 }
 
 const CHIP_ICON_SIZE = 14;
+// The list only starts scrolling after the finger moves about 10 pt, so the
+// gesture-handler default of 10 lets a slow drag open the message actions.
+const LONG_PRESS_MAX_DISTANCE = 5;
 
 function MessageAttachments({
   plans,
@@ -136,6 +139,7 @@ function MessageActions({
   const longPress = Gesture.LongPress()
     .runOnJS(true)
     .enabled(Boolean(text))
+    .maxDistance(LONG_PRESS_MAX_DISTANCE)
     .onStart(() => void showActions());
 
   return (
