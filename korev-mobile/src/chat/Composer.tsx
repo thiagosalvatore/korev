@@ -1,4 +1,3 @@
-import { File } from 'expo-file-system';
 import { ArrowUp, Plus, Slash, Square } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -36,7 +35,7 @@ import {
 import { composerAction } from './composerAction';
 import { ComposerChips } from './ComposerChips';
 import { ComposerToolbar } from './ComposerToolbar';
-import { pickAttachments, type PickedFile } from './pickAttachments';
+import { useAttachments } from './pickAttachments';
 import { useSessionUpdate } from './sessionUpdate';
 import { SuggestionList } from './SuggestionList';
 
@@ -72,14 +71,14 @@ export function Composer({
   const styles = makeStyles(theme);
   const bottomPadding = useComposerBottomPadding();
   const [text, setText] = useState(initialText);
-  const [attachments, setAttachments] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(0);
   const running = state.runningSessions.includes(session.id);
   const { pendingPlan } = session;
   const workspaceId =
     state.workspaces.find((workspace) =>
       workspace.sessions.some((entry) => entry.id === session.id),
     )?.id ?? null;
+  const files = useAttachments(workspaceId);
+  const { attachments, uploading, setAttachments } = files;
   const dictation = useDictation((spoken) =>
     setText((current) => insertDictation(current, current.length, spoken).text),
   );
@@ -146,25 +145,6 @@ export function Composer({
     setAttachments(attached);
   }
 
-  async function upload(file: PickedFile) {
-    await attempt(`Korev could not attach ${file.name}`, async () => {
-      const saved = await api.saveAttachment(
-        workspaceId,
-        file.name,
-        await new File(file.uri).base64(),
-      );
-      if (saved.ok) setAttachments((current) => [...current, saved.value]);
-      return saved;
-    });
-    setUploading((count) => count - 1);
-  }
-
-  async function attach() {
-    const picked = await pickAttachments();
-    setUploading((count) => count + picked.length);
-    for (const file of picked) await upload(file);
-  }
-
   function replaceText(next: string, nextCaret: number) {
     placedCaret.current = nextCaret;
     setText(next);
@@ -224,9 +204,7 @@ export function Composer({
         attachments={attachments}
         uploading={uploading}
         onDiscardPlan={() => updateSession({ pendingPlan: null })}
-        onRemoveAttachment={(file) =>
-          setAttachments((current) => current.filter((entry) => entry !== file))
-        }
+        onRemoveAttachment={files.remove}
       />
       <ComposerToolbar state={state} session={session} context={context} />
       <View style={styles.row}>
@@ -234,7 +212,7 @@ export function Composer({
           label="Attach a photo or file"
           icon={<Plus size={ICON_BUTTON_ICON_SIZE} color={theme.fg2} />}
           background={theme.bgActive}
-          onPress={() => void attach()}
+          onPress={() => void files.attach()}
         />
         <View
           style={[
