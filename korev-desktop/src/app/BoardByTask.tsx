@@ -9,6 +9,7 @@ import {
   PR_STEPS,
   type AppState,
   type ChatItem,
+  type PrStatus,
   type PrStepTone,
   type Workspace,
 } from '../shared/model';
@@ -18,11 +19,13 @@ import {
   loadingPrUrls,
   needsYou,
   OTHER_SWIMLANE,
+  prStage,
   reasonNeedsYou,
   STAGE_LABELS,
   taskSwimlanes,
   workflowReasonLabel,
   workspaceLabel,
+  workspacePrStack,
   workspaceStage,
   WORKSPACE_STAGES,
   type Swimlane,
@@ -30,7 +33,7 @@ import {
 } from '../shared/workspaces';
 import { activeSessionId, openWorkspace } from './actions';
 import { useTranscript } from './hooks';
-import { setUi, useUi } from './ui-store';
+import { setUi, updateWorkspaceUi, useUi } from './ui-store';
 
 const STEP_BADGE_TONES: Record<PrStepTone, BadgeTone> = {
   primary: 'accent',
@@ -160,6 +163,20 @@ function pillTone(
   return coordinates || FINISHED_STAGES.has(stage) ? 'success' : 'accent';
 }
 
+function PrStepDetail({ pr }: { pr: PrStatus }) {
+  const step = PR_STEPS[nextPrStep(pr)];
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="font-mono text-fg-1">#{pr.number}</span>
+      {pr.state === 'OPEN' ? (
+        <Badge tone={STEP_BADGE_TONES[step.tone]}>{step.label}</Badge>
+      ) : (
+        'merged'
+      )}
+    </span>
+  );
+}
+
 function PrDetail({
   state,
   workspace,
@@ -168,19 +185,7 @@ function PrDetail({
   workspace: Workspace;
 }) {
   const pr = primaryPr(workspace, state.runtime[workspace.id]);
-  if (pr && pr.state !== 'CLOSED') {
-    const step = PR_STEPS[nextPrStep(pr)];
-    return (
-      <span className="flex items-center gap-1.5">
-        <span className="font-mono text-fg-1">#{pr.number}</span>
-        {pr.state === 'OPEN' ? (
-          <Badge tone={STEP_BADGE_TONES[step.tone]}>{step.label}</Badge>
-        ) : (
-          'merged'
-        )}
-      </span>
-    );
-  }
+  if (pr && pr.state !== 'CLOSED') return <PrStepDetail pr={pr} />;
   const loading = loadingPrUrls(workspace, state.runtime[workspace.id])[0];
   if (!loading) return null;
   return <span className="text-fg-3">PR #{prNumberOf(loading)} · loading</span>;
@@ -439,6 +444,88 @@ function LaneRowButton({
   );
 }
 
+function stackGuides(
+  row: LaneRow,
+  isLast: boolean,
+  hasLanesBelow: boolean,
+): TreeGuide[] {
+  const through = row.guides.map(
+    (guide): TreeGuide =>
+      guide === 'branch' || guide === 'pass' ? 'pass' : 'none',
+  );
+  return [...through, isLast && !hasLanesBelow ? 'last' : 'branch'];
+}
+
+function PrStackRow({
+  state,
+  workspace,
+  pr,
+  guides,
+}: {
+  state: AppState;
+  workspace: Workspace;
+  pr: PrStatus;
+  guides: TreeGuide[];
+}) {
+  const stage = prStage(pr);
+  const open = () => {
+    updateWorkspaceUi(workspace.id, () => ({ prUrl: pr.url }));
+    openWorkspace(state, workspace);
+  };
+  return (
+    <button
+      type="button"
+      aria-label={`#${pr.number}, ${STAGE_LABELS[stage]}`}
+      onClick={open}
+      className="col-span-full grid h-10 cursor-pointer grid-cols-subgrid items-center border-0 border-t border-border-1 bg-transparent p-0 text-left hover:bg-hover"
+    >
+      <span className="flex min-w-0 items-center gap-1.5 self-stretch px-3">
+        <TreeGuides guides={guides} />
+        <span className="shrink-0 font-mono text-xs text-fg-2">
+          #{pr.number}
+        </span>
+        <span className="truncate text-xs text-fg-3">{pr.title}</span>
+      </span>
+      <StageTrack
+        current={WORKSPACE_STAGES.indexOf(stage)}
+        tone={FINISHED_STAGES.has(stage) ? 'success' : 'accent'}
+        label={STAGE_LABELS[stage]}
+        working={false}
+        merged={stage === 'merged'}
+      />
+      <span className="flex min-w-0 items-center truncate px-4 text-xs text-fg-2">
+        <PrStepDetail pr={pr} />
+      </span>
+    </button>
+  );
+}
+
+function LaneWithStack({
+  state,
+  row,
+  hasLanesBelow,
+}: {
+  state: AppState;
+  row: LaneRow;
+  hasLanesBelow: boolean;
+}) {
+  const stack = workspacePrStack(state.runtime[row.workspace.id]);
+  return (
+    <>
+      <LaneRowButton state={state} row={row} />
+      {stack.map((pr, index) => (
+        <PrStackRow
+          key={pr.url}
+          state={state}
+          workspace={row.workspace}
+          pr={pr}
+          guides={stackGuides(row, index === stack.length - 1, hasLanesBelow)}
+        />
+      ))}
+    </>
+  );
+}
+
 function ColumnHeaders() {
   const cell = 'px-1 py-2 text-2xs font-semibold uppercase text-fg-4';
   return (
@@ -591,11 +678,12 @@ export function BoardByTask({ state }: { state: AppState }) {
                       coordinates
                     />
                   ))}
-                  {laneRows(state, swimlane).map((row) => (
-                    <LaneRowButton
+                  {laneRows(state, swimlane).map((row, index, rows) => (
+                    <LaneWithStack
                       key={row.workspace.id}
                       state={state}
                       row={row}
+                      hasLanesBelow={(rows[index + 1]?.depth ?? 0) > row.depth}
                     />
                   ))}
                 </>

@@ -658,6 +658,34 @@ const STAGE_BY_PR_STEP: Record<PrStep, WorkspaceStage> = {
   'merge-stack': 'merge',
 };
 
+export function prStage(pr: PrStatus): WorkspaceStage {
+  return STAGE_BY_PR_STEP[nextPrStep(pr)];
+}
+
+export function workspacePrStack(
+  runtime: WorkspaceRuntime | undefined,
+): PrStatus[] {
+  const prs = (runtime?.prs ?? []).filter((pr) => pr.state !== 'CLOSED');
+  if (prs.length < 2) return [];
+  const byHead = new Map(prs.map((pr) => [pr.headRefName, pr]));
+  const depthOf = (pr: PrStatus) => {
+    let depth = 0;
+    let below = byHead.get(pr.baseRefName);
+    while (below && depth < prs.length) {
+      depth++;
+      below = byHead.get(below.baseRefName);
+    }
+    return depth;
+  };
+  return prs
+    .map((pr) => ({ pr, depth: depthOf(pr) }))
+    .sort(
+      (a, b) =>
+        a.depth - b.depth || a.pr.createdAt.localeCompare(b.pr.createdAt),
+    )
+    .map(({ pr }) => pr);
+}
+
 export function hasDiff(runtime: WorkspaceRuntime | undefined): boolean {
   const stats = runtime?.stats;
   return Boolean(stats && stats.additions + stats.deletions > 0);
@@ -686,7 +714,7 @@ export function workspaceStage(
   runtime: WorkspaceRuntime | undefined,
 ): WorkspaceStage {
   const pr = primaryPr(workspace, runtime);
-  if (pr && pr.state !== 'CLOSED') return STAGE_BY_PR_STEP[nextPrStep(pr)];
+  if (pr && pr.state !== 'CLOSED') return prStage(pr);
   if (loadingPrUrls(workspace, runtime).length) return 'checks';
   if (workspace.workflow && workspace.workflow.stage !== 'idle')
     return 'agent-review';
