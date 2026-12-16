@@ -846,6 +846,7 @@ export function createChats(
         effort: options.effort,
         fast: options.fast,
         toolApprovals: ctx.store.state.settings.toolApprovals,
+        codexAutoReview: ctx.store.state.settings.codexAutoReview,
         korevCli: target.korevCli,
         resumeId: session.agentSessionId,
         fork: session.forkOnNextTurn,

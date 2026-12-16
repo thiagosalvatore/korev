@@ -785,6 +785,7 @@ export interface Settings {
   reviewReplyInstructions: string;
   toolApprovals: boolean;
   askFollowsToolApprovals: boolean;
+  codexAutoReview: boolean;
   orchestration: boolean;
   loadout: string[];
   snippets: Snippet[];

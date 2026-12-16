@@ -166,6 +166,32 @@ describe('Agents settings', () => {
     expect(screen.queryByText('Ask chats follow the same behavior')).toBeNull();
   });
 
+  it('lets Codex review its own escalations only while approvals are off', () => {
+    const { rerender } = render(
+      <SettingsPage state={STATE} section="agents" />,
+    );
+    const row = screen.getByText('Codex reviews its own escalations')
+      .parentElement!.parentElement!;
+
+    fireEvent.click(within(row).getByRole('switch'));
+
+    expect(window.korev.call).toHaveBeenCalledWith('updateSettings', [
+      { codexAutoReview: false },
+    ]);
+
+    rerender(
+      <SettingsPage
+        state={{
+          ...STATE,
+          settings: { ...STATE.settings, toolApprovals: true },
+        }}
+        section="agents"
+      />,
+    );
+
+    expect(screen.queryByText('Codex reviews its own escalations')).toBeNull();
+  });
+
   it('offers no model choices for an agent that is not installed', () => {
     render(<SettingsPage state={STATE} section="agents" />);
 

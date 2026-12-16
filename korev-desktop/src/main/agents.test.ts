@@ -24,6 +24,7 @@ const REQUEST: TurnRequest = {
   effort: 'high',
   fast: false,
   toolApprovals: false,
+  codexAutoReview: true,
   korevCli: false,
   resumeId: 'chat-1',
   fork: true,
@@ -65,14 +66,16 @@ describe('codex sandbox', () => {
     expect(args).toContain('sandbox_mode="workspace-write"');
   });
 
-  it.each([{ planMode: true }, { readOnly: true }, { toolApprovals: true }])(
-    'does not opt into auto-review for %o',
-    (mode) => {
-      expect(AGENTS.codex.args({ ...REQUEST, ...mode })).not.toContain(
-        'approvals_reviewer="auto_review"',
-      );
-    },
-  );
+  it.each([
+    { planMode: true },
+    { readOnly: true },
+    { toolApprovals: true },
+    { codexAutoReview: false },
+  ])('does not opt into auto-review for %o', (mode) => {
+    expect(AGENTS.codex.args({ ...REQUEST, ...mode })).not.toContain(
+      'approvals_reviewer="auto_review"',
+    );
+  });
 
   it('lets workspace chats reach the network', () => {
     expect(AGENTS.codex.args(REQUEST)).toContain(

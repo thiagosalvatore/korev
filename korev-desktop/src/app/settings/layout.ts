@@ -111,7 +111,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
       {
         title: 'Permissions',
         note: 'Without approvals, agents run with full permissions inside the workspace folder. A workspace is a git worktree, not a sandbox.',
-        rows: ['toolApprovals', 'askFollowsToolApprovals', 'orchestration'],
+        rows: [
+          'toolApprovals',
+          'askFollowsToolApprovals',
+          'codexAutoReview',
+          'orchestration',
+        ],
       },
       { title: 'Commits', rows: ['signAgentCommits'] },
     ],

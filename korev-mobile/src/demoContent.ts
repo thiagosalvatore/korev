@@ -266,6 +266,7 @@ const SETTINGS: Settings = {
   reviewReplyInstructions: '',
   toolApprovals: false,
   askFollowsToolApprovals: false,
+  codexAutoReview: true,
   orchestration: true,
   loadout: [],
   snippets: [],

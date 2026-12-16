@@ -56,6 +56,7 @@ export interface TurnRequest {
   effort: string;
   fast: boolean;
   toolApprovals: boolean;
+  codexAutoReview: boolean;
   korevCli: boolean;
   resumeId: string | null;
   fork: boolean;
@@ -137,7 +138,9 @@ function codexSandboxConfig(request: TurnRequest): string[] {
       'sandbox_mode="workspace-write"',
       'sandbox_workspace_write.network_access=true',
       // codex exec has no interactive approval channel.
-      ...(request.toolApprovals ? [] : ['approvals_reviewer="auto_review"']),
+      ...(request.codexAutoReview && !request.toolApprovals
+        ? ['approvals_reviewer="auto_review"']
+        : []),
     ];
   }
   const profile = `permissions.${CODEX_READ_ONLY_PROFILE}`;
