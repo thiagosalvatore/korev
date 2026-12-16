@@ -54,6 +54,26 @@ describe('korev CLI', () => {
 });
 
 describe('codex sandbox', () => {
+  it.each([
+    { resumeId: null, fork: false },
+    { resumeId: 'chat-1', fork: false },
+    { resumeId: 'chat-1', fork: true },
+  ])('routes eligible workspace requests to auto-review (%o)', (session) => {
+    const args = AGENTS.codex.args({ ...REQUEST, ...session });
+
+    expect(args).toContain('approvals_reviewer="auto_review"');
+    expect(args).toContain('sandbox_mode="workspace-write"');
+  });
+
+  it.each([{ planMode: true }, { readOnly: true }, { toolApprovals: true }])(
+    'does not opt into auto-review for %o',
+    (mode) => {
+      expect(AGENTS.codex.args({ ...REQUEST, ...mode })).not.toContain(
+        'approvals_reviewer="auto_review"',
+      );
+    },
+  );
+
   it('lets workspace chats reach the network', () => {
     expect(AGENTS.codex.args(REQUEST)).toContain(
       'sandbox_workspace_write.network_access=true',
