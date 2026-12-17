@@ -2788,7 +2788,9 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
     if (!started.ok) throw new Error(started.message);
     const { workspace } = await waitUntilCreated(started.value[0].id);
-    await waitForTurn(workspace.sessions[0].id);
+    const sessionId = workspace.sessions[0].id;
+    await waitFor(async () => (await userMessages(sessionId)).length === 2);
+    await waitForTurn(sessionId);
     const state = await korev.api.getState();
     expect(state.workspaces[0].sessions[0].claudeAccount).toBe(team.id);
   });
