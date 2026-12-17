@@ -8,6 +8,7 @@ import type {
   WorkspaceSource,
 } from '../shared/model';
 import type { Context } from './context';
+import { armWorkflow } from './workflow';
 import { defaultTask } from './workspaces';
 
 export interface UnattendedQueueHost {
@@ -60,6 +61,7 @@ export function createUnattendedQueue(
     for (const workspace of created.value) {
       workspace.unattended = true;
       workspace.goal = task.goal;
+      armWorkflow(workspace, workspace.sessions[0]?.id ?? null);
     }
   }
 

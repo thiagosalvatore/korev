@@ -35,6 +35,7 @@ const PROBE_TIMEOUT_MS = 15_000;
 const LISTED_MODEL_VISIBILITY = 'list';
 const CODEX_SIGNED_IN_PATTERN = /Logged in using (.+)/;
 const STDIN_PROMPT = '-';
+const QUESTION_TOOL = 'AskUserQuestion';
 const READ_ONLY_DISALLOWED_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 const SHELL_TOOL = 'Bash';
 const CODEX_READ_ONLY_PROFILE = 'korev-read-only';
@@ -53,6 +54,7 @@ export interface TurnRequest {
   planMode: boolean;
   readOnly: boolean;
   noShell: boolean;
+  noQuestions: boolean;
   effort: string;
   fast: boolean;
   toolApprovals: boolean;
@@ -91,6 +93,7 @@ function disallowedTools(request: TurnRequest): string[] {
   const tools = [
     ...(request.readOnly ? READ_ONLY_DISALLOWED_TOOLS : []),
     ...(request.noShell ? [SHELL_TOOL] : []),
+    ...(request.noQuestions ? [QUESTION_TOOL] : []),
   ];
   return tools.length ? ['--disallowedTools', ...tools] : [];
 }

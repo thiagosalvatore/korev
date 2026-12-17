@@ -292,6 +292,49 @@ async function appState(window: Page): Promise<AppState> {
   )) as AppState;
 }
 
+test('runs a workspace unattended through the check and review to a draft PR', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  await mkdir(path.join(repo, '.korev'));
+  await writeFile(
+    path.join(repo, '.korev', 'settings.toml'),
+    '[workflow]\ncheck = "grep -q fixed agent-note.txt"\n',
+  );
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await window.getByRole('textbox', { name: 'Message' }).fill('Add a note');
+    await window.getByRole('textbox', { name: 'Message' }).press('Enter');
+    await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
+    await waitForAgentsToFinish(window);
+
+    await window.getByRole('button', { name: 'Agent review' }).click();
+    await window.getByRole('menuitem', { name: 'Run unattended' }).click();
+    const pill = window.getByRole('button', { name: 'Unattended' });
+    await expect(pill).toBeVisible();
+    await snap(window, '30-unattended-pill');
+
+    await window.getByRole('textbox', { name: 'Message' }).fill('write-v2');
+    await window.getByRole('textbox', { name: 'Message' }).press('Enter');
+    await expect
+      .poll(async () => (await appState(window)).workspaces[0].workflow?.reason)
+      .toMatchObject({
+        code: 'pr-opened',
+        detail: 'https://github.com/acme/web/pull/9',
+      });
+    const workspace = (await appState(window)).workspaces[0];
+    expect(workspace.keepPrReady).toBe(true);
+    await expect(
+      window.getByText(/Korev ran the repository check/).first(),
+    ).toBeVisible();
+    await snap(window, '31-unattended-pr-opened');
+    await waitForAgentsToFinish(window);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test('lets an agent start a worker and wakes it with the worker report', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
   const repo = await createRepo(home);

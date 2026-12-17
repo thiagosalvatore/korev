@@ -134,6 +134,16 @@ case "$message" in
     echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m0"}}}'
     echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"The plan is in ~/.claude/plans/crab.md."}}}'
     ;;
+  *write-v2*)
+    echo "v2" > agent-note.txt
+    ;;
+  *"repository check"*)
+    echo "fixed" > agent-note.txt
+    ;;
+  *"gh pr create --draft"*)
+    echo '{"type":"assistant","message":{"id":"pr2","content":[{"type":"tool_use","id":"gh-2","name":"Bash","input":{"command":"gh pr create --draft"}}]}}'
+    echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"gh-2","content":"https://github.com/acme/web/pull/9"}]}}'
+    ;;
   *open-pr*)
     urls=$(echo "$message" | grep -o 'https://github.com/[^ "]*' | tr '\n' ' ')
     echo '{"type":"assistant","message":{"id":"pr1","content":[{"type":"tool_use","id":"gh-1","name":"Bash","input":{"command":"gh pr create"}}]}}'

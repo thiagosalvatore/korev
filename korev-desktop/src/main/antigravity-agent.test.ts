@@ -22,6 +22,7 @@ const NEW_CHAT: TurnRequest = {
   planMode: false,
   readOnly: false,
   noShell: false,
+  noQuestions: false,
   effort: '',
   fast: false,
   toolApprovals: false,

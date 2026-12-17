@@ -21,6 +21,7 @@ const REQUEST: TurnRequest = {
   planMode: false,
   readOnly: false,
   noShell: false,
+  noQuestions: false,
   effort: 'high',
   fast: false,
   toolApprovals: false,
@@ -75,15 +76,16 @@ describe('codex sandbox', () => {
     },
   );
 
-  it('keeps a chat without a shell out of Bash, and read-only out of edits', () => {
+  it('keeps a chat without a shell out of Bash, read-only out of edits, and unattended out of questions', () => {
     const args = AGENTS.claude.args({
       ...REQUEST,
       readOnly: true,
       noShell: true,
+      noQuestions: true,
     });
 
     expect(args.join(' ')).toContain(
-      '--disallowedTools Edit Write NotebookEdit Bash',
+      '--disallowedTools Edit Write NotebookEdit Bash AskUserQuestion',
     );
   });
 

@@ -17,6 +17,7 @@ const workspace = {
   baseBranch: 'main',
   keepAfterMerge: false,
   sessions: [],
+  prs: [],
 } as unknown as Workspace;
 
 const state = {
@@ -41,5 +42,23 @@ describe('WorkspaceHeader keep after merge', () => {
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(toggle);
     expect(call).toHaveBeenCalledWith('setKeepAfterMerge', ['w1', true]);
+  });
+});
+
+describe('WorkspaceHeader unattended', () => {
+  it('turns it on from the Agent review menu', () => {
+    render(<WorkspaceHeader state={state} workspace={workspace} />);
+    expect(screen.queryByRole('button', { name: /Unattended/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Agent review' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Run unattended/ }));
+    expect(call).toHaveBeenCalledWith('setUnattended', ['w1', true]);
+  });
+
+  it('turns it off from the pill', () => {
+    const unattended = { ...workspace, unattended: true };
+    render(<WorkspaceHeader state={state} workspace={unattended} />);
+    fireEvent.click(screen.getByRole('button', { name: /Unattended/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Attended/ }));
+    expect(call).toHaveBeenCalledWith('setUnattended', ['w1', false]);
   });
 });

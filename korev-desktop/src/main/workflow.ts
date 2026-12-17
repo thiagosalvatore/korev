@@ -2,6 +2,7 @@ import {
   MAX_CHECK_ROUNDS,
   MAX_REVIEW_ROUNDS,
   runIsActive,
+  setKeepsPrReady,
   type ChatSession,
   type RepoConfig,
   type Result,
@@ -20,6 +21,7 @@ import type { TurnOutcome } from './chats';
 import type { Context } from './context';
 import {
   blockingFindingCount,
+  createDraftPrPrompt,
   fixCheckPrompt,
   fixFindingsPrompt,
   LOOP_RECHECK_PROMPT,
@@ -34,6 +36,10 @@ const BUILDER_BUSY = 'the builder chat was busy';
 const YOU_SENT = 'you sent a message';
 const YOU_PAUSED = 'you paused it';
 const DEFAULT_ACCOUNT = 'default account';
+const SUCCESS_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
+  'clean',
+  'pr-opened',
+]);
 
 export interface CheckResult {
   passed: boolean;
@@ -87,6 +93,10 @@ export function armWorkflow(
     builderSessionId,
     armed: true,
   };
+}
+
+function loopOn(workspace: Workspace, config: RepoConfig): boolean {
+  return config.agentReview || Boolean(workspace.unattended);
 }
 
 function firstLine(text: string): string {
@@ -174,7 +184,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       workspace,
       opens,
       workflowReasonLabel(workflow.reason),
-      code === 'clean' ? { kind: 'finished' } : { kind: 'failed' },
+      SUCCESS_REASONS.has(code) ? { kind: 'finished' } : { kind: 'failed' },
     );
   }
 
@@ -196,7 +206,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     if (workflow.round > 0 && !hasChat(workspace, workflow.reviewSessionId))
       return 'review chat closed';
     if (hasOpenPr(workspace)) return 'PR opened';
-    if (!config.agentReview) return 'setting turned off';
+    if (!loopOn(workspace, config)) return 'setting turned off';
     return null;
   }
 
@@ -249,11 +259,12 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       save();
       return;
     }
-    if (!outcome.files.length || session.planMode) return;
+    if (!outcome.files.length) return;
+    if (session.planMode && !workspace.unattended) return;
     if (outcome.prUrls.length || hasOpenPr(workspace)) return;
     if (workspace.coordinatesLanes || inActiveRun(workspace)) return;
     const config = await host.config(workspace);
-    if (!config.agentReview) return;
+    if (!loopOn(workspace, config)) return;
     if (await host.hasQueued(session.id)) return;
     if (workflow.stage !== 'idle' || host.isRunning(session.id)) return;
     workflow.armed = false;
@@ -339,7 +350,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     }
     const count = blockingFindingCount(outcome.reply);
     if (count === null) return finish(workspace, 'no-review-block');
-    if (count === 0) return finish(workspace, 'clean');
+    if (count === 0) return passed(workspace);
     if (round >= MAX_REVIEW_ROUNDS)
       return finish(workspace, 'findings-left', String(count));
     const blocked = whyNotAllowed(workspace, await host.config(workspace));
@@ -354,6 +365,34 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const sent = await host.send(builder, fixFindingsPrompt(outcome.reply));
     if (sent.ok || !unchanged(workspace, 'fixing', round)) return;
     finish(workspace, 'send-failed', firstLine(sent.message), 'builder');
+  }
+
+  async function passed(workspace: Workspace) {
+    if (!workspace.unattended) return finish(workspace, 'clean');
+    const builder = builderOf(workspace)!;
+    if (host.isRunning(builder))
+      return finish(workspace, 'send-failed', BUILDER_BUSY, 'builder');
+    const workflow = workspace.workflow!;
+    const { round } = workflow;
+    workflow.stage = 'opening-pr';
+    log(workspace, 'reviewing', 'clean');
+    save();
+    const config = await host.config(workspace);
+    const prompt = withPrompt(
+      createDraftPrPrompt(workspace.baseBranch),
+      config.prompts.create_pr,
+    );
+    const sent = await host.send(builder, prompt);
+    if (sent.ok || !unchanged(workspace, 'opening-pr', round)) return;
+    finish(workspace, 'send-failed', firstLine(sent.message), 'builder');
+  }
+
+  function prOpenEnded(workspace: Workspace, outcome: TurnOutcome) {
+    const url = outcome.prUrls[0];
+    if (!url && !hasOpenPr(workspace))
+      return finish(workspace, 'pr-not-opened');
+    setKeepsPrReady(workspace, ctx.store.state.settings, true);
+    finish(workspace, 'pr-opened', url);
   }
 
   async function fixEnded(workspace: Workspace, outcome: TurnOutcome) {
@@ -379,6 +418,8 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       ctx.background(reviewEnded(workspace, outcome));
     else if (workflow.stage === 'fixing' && isBuilder)
       ctx.background(fixEnded(workspace, outcome));
+    else if (workflow.stage === 'opening-pr' && isBuilder)
+      prOpenEnded(workspace, outcome);
     else if (workflow.stage === 'idle' && isBuilder)
       ctx.background(startIfReady(workspace, session, outcome));
   }
@@ -390,7 +431,10 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       const workflow = workspace?.workflow;
       if (!workspace || !workflow || workflow.stage === 'idle') return false;
       if (sessionId === workflow.reviewSessionId) return true;
-      return workflow.stage === 'fixing' && sessionId === builderOf(workspace);
+      return (
+        (workflow.stage === 'fixing' || workflow.stage === 'opening-pr') &&
+        sessionId === builderOf(workspace)
+      );
     },
     userSent(sessionId) {
       const workspace = owner(sessionId);
@@ -419,7 +463,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       const workspace = ctx.workspace(workspaceId);
       workspace.workflow ??= idleWorkflow();
       const config = await host.config(workspace);
-      if (!config.agentReview)
+      if (!loopOn(workspace, config))
         return {
           ok: false,
           message: 'Agent review is off for this repository',

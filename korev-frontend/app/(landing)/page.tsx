@@ -184,6 +184,7 @@ function FeatureGraph() {
             Set a <code>check</code> command, and Korev runs your tests before
             each review and sends failures back
           </>,
+          'Run a workspace unattended, and a clean review opens a draft PR by itself',
           'You get one notification when the review ends, with the reason',
           'Queue unattended tasks, and Korev runs a few at a time while you are away',
         ]}

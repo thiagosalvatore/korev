@@ -327,4 +327,34 @@ describe('agent review loop', () => {
     expect(t.host.addReviewChat).not.toHaveBeenCalled();
     expect(t.host.alert).toHaveBeenCalledTimes(1);
   });
+
+  it('opens a draft PR after a clean unattended run and keeps it ready', async () => {
+    const t = setup();
+    t.config.agentReview = false;
+    t.workspace.unattended = true;
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    await t.finishTurn(t.reviewId(), turn({ reply: reply(0) }));
+    expect(t.workspace.workflow?.stage).toBe('opening-pr');
+    expect(t.sent.at(-1)).toMatchObject({ sessionId: 'builder' });
+    expect(t.sent.at(-1)?.text).toContain('--draft');
+    expect(t.workflow.isLoopTurn('builder')).toBe(true);
+    await t.finishTurn('builder', turn({ prUrls: ['https://pr/1'] }));
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'idle',
+      reason: { code: 'pr-opened', detail: 'https://pr/1' },
+    });
+    expect(t.workspace.keepPrReady).toBe(true);
+  });
+
+  it('says so when the unattended builder does not open the PR', async () => {
+    const t = setup();
+    t.workspace.unattended = true;
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    await t.finishTurn(t.reviewId(), turn({ reply: reply(0) }));
+    await t.finishTurn('builder', turn());
+    expect(t.workspace.workflow?.reason?.code).toBe('pr-not-opened');
+    expect(t.workspace.keepPrReady).toBeFalsy();
+  });
 });

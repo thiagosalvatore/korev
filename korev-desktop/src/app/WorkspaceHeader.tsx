@@ -275,6 +275,42 @@ function NextActionButton({
   );
 }
 
+export const UNATTENDED_ICON = 'moon';
+
+function UnattendedPill({ workspace }: { workspace: Workspace }) {
+  return (
+    <Menu
+      label="Unattended mode"
+      items={[
+        {
+          id: 'attended',
+          label: 'Attended',
+          icon: 'eye',
+          onSelect: () => void api.setUnattended(workspace.id, false),
+        },
+        {
+          id: 'once',
+          label: 'Unattended, one pass',
+          icon: UNATTENDED_ICON,
+          checked: true,
+          onSelect: () => undefined,
+        },
+      ]}
+      trigger={({ toggle }) => (
+        <button
+          type="button"
+          title="No questions or plan mode. When the check and agent review pass, the agent opens a draft PR and Korev keeps it ready."
+          className="flex h-6 cursor-pointer items-center gap-1.5 rounded-full border border-accent-border bg-accent-subtle px-2.5 text-xs font-medium text-accent-text"
+          onClick={toggle}
+        >
+          <Icon name={UNATTENDED_ICON} size={12} />
+          Unattended
+        </button>
+      )}
+    />
+  );
+}
+
 function AgentReviewMenu({
   workspace,
   runtime,
@@ -283,35 +319,43 @@ function AgentReviewMenu({
   runtime: WorkspaceRuntime | undefined;
 }) {
   const config = useWorkspaceConfig(workspace);
-  if (!config?.agentReview) return null;
   const workflow = workspace.workflow;
   const hasPr =
     (runtime?.prs ?? []).some((pr) => pr.state === 'OPEN') ||
     loadingPrUrls(workspace, runtime).length > 0;
   const canRun = !hasPr && (workflow?.stage ?? 'idle') === 'idle';
+  const loopOn = Boolean(config?.agentReview || workspace.unattended);
+  const unattendedItem: MenuItem = {
+    id: 'unattended',
+    label: 'Run unattended',
+    icon: UNATTENDED_ICON,
+    checked: Boolean(workspace.unattended),
+    onSelect: () => void api.setUnattended(workspace.id, !workspace.unattended),
+  };
+  const loopItems: MenuItem[] = [
+    {
+      id: 'run',
+      label: 'Run agent review',
+      icon: 'play',
+      disabled: !canRun,
+      onSelect: () =>
+        void api.runAgentReview(workspace.id).then((result) => {
+          if (!result.ok) toast(result.message);
+        }),
+    },
+    {
+      id: 'pause',
+      label: 'Pause agent review',
+      icon: 'pause',
+      checked: Boolean(workflow?.paused),
+      onSelect: () =>
+        void api.pauseAgentReview(workspace.id, !workflow?.paused),
+    },
+  ];
   return (
     <Menu
       label="Agent review"
-      items={[
-        {
-          id: 'run',
-          label: 'Run agent review',
-          icon: 'play',
-          disabled: !canRun,
-          onSelect: () =>
-            void api.runAgentReview(workspace.id).then((result) => {
-              if (!result.ok) toast(result.message);
-            }),
-        },
-        {
-          id: 'pause',
-          label: 'Pause agent review',
-          icon: 'pause',
-          checked: Boolean(workflow?.paused),
-          onSelect: () =>
-            void api.pauseAgentReview(workspace.id, !workflow?.paused),
-        },
-      ]}
+      items={loopOn ? [...loopItems, unattendedItem] : [unattendedItem]}
       trigger={({ toggle }) => (
         <Button size="sm" variant="ghost" icon="scan-eye" onClick={toggle}>
           Agent review
@@ -404,6 +448,7 @@ export function WorkspaceHeader({
           </Button>
         ) : null}
         <AgentReviewMenu workspace={workspace} runtime={runtime} />
+        {workspace.unattended ? <UnattendedPill workspace={workspace} /> : null}
       </div>
       <div className="flex-1" />
       <div className={cn('flex items-center gap-1.5', NO_DRAG)}>
