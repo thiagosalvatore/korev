@@ -4,13 +4,19 @@ import {
   type OrchestrationRun,
   type RepoConfig,
   type Result,
+  MAX_CHECK_ROUNDS,
   type Workspace,
   type WorkspaceRuntime,
 } from '../shared/model';
 import { defaultSettings } from '../shared/settings-registry';
 import type { TurnOutcome } from './chats';
 import type { Context } from './context';
-import { armWorkflow, createWorkflow, type WorkflowHost } from './workflow';
+import {
+  armWorkflow,
+  createWorkflow,
+  type CheckResult,
+  type WorkflowHost,
+} from './workflow';
 
 const OK: Result = { ok: true, value: undefined };
 const CHANGED = [{ path: 'a.ts', status: 'M' }] as TurnOutcome['files'];
@@ -58,7 +64,8 @@ function setup() {
     background: (task: Promise<unknown>) => tasks.push(task),
   } as unknown as Context;
   const tasks: Promise<unknown>[] = [];
-  const config = { agentReview: true, prompts: {} } as RepoConfig;
+  const config = { agentReview: true, check: '', prompts: {} } as RepoConfig;
+  const checkResults: CheckResult[] = [];
   const sent: { sessionId: string; text: string }[] = [];
   const running = new Set<string>();
   const host = {
@@ -75,6 +82,9 @@ function setup() {
       return OK;
     }),
     alert: vi.fn(),
+    runCheck: vi.fn(
+      async () => checkResults.shift() ?? { passed: true, output: '' },
+    ),
   } satisfies WorkflowHost;
   const workflow = createWorkflow(ctx, host);
   const settled = async () => {
@@ -96,6 +106,7 @@ function setup() {
     workflow,
     finishTurn,
     reviewId,
+    checkResults,
   };
 }
 
@@ -272,5 +283,48 @@ describe('agent review loop', () => {
       reason: { code: 'interrupted' },
     });
     expect(t.runtime.unread).toBe(true);
+  });
+
+  it('sends a failing check to the builder, then reviews once it passes', async () => {
+    const t = setup();
+    t.config.check = 'npm test';
+    t.checkResults.push({ passed: false, output: 'FAIL a.test.ts' });
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    expect(t.host.runCheck).toHaveBeenCalledWith(t.workspace, 'npm test');
+    expect(t.workspace.workflow?.stage).toBe('fixing');
+    expect(t.sent.at(-1)).toMatchObject({ sessionId: 'builder' });
+    expect(t.sent.at(-1)?.text).toContain('FAIL a.test.ts');
+    expect(t.workflow.isLoopTurn('builder')).toBe(true);
+    await t.finishTurn('builder', turn());
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'reviewing',
+      round: 1,
+    });
+    await t.finishTurn(t.reviewId(), turn({ reply: reply(1) }));
+    await t.finishTurn('builder', turn());
+    expect(t.host.runCheck).toHaveBeenCalledTimes(3);
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'reviewing',
+      round: 2,
+    });
+  });
+
+  it('gives up when the check still fails after the last fix', async () => {
+    const t = setup();
+    t.config.check = 'npm test';
+    const failing = { passed: false, output: 'FAIL' };
+    t.checkResults.push(...Array(MAX_CHECK_ROUNDS + 1).fill(failing));
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    for (let fix = 0; fix < MAX_CHECK_ROUNDS; fix++)
+      await t.finishTurn('builder', turn());
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'idle',
+      reason: { code: 'check-failed', detail: 'npm test' },
+    });
+    expect(t.sent).toHaveLength(MAX_CHECK_ROUNDS);
+    expect(t.host.addReviewChat).not.toHaveBeenCalled();
+    expect(t.host.alert).toHaveBeenCalledTimes(1);
   });
 });

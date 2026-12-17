@@ -58,6 +58,7 @@ branch_prefix = "agent"
 
 [workflow]
 agent_review = false
+check = "npm test"
 ```
 
 ## Top-level keys
@@ -129,8 +130,9 @@ Each `[git]` key overrides the matching option in **Settings → Workspaces** fo
 
 ## `[workflow]`
 
-| Key            | Type | Meaning                                                                                                                                                                                                        |
-| -------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent_review` | bool | After a build from an approved plan, a second agent reviews the branch and sends blocking findings back to the builder, up to 2 rounds. `false` is the default. See [Agent review](../concepts/workflows.mdx). |
+| Key            | Type   | Meaning                                                                                                                                                                                                                                                                          |
+| -------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_review` | bool   | After a build from an approved plan, a second agent reviews the branch and sends blocking findings back to the builder, up to 2 rounds. `false` is the default. See [Agent review](../concepts/workflows.mdx).                                                                   |
+| `check`        | string | A command that runs in the workspace before each agent review round, for example `npm test`. A non-zero exit sends the end of its output to the builder, up to 3 fixes. Empty, the default, runs no check. See [Run a check first](../concepts/workflows.mdx#run-a-check-first). |
 
 `.korev/settings.toml` is committed, so `agent_review = true` there turns agent review on, and its token use, for everyone who opens the repository in Korev. To try it alone, put the key in `.korev/settings.local.toml`, or use **Save on this Mac** on the repository settings page.

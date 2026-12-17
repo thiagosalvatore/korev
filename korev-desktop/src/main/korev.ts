@@ -160,6 +160,7 @@ import {
   restoreWorkspace,
   retryCreation,
   scriptEnv,
+  runCheckScript,
   startScript,
   switchAgent,
   repoConfig,
@@ -1210,6 +1211,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     send: continueChat,
     alert: (workspace, sessionId, body, attention) =>
       chats.alert(workspace, sessionId, body, attention),
+    runCheck: (workspace, command) => runCheckScript(ctx, workspace, command),
   });
   workflow.interruptAll();
 

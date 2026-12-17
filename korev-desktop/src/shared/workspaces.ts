@@ -1,6 +1,7 @@
 import {
   failingRequiredChecks,
   keepsPrReady,
+  MAX_CHECK_ROUNDS,
   MAX_REVIEW_ROUNDS,
   nextPrStep,
   prBadge,
@@ -607,6 +608,8 @@ export function workflowReasonLabel(reason: WorkflowReason): string {
       return 'Agent review: no blocking findings';
     case 'findings-left':
       return `${detail} blocking findings left after ${MAX_REVIEW_ROUNDS} rounds`;
+    case 'check-failed':
+      return `\`${detail}\` still fails after ${MAX_CHECK_ROUNDS} fixes`;
     case 'review-stopped':
       return 'Agent review stopped before it finished';
     case 'review-failed':
@@ -628,6 +631,14 @@ export function workflowReasonLabel(reason: WorkflowReason): string {
   }
 }
 
+export function workflowStageLabel(workflow: WorkflowState): string {
+  if (workflow.stage === 'checking') return 'Running the repository check';
+  if (workflow.stage !== 'fixing') return 'Reviewer checking the branch';
+  return workflow.checkFixes
+    ? 'Builder fixing the failing check'
+    : 'Builder fixing the blocking findings';
+}
+
 const REVIEW_CHAT_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
   'clean',
   'findings-left',
@@ -643,7 +654,9 @@ export function workflowChatToOpen(workflow: WorkflowState): string | null {
     (workflow.reason &&
       (REVIEW_CHAT_REASONS.has(workflow.reason.code) ||
         workflow.reason.chat === 'review'));
-  return reviewChat ? workflow.reviewSessionId : workflow.builderSessionId;
+  return reviewChat && workflow.reviewSessionId
+    ? workflow.reviewSessionId
+    : workflow.builderSessionId;
 }
 
 export type WorkspaceStage =

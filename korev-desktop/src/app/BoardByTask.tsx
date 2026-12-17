@@ -3,6 +3,7 @@ import { Badge, cn, Icon, LoadingRing, type BadgeTone } from '../design-system';
 import { activityLabel, foldActivity } from '../shared/activity';
 import {
   AGENT_LABELS,
+  MAX_CHECK_ROUNDS,
   MAX_REVIEW_ROUNDS,
   nextPrStep,
   primaryPr,
@@ -24,6 +25,7 @@ import {
   STAGE_LABELS,
   taskSwimlanes,
   workflowReasonLabel,
+  workflowStageLabel,
   workspaceLabel,
   workspacePrStack,
   workspaceStage,
@@ -192,7 +194,9 @@ function PrDetail({
 }
 
 function reviewRound(workspace: Workspace): string {
-  return `Review ${workspace.workflow?.round ?? 1}/${MAX_REVIEW_ROUNDS}`;
+  const workflow = workspace.workflow;
+  if (workflow?.round) return `Review ${workflow.round}/${MAX_REVIEW_ROUNDS}`;
+  return `Check ${(workflow?.checkFixes ?? 0) + 1}/${MAX_CHECK_ROUNDS + 1}`;
 }
 
 function NowDetail({
@@ -214,13 +218,7 @@ function NowDetail({
   if (hasPr) return <PrDetail state={state} workspace={workspace} />;
   const workflow = workspace.workflow;
   if (stage === 'agent-review' && workflow)
-    return (
-      <span className="truncate">
-        {workflow.stage === 'fixing'
-          ? 'Builder fixing the blocking findings'
-          : 'Reviewer checking the branch'}
-      </span>
-    );
+    return <span className="truncate">{workflowStageLabel(workflow)}</span>;
   const activity = working ? currentActivity(items) : null;
   if (!activity && workflow?.reason)
     return (

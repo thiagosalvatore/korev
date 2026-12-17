@@ -725,6 +725,15 @@ export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
       >
         <SwitchField field={field('agentReview')} />
       </RepoField>
+      <RepoField
+        title="Check command"
+        description="Runs in the workspace before each agent review round, e.g. npm test. When it fails, the builder gets the end of its output and fixes it, up to 3 times. Twenty-minute limit."
+        wide
+        field={field('check')}
+        badge={badge('check')}
+      >
+        <TextArea label="Check command" field={field('check')} />
+      </RepoField>
 
       <GroupTitle>New workspaces</GroupTitle>
       <RepoField
