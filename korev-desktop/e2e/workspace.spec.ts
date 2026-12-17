@@ -65,6 +65,29 @@ async function waitForAgentsToFinish(window: Page) {
   await expect.poll(() => runningAgents(window)).toBe(0);
 }
 
+async function stopUnattendedRuns(window: Page) {
+  const { unattendedQueue } = await appState(window);
+  for (const task of unattendedQueue) {
+    await window.evaluate(
+      (taskId) =>
+        (globalThis as unknown as { korev: KorevBridge }).korev.call(
+          'removeQueuedTask',
+          [taskId],
+        ),
+      task.id,
+    );
+  }
+  await expect
+    .poll(async () =>
+      (await appState(window)).workspaces.filter(
+        ({ unattended, workflow }) =>
+          unattended && (workflow?.stage !== 'idle' || !workflow.reason),
+      ),
+    )
+    .toEqual([]);
+  await waitForAgentsToFinish(window);
+}
+
 type SpeechRecorder = { spokenSentences: string[] };
 
 async function recordSpeech(window: Page) {
@@ -1541,7 +1564,7 @@ test('queues unattended tasks from the terminal and starts one per free slot', a
     await expect(
       window.getByRole('button', { name: /2 waiting · 1 of 1 running/ }),
     ).toBeVisible();
-    await waitForAgentsToFinish(window);
+    await stopUnattendedRuns(window);
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });
