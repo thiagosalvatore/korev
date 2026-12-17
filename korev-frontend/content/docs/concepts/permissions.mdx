@@ -18,6 +18,8 @@ When it is off, **Ask chats follow the same behavior** shows below it. Turn it o
 
 Codex cannot ask before a tool call. It always runs in its `workspace-write` sandbox, and in its `read-only` sandbox in plan mode.
 
+When Codex needs to leave its `workspace-write` sandbox, for example to write outside the workspace, its own auto-reviewer decides whether to allow it. Turn off **Codex reviews its own escalations** to deny these requests instead. When **Ask before tool calls** is on, the setting is hidden and these requests are denied. In plan mode and Ask chats, Codex stays in its `read-only` sandbox.
+
 opencode cannot ask either. Korev runs it with `--auto`, so it approves its own tool calls. In plan mode and Ask chats it runs as its `plan` agent, which cannot edit files but can run commands.
 
 Antigravity cannot ask either. Korev runs `agy` with `--dangerously-skip-permissions`, so it approves its own tool calls. In plan mode and Ask chats it runs with `--mode plan` instead.

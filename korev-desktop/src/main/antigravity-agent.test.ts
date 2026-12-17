@@ -26,6 +26,7 @@ const NEW_CHAT: TurnRequest = {
   effort: '',
   fast: false,
   toolApprovals: false,
+  codexAutoReview: true,
   korevCli: false,
   resumeId: null,
   fork: false,

@@ -418,6 +418,17 @@ export const SETTING_DEFINITIONS = {
       shownWhen: (settings) => !settings.toolApprovals,
     },
   },
+  codexAutoReview: {
+    default: true,
+    row: {
+      label: 'Codex reviews its own escalations',
+      description:
+        "When Codex needs to leave its sandbox, for example to write outside the workspace, Codex's auto-reviewer decides. When off, these requests are denied.",
+      control: 'switch',
+      nested: true,
+      shownWhen: (settings) => !settings.toolApprovals,
+    },
+  },
   orchestration: {
     default: true,
     row: {
