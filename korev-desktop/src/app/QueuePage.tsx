@@ -6,9 +6,9 @@ import {
   workspaceLabel,
   workspaceStage,
 } from '../shared/workspaces';
-import { selectWorkspace } from './actions';
+import { openNewWorkspace, selectWorkspace } from './actions';
 import { api } from './bridge';
-import { DRAG_REGION, TRAFFIC_LIGHT_GUTTER } from './layout';
+import { DRAG_REGION, NO_DRAG, TRAFFIC_LIGHT_GUTTER } from './layout';
 import { useUi } from './ui-store';
 
 const SECTION_TITLE = 'm-0 mb-1 type-overline text-fg-4';
@@ -113,6 +113,14 @@ export function QueuePage({ state }: { state: AppState }) {
         <h1 className="m-0 flex-1 text-sm font-semibold text-fg-1">
           Unattended queue
         </h1>
+        <Button
+          size="sm"
+          icon="plus"
+          className={NO_DRAG}
+          onClick={() => openNewWorkspace(null, true)}
+        >
+          Add tasks
+        </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 py-6">
         <div className="flex w-full max-w-[820px] flex-col gap-6">
@@ -151,7 +159,7 @@ export function QueuePage({ state }: { state: AppState }) {
             </ul>
             {waiting.length ? null : (
               <p className="m-0 text-xs text-fg-3">
-                No tasks wait. Queue one with{' '}
+                No tasks wait. Click Add tasks, or run{' '}
                 <code>korev new --task "…" --unattended</code>.
               </p>
             )}

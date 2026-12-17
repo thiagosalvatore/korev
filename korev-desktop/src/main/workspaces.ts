@@ -1202,6 +1202,7 @@ export function createLaneWorkspaces(
   options: Omit<SendOptions, 'text'>,
   plan: string,
   send: SendTask,
+  unattended = false,
 ) {
   const groupId = (origin.groupId ??= ctx.deps.newId());
   for (const lane of lanes.map((entry) => withLaneRepo(ctx, origin, entry))) {
@@ -1211,6 +1212,7 @@ export function createLaneWorkspaces(
     const builder =
       member || addLinkedWorkspace(ctx, origin, lane, laneOptions, plan, send);
     armWorkflow(builder, builder.sessions[0]?.id ?? null);
+    if (unattended) builder.unattended = true;
   }
   ctx.store.save();
   ctx.emitState();

@@ -79,8 +79,8 @@ export function toggleHandsFree() {
 
 export const NEW_WORKSPACE_DRAFT_KEY = 'new-workspace';
 
-export function openNewWorkspace(repoId: string | null) {
-  setUi({ page: { kind: 'new-workspace', repoId } });
+export function openNewWorkspace(repoId: string | null, unattended = false) {
+  setUi({ page: { kind: 'new-workspace', repoId, unattended } });
   void api.focusWorkspaces([]);
 }
 

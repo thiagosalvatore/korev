@@ -372,8 +372,10 @@ export function ChatView({
                   plan={textPlan.plan}
                   showPlan={false}
                   laneRepos={repos}
-                  onApprove={(lanes) =>
-                    void api.approvePlan(session.id, lanes).then(reportFailure)
+                  onApprove={(lanes, unattended) =>
+                    void api
+                      .approvePlan(session.id, lanes, unattended)
+                      .then(reportFailure)
                   }
                   onHandoff={handoff}
                 />

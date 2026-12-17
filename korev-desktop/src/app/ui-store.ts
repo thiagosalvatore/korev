@@ -32,7 +32,12 @@ export type QuitPrompt = 'closed' | 'asking' | 'waiting';
 
 export type Page =
   | { kind: 'workspace' }
-  | { kind: 'new-workspace'; repoId: string | null; linkId?: number }
+  | {
+      kind: 'new-workspace';
+      repoId: string | null;
+      linkId?: number;
+      unattended?: boolean;
+    }
   | {
       kind: 'ask';
       askChatId: string | null;

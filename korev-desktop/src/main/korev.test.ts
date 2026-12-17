@@ -2464,9 +2464,10 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(failed.ref.error).toContain('no ```korev-explainer block');
   });
 
-  async function createAutomation(prompt: string) {
+  async function createAutomation(prompt: string, unattended = false) {
     const repo = await addRepo();
     return korev.api.createAutomation({
+      unattended,
       name: 'Tickets',
       prompt,
       schedule: {
@@ -2550,6 +2551,23 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       path: realpathSync(elsewhere),
     });
     expect(run.notes).toEqual(['Skipped PR-8: pull request #8 is merged.']);
+  });
+
+  it('queues the workspaces of an unattended automation and starts them without plan mode', async () => {
+    await korev.api.updateSettings({ defaultPlanMode: true });
+    const automation = await createAutomation('sweep-tickets', true);
+
+    const run = await runAutomationUntil(automation.id, 'elsewhere');
+
+    const { workspaces } = await korev.api.getState();
+    expect(run).toMatchObject({ workspaceIds: [], queued: 1 });
+    expect(workspaces).toHaveLength(1);
+    expect(workspaces[0].unattended).toBe(true);
+    await waitFor(
+      async () =>
+        (await workspaceState(workspaces[0].id)).workspace.sessions[0]
+          .planMode === false,
+    );
   });
 
   it('notes a run whose reply has no automation block', async () => {
@@ -4058,7 +4076,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     );
   });
 
-  it('splits the approved plan into a linked workspace for each lane', async () => {
+  it('splits the approved plan into a linked unattended workspace for each lane', async () => {
     const origin = await createWorkspace();
     const [session] = origin.sessions;
     await korev.api.send(session.id, {
@@ -4081,6 +4099,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
         { name: 'Settings API', body: 'Add the endpoint.' },
         { name: 'ui', body: 'Build the page.' },
       ],
+      unattended: true,
     });
 
     const created = (await korev.api.getState()).workspaces;
@@ -4112,6 +4131,10 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
         builderSessionId: ui.sessions[0].id,
       }),
     ]);
+    expect([api.unattended, ui.unattended]).toEqual([true, true]);
+    expect(workspaces.find((ws) => ws.id === origin.id)!.unattended).toBe(
+      undefined,
+    );
     expect([api.branch, ui.branch]).toEqual(['dev/settings-api', 'dev/ui']);
     expect([api.repoId, api.baseBranch]).toEqual([origin.repoId, 'main']);
     const apiPrompt = (await userMessages(api.sessions[0].id)).at(-1);

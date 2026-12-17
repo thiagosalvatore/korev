@@ -1,17 +1,21 @@
 import { holdsUnattendedSlot } from '../shared/workspaces';
 import type {
+  NewUnattendedTask,
   Result,
   SendOptions,
   UnattendedTask,
   Workspace,
+  WorkspaceSource,
 } from '../shared/model';
 import type { Context } from './context';
 import { defaultTask } from './workspaces';
 
-export type NewUnattendedTask = Omit<UnattendedTask, 'id'>;
-
 export interface UnattendedQueueHost {
-  createWorkspaces(repoIds: string[], task: SendOptions): Result<Workspace[]>;
+  createWorkspaces(
+    repoIds: string[],
+    task: SendOptions,
+    source: WorkspaceSource,
+  ): Result<Workspace[]>;
 }
 
 export interface UnattendedQueue {
@@ -44,7 +48,10 @@ export function createUnattendedQueue(
     if (!state().repos.some((repo) => repo.id === task.repoId)) return;
     const created = host.createWorkspaces(
       [task.repoId],
-      defaultTask(ctx, task.prompt, false),
+      task.options
+        ? { ...task.options, text: task.prompt, planMode: false }
+        : defaultTask(ctx, task.prompt, false),
+      { kind: 'new', baseBranch: task.baseBranch ?? null },
     );
     if (!created.ok) {
       console.warn(`[unattended] could not start a task: ${created.message}`);

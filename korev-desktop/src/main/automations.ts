@@ -5,6 +5,7 @@ import type {
   AutomationDraft,
   AutomationRun,
   ChatSession,
+  NewUnattendedTask,
   Repo,
   Result,
   SendOptions,
@@ -49,6 +50,7 @@ export interface AutomationHost {
     task: SendOptions,
     source?: WorkspaceSource,
   ): Result<Workspace[]>;
+  queueUnattended(task: NewUnattendedTask): void;
 }
 
 export interface Automations {
@@ -138,6 +140,7 @@ export function createAutomations(
       schedule: draft.schedule,
       repoIds: draft.repoIds,
       enabled: draft.enabled,
+      unattended: draft.unattended ?? false,
     };
   }
 
@@ -258,6 +261,10 @@ export function createAutomations(
     };
   }
 
+  function useKey(automation: Automation, key: string) {
+    automation.usedKeys = [...automation.usedKeys, key].slice(-MAX_USED_KEYS);
+  }
+
   async function openWorkspace(
     automation: Automation,
     run: AutomationRun,
@@ -269,6 +276,17 @@ export function createAutomations(
     const repo = allowedRepo(automation, entry.repo);
     if (!repo)
       return `Skipped ${entry.key}: ${entry.repo} is not one of this automation's repositories.`;
+    if (automation.unattended && !entry.pr) {
+      host.queueUnattended({
+        repoId: repo.id,
+        prompt: entry.prompt,
+        goal: false,
+        source: 'automation',
+      });
+      useKey(automation, entry.key);
+      run.queued = (run.queued ?? 0) + 1;
+      return null;
+    }
     const source = entry.pr
       ? await pullRequestSource(repo, entry.key, entry.pr)
       : null;
@@ -280,9 +298,7 @@ export function createAutomations(
     );
     if (!created.ok)
       return `Could not open a workspace for ${entry.key}: ${created.message}`;
-    automation.usedKeys = [...automation.usedKeys, entry.key].slice(
-      -MAX_USED_KEYS,
-    );
+    useKey(automation, entry.key);
     run.workspaceIds.push(...created.value.map((workspace) => workspace.id));
     return null;
   }

@@ -69,6 +69,16 @@ describe('PlanReview lanes across repositories', () => {
     ]);
   });
 
+  it('splits the lanes off as unattended workspaces', () => {
+    const onApprove = renderLanes();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Split off unattended' }),
+    );
+
+    expect(onApprove).toHaveBeenCalledWith(expect.any(Array), true);
+  });
+
   it('keeps a lone lane of its own repository here', () => {
     const onApprove = vi.fn();
     render(

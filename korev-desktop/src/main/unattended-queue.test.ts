@@ -4,6 +4,7 @@ import type {
   UnattendedTask,
   Workspace,
   WorkspaceRuntime,
+  WorkspaceSource,
 } from '../shared/model';
 import { defaultSettings } from '../shared/settings-registry';
 import type { Context } from './context';
@@ -24,9 +25,11 @@ function setup(maxUnattended: number) {
     deps: { newId: () => `id-${nextId++}` },
   } as unknown as Context;
   const started: SendOptions[] = [];
+  const sources: WorkspaceSource[] = [];
   const queue = createUnattendedQueue(ctx, {
-    createWorkspaces: (_repoIds, task) => {
+    createWorkspaces: (_repoIds, task, source) => {
       started.push(task);
+      sources.push(source);
       const workspace = { id: `ws-${started.length}` } as Workspace;
       state.workspaces.push(workspace);
       return { ok: true, value: [workspace] };
@@ -41,7 +44,7 @@ function setup(maxUnattended: number) {
         source: 'cli' as const,
       })),
     );
-  return { state, queue, started, addTasks };
+  return { state, queue, started, sources, addTasks };
 }
 
 describe('unattended queue', () => {
@@ -76,5 +79,29 @@ describe('unattended queue', () => {
       'three',
       'four',
     ]);
+  });
+
+  it('starts a task with the model and base branch it was queued with', () => {
+    const { queue, started, sources } = setup(1);
+    const options = {
+      agent: 'codex' as const,
+      model: 'gpt-5',
+      effort: 'high',
+      fast: true,
+    };
+
+    queue.add([
+      {
+        repoId: 'repo',
+        prompt: 'Fix it',
+        goal: false,
+        source: 'new-workspace',
+        options,
+        baseBranch: 'release',
+      },
+    ]);
+
+    expect(started).toEqual([{ ...options, text: 'Fix it', planMode: false }]);
+    expect(sources).toEqual([{ kind: 'new', baseBranch: 'release' }]);
   });
 });

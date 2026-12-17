@@ -9,6 +9,7 @@ import {
 import {
   createWorkspaces,
   NEW_WORKSPACE_DRAFT_KEY,
+  openQueue,
   selectWorkspace,
 } from './actions';
 import { api } from './bridge';
@@ -31,6 +32,8 @@ import { useUi } from './ui-store';
 
 const RECENT_LIMIT = 5;
 const PLAN_ACROSS_REPOS = 'Several repositories start with a plan';
+const UNATTENDED_WITHOUT_PLAN = 'Unattended tasks start without plan mode';
+const QUEUED = 'Added to the unattended queue';
 
 function workspaceSource(
   from: CreateFrom | null,
@@ -108,10 +111,12 @@ export function NewWorkspacePage({
   state,
   repoId,
   filled = false,
+  unattended: startsUnattended = false,
 }: {
   state: AppState;
   repoId: string | null;
   filled?: boolean;
+  unattended?: boolean;
 }) {
   const sidebar = useUi((ui) => ui.sidebar);
   const onlyRepoId = state.repos.length === 1 ? state.repos[0].id : null;
@@ -140,6 +145,9 @@ export function NewWorkspacePage({
   const [picking, setPicking] = useState(false);
   const [baseBranch, setBaseBranch] = useState<string | null>(null);
   const [keepAfterMerge, setKeepAfterMerge] = useState(false);
+  const [unattended, setUnattended] = useState(startsUnattended);
+  const [goal, setGoal] = useState(false);
+  const queues = unattended && Boolean(singleRepo) && !from;
   useCreateFromShortcut(Boolean(singleRepo), () =>
     setPicking((value) => !value),
   );
@@ -173,6 +181,19 @@ export function NewWorkspacePage({
     return created;
   }
 
+  async function queue(text: string) {
+    await api.queueUnattended({
+      repoId: singleRepo!.id,
+      prompt: text,
+      goal,
+      source: 'new-workspace',
+      options: { agent, model, effort, fast, claudeAccount },
+      baseBranch,
+    });
+    toast(QUEUED, 'success');
+    return true;
+  }
+
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div
@@ -185,7 +206,7 @@ export function NewWorkspacePage({
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pt-[12vh]">
         <div className="flex w-full max-w-[720px] flex-col gap-4">
           <h1 className="m-0 type-h2 text-fg-1">New workspace</h1>
-          <div className="flex items-start gap-2 text-sm text-fg-3">
+          <div className="flex flex-wrap items-start gap-2 text-sm text-fg-3">
             <RepoPicker
               state={state}
               selected={repoIds}
@@ -236,6 +257,30 @@ export function NewWorkspacePage({
             >
               Keep after merge
             </Button>
+            {singleRepo && !from ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="moon"
+                aria-pressed={unattended}
+                title="Queue the task. It starts without plan mode or questions and ends in a draft pull request."
+                onClick={() => setUnattended((value) => !value)}
+              >
+                Unattended
+              </Button>
+            ) : null}
+            {queues ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="target"
+                aria-pressed={goal}
+                title="The agent keeps working until it says the task is done"
+                onClick={() => setGoal((value) => !value)}
+              >
+                Goal mode
+              </Button>
+            ) : null}
             <span className="flex-1" />
             <AddRepositoryMenu
               trigger={(toggle) => (
@@ -278,11 +323,15 @@ export function NewWorkspacePage({
             onFastChange={setFast}
             model={model}
             effort={effort}
-            planMode={planMode}
+            planMode={planMode && !queues}
             running={creating}
             workspaceId={null}
             autoFocus={Boolean(initialRepoId) || filled}
-            placeholder={`Describe a task for ${AGENT_LABELS[agent]}. Enter creates the workspace and starts it.`}
+            placeholder={
+              queues
+                ? `Describe a task for ${AGENT_LABELS[agent]}. Enter adds it to the unattended queue, and the box clears for the next one.`
+                : `Describe a task for ${AGENT_LABELS[agent]}. Enter creates the workspace and starts it.`
+            }
             accountPicker={
               <ClaudeAccountMenu
                 agent={agent}
@@ -294,24 +343,37 @@ export function NewWorkspacePage({
             onModelChange={choose}
             onEffortChange={setEffort}
             onPlanModeChange={
-              acrossRepos ? () => toast(PLAN_ACROSS_REPOS) : setPlanMode
+              acrossRepos
+                ? () => toast(PLAN_ACROSS_REPOS)
+                : queues
+                  ? () => toast(UNATTENDED_WITHOUT_PLAN)
+                  : setPlanMode
             }
-            onSend={(text) => create(text)}
+            onSend={(text) => (queues ? queue(text) : create(text))}
           />
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="plus"
-              loading={creating}
-              disabled={!repos.length}
-              onClick={() => create(null)}
-            >
-              {from?.kind === 'issue'
-                ? 'Create workspace for this issue'
-                : 'Create empty workspace'}
-            </Button>
-          </div>
+          {queues ? (
+            <div className="flex items-center gap-2 text-xs text-fg-3">
+              {state.unattendedQueue.length} waiting in the unattended queue
+              <Button size="sm" variant="ghost" onClick={openQueue}>
+                Open the queue
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="plus"
+                loading={creating}
+                disabled={!repos.length}
+                onClick={() => create(null)}
+              >
+                {from?.kind === 'issue'
+                  ? 'Create workspace for this issue'
+                  : 'Create empty workspace'}
+              </Button>
+            </div>
+          )}
           {recent.length ? (
             <section aria-label="Recent workspaces" className="mt-6">
               <div className="mb-1.5 type-overline text-fg-4">Recent</div>

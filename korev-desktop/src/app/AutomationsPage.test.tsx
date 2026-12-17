@@ -92,6 +92,7 @@ describe('AutomationsPage', () => {
         schedule: { kind: 'times', times: ['09:30'], days: [1, 2, 3, 4, 5] },
         repoIds: [],
         enabled: true,
+        unattended: false,
       },
     ]);
   });

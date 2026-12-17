@@ -89,10 +89,11 @@ function Shell({ state }: { state: AppState }) {
       ) : null}
       {page.kind === 'new-workspace' ? (
         <NewWorkspacePage
-          key={`${page.repoId ?? 'any'}:${page.linkId ?? ''}`}
+          key={`${page.repoId ?? 'any'}:${page.linkId ?? ''}:${page.unattended ?? ''}`}
           state={state}
           repoId={page.repoId}
           filled={page.linkId !== undefined}
+          unattended={page.unattended}
         />
       ) : null}
       {page.kind === 'ask' ? (

@@ -26,7 +26,7 @@ A plan can have parts that can be built at the same time. The agent, Claude Code
 - In a workspace linked across repositories, each lane also has a repository picker. It is preset to the repository that the lane name matches. A lane goes to the waiting linked workspace of its repository. If that repository has no waiting workspace, the lane gets a new linked workspace there. This is also true for the lane of this workspace's own repository. A plan can have just one lane, for example when only another repository needs changes. If that one lane is for this workspace's own repository, it is not ticked.
 - An unticked lane stays in this workspace.
 
-Press **Approve and split off N lanes**. Each new workspace gets the planning conversation and the plan, and its agent builds only its lane. The agent in this workspace is told which lanes are built elsewhere. **Approve here** builds every lane in this workspace.
+Press **Approve and split off N lanes**. Each new workspace gets the planning conversation and the plan, and its agent builds only its lane. The agent in this workspace is told which lanes are built elsewhere. **Approve here** builds every lane in this workspace. **Split off unattended** splits off the lanes as [unattended workspaces](../guides/unattended-tasks.mdx): they start without plan mode or questions.
 
 When every lane is split off, this workspace builds no lane. Its chat coordinates the lanes. Ask it how the lanes are going: it reads their workspaces. To run all the lanes together, ask it to merge the lane branches. It merges the branches of the lanes in its repository into its own branch and runs the result there. It does not push that branch.
 
