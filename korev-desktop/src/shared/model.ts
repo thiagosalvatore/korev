@@ -188,6 +188,7 @@ export interface RepoConfig {
   branchPrefix: BranchPrefix;
   spotlightTesting: boolean;
   agentReview: boolean;
+  check: string;
   worktreePoolSize: number;
   sources: Record<RepoSettingKey, RepoLayer>;
 }
@@ -200,6 +201,7 @@ export interface Repo {
   scripts: RepoScripts;
   spotlightTesting?: boolean;
   agentReview?: boolean;
+  check?: string;
   prompts?: RepoPrompts;
   fileIncludeGlobs?: string;
   worktreePoolSize?: number;
@@ -579,11 +581,12 @@ export interface UnattendedTask {
 
 export type NewUnattendedTask = Omit<UnattendedTask, 'id'>;
 
-export type WorkflowStage = 'idle' | 'reviewing' | 'fixing';
+export type WorkflowStage = 'idle' | 'checking' | 'reviewing' | 'fixing';
 
 export type WorkflowReasonCode =
   | 'clean'
   | 'findings-left'
+  | 'check-failed'
   | 'review-stopped'
   | 'review-failed'
   | 'no-review-block'
@@ -611,9 +614,11 @@ export interface WorkflowState {
   reason: WorkflowReason | null;
   paused: boolean;
   armed: boolean;
+  checkFixes?: number;
 }
 
 export const MAX_REVIEW_ROUNDS = 2;
+export const MAX_CHECK_ROUNDS = 3;
 
 export type TaskStatus =
   | 'pending'

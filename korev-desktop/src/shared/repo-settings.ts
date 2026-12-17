@@ -29,6 +29,7 @@ export type AppRepoSettings = Pick<
   | 'worktreePoolSize'
   | 'spotlightTesting'
   | 'agentReview'
+  | 'check'
   | 'environment'
   | 'previewUrls'
   | 'autoRunAfterSetup'
@@ -406,6 +407,15 @@ export const REPO_SETTINGS: {
     default: false,
     toApp: (repo, value) => {
       repo.agentReview = value;
+    },
+  },
+  check: {
+    toml: 'workflow.check',
+    fromToml: text,
+    fromApp: (repo) => filled(repo.check),
+    default: '',
+    toApp: (repo, value) => {
+      repo.check = filled(value);
     },
   },
   worktreePoolSize: {

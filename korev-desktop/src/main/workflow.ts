@@ -1,4 +1,5 @@
 import {
+  MAX_CHECK_ROUNDS,
   MAX_REVIEW_ROUNDS,
   runIsActive,
   type ChatSession,
@@ -19,6 +20,7 @@ import type { TurnOutcome } from './chats';
 import type { Context } from './context';
 import {
   blockingFindingCount,
+  fixCheckPrompt,
   fixFindingsPrompt,
   LOOP_RECHECK_PROMPT,
   LOOP_REVIEW_PROMPT,
@@ -33,6 +35,11 @@ const YOU_SENT = 'you sent a message';
 const YOU_PAUSED = 'you paused it';
 const DEFAULT_ACCOUNT = 'default account';
 
+export interface CheckResult {
+  passed: boolean;
+  output: string;
+}
+
 export interface WorkflowHost {
   config(workspace: Workspace): Promise<RepoConfig>;
   isRunning(sessionId: string): boolean;
@@ -45,6 +52,7 @@ export interface WorkflowHost {
     body: string,
     attention: Attention,
   ): void;
+  runCheck(workspace: Workspace, command: string): Promise<CheckResult>;
 }
 
 export interface Workflow {
@@ -66,6 +74,7 @@ function idleWorkflow(): WorkflowState {
     reason: null,
     paused: false,
     armed: false,
+    checkFixes: 0,
   };
 }
 
@@ -85,6 +94,8 @@ function firstLine(text: string): string {
 }
 
 export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
+  const checkRuns = new Map<string, number>();
+
   function save() {
     ctx.store.save();
     ctx.emitState();
@@ -176,13 +187,16 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     save();
   }
 
-  async function whyNotAllowed(workspace: Workspace): Promise<string | null> {
+  function whyNotAllowed(
+    workspace: Workspace,
+    config: RepoConfig,
+  ): string | null {
+    const workflow = workspace.workflow!;
     if (workspace.archivedAt) return 'workspace archived';
-    if (!hasChat(workspace, workspace.workflow!.reviewSessionId))
+    if (workflow.round > 0 && !hasChat(workspace, workflow.reviewSessionId))
       return 'review chat closed';
     if (hasOpenPr(workspace)) return 'PR opened';
-    if (!(await host.config(workspace)).agentReview)
-      return 'setting turned off';
+    if (!config.agentReview) return 'setting turned off';
     return null;
   }
 
@@ -243,7 +257,77 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     if (await host.hasQueued(session.id)) return;
     if (workflow.stage !== 'idle' || host.isRunning(session.id)) return;
     workflow.armed = false;
-    await startLoop(workspace, config);
+    await begin(workspace, config);
+  }
+
+  async function begin(workspace: Workspace, config: RepoConfig) {
+    Object.assign(workspace.workflow!, { round: 0, checkFixes: 0 });
+    await handOff(workspace, config);
+  }
+
+  async function handOff(workspace: Workspace, config: RepoConfig) {
+    const command = config.check.trim();
+    if (command) return runCheck(workspace, config, command);
+    return review(workspace, config);
+  }
+
+  async function review(workspace: Workspace, config: RepoConfig) {
+    if (workspace.workflow!.round === 0) return startLoop(workspace, config);
+    return recheck(workspace);
+  }
+
+  async function runCheck(
+    workspace: Workspace,
+    config: RepoConfig,
+    command: string,
+  ) {
+    const workflow = workspace.workflow!;
+    const { round } = workflow;
+    const fixes = workflow.checkFixes ?? 0;
+    const from = workflow.stage;
+    const run = (checkRuns.get(workspace.id) ?? 0) + 1;
+    checkRuns.set(workspace.id, run);
+    workflow.stage = 'checking';
+    log(workspace, from, 'check started');
+    save();
+    const result = await host.runCheck(workspace, command);
+    if (checkRuns.get(workspace.id) !== run) return;
+    if (!unchanged(workspace, 'checking', round)) return;
+    if (result.passed) {
+      workflow.checkFixes = 0;
+      return review(workspace, config);
+    }
+    if (fixes >= MAX_CHECK_ROUNDS)
+      return finish(workspace, 'check-failed', command);
+    const builder = builderOf(workspace)!;
+    if (host.isRunning(builder))
+      return finish(workspace, 'send-failed', BUILDER_BUSY, 'builder');
+    workflow.stage = 'fixing';
+    workflow.checkFixes = fixes + 1;
+    log(workspace, 'checking', 'check failed');
+    save();
+    const sent = await host.send(
+      builder,
+      fixCheckPrompt(command, result.output),
+    );
+    if (sent.ok || !unchanged(workspace, 'fixing', round)) return;
+    finish(workspace, 'send-failed', firstLine(sent.message), 'builder');
+  }
+
+  async function recheck(workspace: Workspace) {
+    const workflow = workspace.workflow!;
+    const from = workflow.stage;
+    const round = workflow.round + 1;
+    workflow.stage = 'reviewing';
+    workflow.round = round;
+    log(workspace, from, 'recheck');
+    save();
+    const sent = await host.send(
+      workflow.reviewSessionId!,
+      withBlockingCount(LOOP_RECHECK_PROMPT),
+    );
+    if (sent.ok || !unchanged(workspace, 'reviewing', round)) return;
+    finish(workspace, 'send-failed', firstLine(sent.message), 'review');
   }
 
   async function reviewEnded(workspace: Workspace, outcome: TurnOutcome) {
@@ -258,7 +342,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     if (count === 0) return finish(workspace, 'clean');
     if (round >= MAX_REVIEW_ROUNDS)
       return finish(workspace, 'findings-left', String(count));
-    const blocked = await whyNotAllowed(workspace);
+    const blocked = whyNotAllowed(workspace, await host.config(workspace));
     if (!unchanged(workspace, 'reviewing', round)) return;
     if (blocked) return stop(workspace, blocked);
     const builder = builderOf(workspace)!;
@@ -276,20 +360,11 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const { round } = workspace.workflow!;
     if (outcome.stopped || outcome.error)
       return finish(workspace, 'fix-unfinished');
-    const blocked = await whyNotAllowed(workspace);
+    const config = await host.config(workspace);
+    const blocked = whyNotAllowed(workspace, config);
     if (!unchanged(workspace, 'fixing', round)) return;
     if (blocked) return stop(workspace, blocked);
-    const workflow = workspace.workflow!;
-    workflow.stage = 'reviewing';
-    workflow.round = round + 1;
-    log(workspace, 'fixing', 'fix finished');
-    save();
-    const sent = await host.send(
-      workflow.reviewSessionId!,
-      withBlockingCount(LOOP_RECHECK_PROMPT),
-    );
-    if (sent.ok || !unchanged(workspace, 'reviewing', round + 1)) return;
-    finish(workspace, 'send-failed', firstLine(sent.message), 'review');
+    await handOff(workspace, config);
   }
 
   function turnFinished(session: ChatSession, outcome: TurnOutcome) {
@@ -354,7 +429,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       if (hasOpenPr(workspace))
         return { ok: false, message: 'This workspace already has a PR' };
       workspace.workflow.builderSessionId = builderOf(workspace);
-      await startLoop(workspace, config);
+      ctx.background(begin(workspace, config));
       return { ok: true, value: undefined };
     },
     interruptAll() {

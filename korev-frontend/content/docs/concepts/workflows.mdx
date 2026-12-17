@@ -29,6 +29,25 @@ You can also use **Save on this Mac** on the repository settings page. The key i
 
 The loop starts with the next build from a plan you approve: a plan card's **Approve**, Claude's plan approval, a plan handed off to a new chat, and each lane workspace. A turn you start by hand later does not start a loop. To review a workspace now, use **Agent review → Run agent review** in the workspace header.
 
+## Run a check first
+
+A review only reads code. To also run the tests, set a check command:
+
+```toml
+[workflow]
+agent_review = true
+check = "npm test"
+```
+
+Korev runs the check in the workspace before each review round, with the same shell and environment as the setup script, and stops it after 20 minutes.
+
+1. If the check passes, the review starts.
+2. If it fails, Korev sends the end of its output to the builder chat and asks it to fix the cause.
+3. When the fix ends, the check runs again.
+4. After 3 fixes, a check that still fails ends the loop with `check-failed`. No review runs.
+
+The check also runs after each fix from a review, before the review chat checks the findings again. On the Board, a workspace in this step shows "Check 1/4".
+
 ## Cost
 
 Each approved build uses up to 2 review turns and 1 fix turn, on the accounts of those chats. In a plan with lanes, each lane workspace runs its own loop. The workspace that only coordinates the lanes runs none.
@@ -62,6 +81,10 @@ Agent review: no blocking findings. The review chat has the notes that are not b
 ### findings-left
 
 N blocking findings left after 2 rounds. Open the review chat to read them.
+
+### check-failed
+
+The check command still failed after 3 fixes. The builder chat has the last output.
 
 ### review-stopped
 

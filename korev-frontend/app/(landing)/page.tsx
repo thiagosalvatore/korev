@@ -180,6 +180,10 @@ function FeatureGraph() {
             Turn on <code>agent_review</code>, and a second agent reviews each
             approved build and sends blocking findings back
           </>,
+          <>
+            Set a <code>check</code> command, and Korev runs your tests before
+            each review and sends failures back
+          </>,
           'You get one notification when the review ends, with the reason',
           'Queue unattended tasks, and Korev runs a few at a time while you are away',
         ]}
