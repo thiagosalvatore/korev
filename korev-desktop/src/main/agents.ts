@@ -137,7 +137,6 @@ function codexSandboxConfig(request: TurnRequest): string[] {
     return [
       'sandbox_mode="workspace-write"',
       'sandbox_workspace_write.network_access=true',
-      // codex exec has no interactive approval channel.
       ...(request.codexAutoReview && !request.toolApprovals
         ? ['approvals_reviewer="auto_review"']
         : []),
