@@ -260,6 +260,7 @@ const SETTINGS: Settings = {
   explainReviews: false,
   reReviews: 'off',
   keepPrsReady: false,
+  maxUnattended: 3,
   createPrWith: 'korev',
   prCheckSeconds: 30,
   reviewReplies: 'reply',
@@ -784,6 +785,7 @@ export function demoWorld(now: number): DemoWorld {
     askChats: [ask, ...ticketRuns],
     runs: [paymentsRun],
     automations: [tickets],
+    unattendedQueue: [],
     settings: SETTINGS,
     runtime: {
       [login.id]: demoRuntime({ status: 'working' }),

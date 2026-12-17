@@ -138,13 +138,14 @@ A repository's `[git]` table overrides **Branch prefix**, **Archive on merge** a
 
 ### Your pull requests
 
-| Setting             | Default              | What it does                                                                                                                                                                 |
-| ------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Create PRs with     | Korev                | **Claude Ship** makes **Create PR** open Claude Code in a terminal tab with `/ship` typed. See [Claude Ship](../guides/review-and-merge.mdx#claude-ship).                    |
-| Check pull requests | Every 30 seconds     | How often Korev asks GitHub about the pull request of a workspace whose agent is working. Other workspaces are checked 4 times less often.                                   |
-| Keep PRs ready      | Off                  | Sends merge conflicts, failing required checks and unanswered review comments to the workspace's agent. See [Keep PRs ready](../guides/review-and-merge.mdx#keep-prs-ready). |
-| Answering reviewers | Reply on each thread | Shows when **Keep PRs ready** is on. What the agent does on GitHub after it handles a review comment.                                                                        |
-| Custom instruction  | Empty                | Shows when **Answering reviewers** is **Custom**. Tells the agent how to answer reviewers.                                                                                   |
+| Setting                       | Default              | What it does                                                                                                                                                                 |
+| ----------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create PRs with               | Korev                | **Claude Ship** makes **Create PR** open Claude Code in a terminal tab with `/ship` typed. See [Claude Ship](../guides/review-and-merge.mdx#claude-ship).                    |
+| Check pull requests           | Every 30 seconds     | How often Korev asks GitHub about the pull request of a workspace whose agent is working. Other workspaces are checked 4 times less often.                                   |
+| Keep PRs ready                | Off                  | Sends merge conflicts, failing required checks and unanswered review comments to the workspace's agent. See [Keep PRs ready](../guides/review-and-merge.mdx#keep-prs-ready). |
+| Unattended workspaces at once | 3                    | How many unattended workspaces run at the same time. The other unattended tasks wait in the queue. See [Unattended tasks](../guides/unattended-tasks.mdx).                   |
+| Answering reviewers           | Reply on each thread | Shows when **Keep PRs ready** is on. What the agent does on GitHub after it handles a review comment.                                                                        |
+| Custom instruction            | Empty                | Shows when **Answering reviewers** is **Custom**. Tells the agent how to answer reviewers.                                                                                   |
 
 ### Pull requests you review
 

@@ -3,6 +3,7 @@ import type {
   ChatSession,
   Result,
   SendOptions,
+  UnattendedTask,
   Workspace,
 } from '../shared/model';
 import { prNumberOf } from '../shared/pr-links';
@@ -14,6 +15,7 @@ import {
   type CliReply,
 } from './agent-server';
 import type { Context } from './context';
+import type { NewUnattendedTask } from './unattended-queue';
 import { defaultTask } from './workspaces';
 import {
   CliError,
@@ -74,10 +76,13 @@ Korev must be open.
   korev prs untrack --id <chat id> --pr <number>
       Stop tracking a pull request in the chat's workspace. Korev does not
       add it back.
-  korev new --task "<task>" [--repo <repository name>]
+  korev new --task "<task>" [--repo <repository name>] [--unattended [--goal]]
       Create a workspace and start its agent on the task, with your default
       agent and plan mode. --repo may be left out when Korev has only one
-      repository.
+      repository. --unattended puts the task in the unattended queue instead:
+      Korev starts it when fewer unattended workspaces run than your setting
+      allows, without plan mode. --goal makes the agent keep working until
+      it says the goal is done.
 `;
 
 const ASK_CHAT_PLACE = 'ask chat';
@@ -98,6 +103,7 @@ export interface AppCommandDeps {
     prNumber: number,
   ): Promise<Result<{ askChatId: string }>>;
   createWorkspaces(repoIds: string[], task: SendOptions): Result<Workspace[]>;
+  queueUnattended(task: NewUnattendedTask): UnattendedTask;
   untrackPr(workspaceId: string, prUrl: string): Promise<void>;
 }
 
@@ -282,9 +288,33 @@ export function createAppCommands(deps: AppCommandDeps) {
     'prs untrack': untrackPr,
   };
 
+  function queueTask(repoId: string, prompt: string, goal: boolean) {
+    const queued = deps.queueUnattended({
+      repoId,
+      prompt,
+      goal,
+      source: 'cli',
+    });
+    const position = state().unattendedQueue.indexOf(queued);
+    if (position < 0)
+      return done('Started the task in a new unattended workspace.');
+    return done(
+      `Queued the task. It is number ${position + 1} in the unattended queue.`,
+    );
+  }
+
   const newWorkspace: Command = async (_call, args) => {
-    const values = flags(args, { task: 'string', repo: 'string' });
+    const values = flags(args, {
+      task: 'string',
+      repo: 'string',
+      unattended: 'boolean',
+      goal: 'boolean',
+    });
     const text = required(values.task, 'task');
+    if (values.goal && !values.unattended)
+      throw new CliError('--goal works only with --unattended.');
+    if (values.unattended)
+      return queueTask(repoFor(values.repo), text, Boolean(values.goal));
     const task = defaultTask(deps.ctx, text, state().settings.defaultPlanMode);
     const created = deps.createWorkspaces([repoFor(values.repo)], task);
     if (!created.ok) return failed(created.message);

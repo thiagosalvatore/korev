@@ -6,6 +6,7 @@ import { openNewWorkspace, selectWorkspace } from './actions';
 import { applyAppearance } from './appearance';
 import { AskPage } from './AskPage';
 import { AutomationsPage } from './AutomationsPage';
+import { QueuePage } from './QueuePage';
 import { BoardView } from './BoardView';
 import { api } from './bridge';
 import { CommandPalette } from './CommandPalette';
@@ -109,6 +110,7 @@ function Shell({ state }: { state: AppState }) {
       {page.kind === 'runs' ? <RunsPage state={state} /> : null}
       {page.kind === 'board' ? <BoardView state={state} /> : null}
       {page.kind === 'automations' ? <AutomationsPage state={state} /> : null}
+      {page.kind === 'queue' ? <QueuePage state={state} /> : null}
       {page.kind === 'pull-requests' ? (
         <PullRequestsPage state={state} />
       ) : null}

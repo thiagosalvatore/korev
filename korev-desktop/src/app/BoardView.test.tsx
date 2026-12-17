@@ -64,6 +64,7 @@ const state = {
     docs: { status: 'working', unread: false, prs: [] },
     old: { status: 'idle', unread: false, prs: [] },
   },
+  unattendedQueue: [],
 } as unknown as AppState;
 
 function column(name: string) {
@@ -144,6 +145,7 @@ describe('BoardView by task', () => {
       ...state,
       settings: { keepPrsReady: false },
       runs: [],
+      unattendedQueue: [],
       waitingSessions: [],
       workspaceFolders: [{ id: 'checkout', repoId: 'r1', name: 'Checkout' }],
       workspaces: [

@@ -558,9 +558,21 @@ export interface Workspace {
   awaitsLane: boolean;
   coordinatesLanes?: boolean;
   workflow?: WorkflowState;
+  unattended?: boolean;
+  goal?: boolean;
   folderId?: string | null;
   sessions: ChatSession[];
   prs: TrackedPr[];
+}
+
+export type UnattendedSource = 'cli' | 'automation' | 'paste' | 'lanes';
+
+export interface UnattendedTask {
+  id: string;
+  repoId: string;
+  prompt: string;
+  goal: boolean;
+  source: UnattendedSource;
 }
 
 export type WorkflowStage = 'idle' | 'reviewing' | 'fixing';
@@ -779,6 +791,7 @@ export interface Settings {
   explainReviews: boolean;
   reReviews: ReReviews;
   keepPrsReady: boolean;
+  maxUnattended: number;
   createPrWith: CreatePrWith;
   prCheckSeconds: number;
   reviewReplies: ReviewReplies;
@@ -1130,6 +1143,7 @@ export interface AppState {
   askChats: AskChat[];
   runs: OrchestrationRun[];
   automations: Automation[];
+  unattendedQueue: UnattendedTask[];
   settings: Settings;
   runtime: Record<string, WorkspaceRuntime>;
   runningSessions: string[];

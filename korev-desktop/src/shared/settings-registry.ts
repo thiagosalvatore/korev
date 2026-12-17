@@ -356,6 +356,19 @@ export const SETTING_DEFINITIONS = {
       control: 'select',
     },
   },
+  maxUnattended: {
+    default: 3,
+    options: [1, 2, 3, 5, 10].map((value) => ({
+      value,
+      label: String(value),
+    })),
+    row: {
+      label: 'Unattended workspaces at once',
+      description:
+        'How many unattended workspaces run at the same time. Korev keeps the other unattended tasks in a queue and starts the next one when a workspace opens its pull request, stops, or is archived.',
+      control: 'select',
+    },
+  },
   reviewReplies: {
     default: 'reply',
     options: [

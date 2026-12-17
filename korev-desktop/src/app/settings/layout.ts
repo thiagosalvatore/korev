@@ -156,6 +156,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
           'createPrWith',
           'prCheckSeconds',
           'keepPrsReady',
+          'maxUnattended',
           'reviewReplies',
           'reviewReplyInstructions',
         ],
