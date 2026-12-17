@@ -5,6 +5,7 @@ import {
   type RepoConfig,
   type Result,
   MAX_CHECK_ROUNDS,
+  MAX_GOAL_TURNS,
   type Workspace,
   type WorkspaceRuntime,
 } from '../shared/model';
@@ -28,6 +29,8 @@ function chat(id: string): ChatSession {
 function reply(blocking: number) {
   return `Findings.\n\`\`\`korev-review\n{"blocking": ${blocking}}\n\`\`\``;
 }
+
+const GOAL_DONE = 'Done.\n```korev-goal\n{"done": true}\n```';
 
 function turn(overrides: Partial<TurnOutcome> = {}): TurnOutcome {
   return {
@@ -356,5 +359,38 @@ describe('agent review loop', () => {
     await t.finishTurn('builder', turn());
     expect(t.workspace.workflow?.reason?.code).toBe('pr-not-opened');
     expect(t.workspace.keepPrReady).toBeFalsy();
+  });
+
+  it('keeps a goal workspace going until the done block, then reviews', async () => {
+    const t = setup();
+    Object.assign(t.workspace, { unattended: true, goal: true });
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn({ files: [] }));
+    expect(t.workspace.workflow?.stage).toBe('continuing');
+    expect(t.sent.at(-1)).toMatchObject({ sessionId: 'builder' });
+    expect(t.sent.at(-1)?.text).toContain('progress.md');
+    expect(t.workflow.isLoopTurn('builder')).toBe(true);
+    await t.finishTurn('builder', turn());
+    expect(t.workspace.workflow?.goalTurns).toBe(2);
+    await t.finishTurn('builder', turn({ files: [], reply: GOAL_DONE }));
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'reviewing',
+      round: 1,
+    });
+  });
+
+  it('gives up on a goal that is not done after the last turn', async () => {
+    const t = setup();
+    Object.assign(t.workspace, { unattended: true, goal: true });
+    armWorkflow(t.workspace, 'builder');
+    for (let turns = 0; turns <= MAX_GOAL_TURNS; turns++)
+      await t.finishTurn('builder', turn());
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'idle',
+      armed: false,
+      reason: { code: 'goal-unfinished' },
+    });
+    expect(t.sent).toHaveLength(MAX_GOAL_TURNS);
+    expect(t.host.addReviewChat).not.toHaveBeenCalled();
   });
 });

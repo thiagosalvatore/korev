@@ -108,7 +108,11 @@ export interface KorevApi {
   setKeepAfterMerge(workspaceId: string, keep: boolean): Promise<void>;
   setKeepPrReady(workspaceId: string, keep: boolean): Promise<void>;
   pauseAgentReview(workspaceId: string, paused: boolean): Promise<void>;
-  setUnattended(workspaceId: string, unattended: boolean): Promise<void>;
+  setUnattended(
+    workspaceId: string,
+    unattended: boolean,
+    goal?: boolean,
+  ): Promise<void>;
   runAgentReview(workspaceId: string): Promise<Result>;
   queueUnattended(task: NewUnattendedTask): Promise<void>;
   removeQueuedTask(taskId: string): Promise<void>;

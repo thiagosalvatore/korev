@@ -5,6 +5,7 @@ import { activityLabel, foldActivity } from '../shared/activity';
 import {
   AGENT_LABELS,
   MAX_CHECK_ROUNDS,
+  MAX_GOAL_TURNS,
   MAX_REVIEW_ROUNDS,
   nextPrStep,
   primaryPr,
@@ -192,6 +193,14 @@ function PrDetail({
   const loading = loadingPrUrls(workspace, state.runtime[workspace.id])[0];
   if (!loading) return null;
   return <span className="text-fg-3">PR #{prNumberOf(loading)} · loading</span>;
+}
+
+function trackLabel(workspace: Workspace, stage: WorkspaceStage): string {
+  const workflow = workspace.workflow;
+  if (stage === 'build' && workflow?.stage === 'continuing')
+    return `Goal ${workflow.goalTurns}/${MAX_GOAL_TURNS}`;
+  if (stage === 'agent-review') return reviewRound(workspace);
+  return STAGE_LABELS[stage];
 }
 
 function reviewRound(workspace: Workspace): string {
@@ -424,11 +433,7 @@ function LaneRowButton({
       <StageTrack
         current={WORKSPACE_STAGES.indexOf(stage)}
         tone={pillTone(state, workspace, stage, coordinates)}
-        label={
-          stage === 'agent-review'
-            ? reviewRound(workspace)
-            : STAGE_LABELS[stage]
-        }
+        label={trackLabel(workspace, stage)}
         working={working}
         merged={stage === 'merged'}
       />

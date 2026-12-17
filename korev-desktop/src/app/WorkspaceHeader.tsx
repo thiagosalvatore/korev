@@ -292,8 +292,15 @@ function UnattendedPill({ workspace }: { workspace: Workspace }) {
           id: 'once',
           label: 'Unattended, one pass',
           icon: UNATTENDED_ICON,
-          checked: true,
-          onSelect: () => undefined,
+          checked: !workspace.goal,
+          onSelect: () => void api.setUnattended(workspace.id, true, false),
+        },
+        {
+          id: 'goal',
+          label: 'Unattended, keep going until done',
+          icon: 'repeat',
+          checked: Boolean(workspace.goal),
+          onSelect: () => void api.setUnattended(workspace.id, true, true),
         },
       ]}
       trigger={({ toggle }) => (
@@ -304,7 +311,7 @@ function UnattendedPill({ workspace }: { workspace: Workspace }) {
           onClick={toggle}
         >
           <Icon name={UNATTENDED_ICON} size={12} />
-          Unattended
+          {workspace.goal ? 'Unattended · until done' : 'Unattended'}
         </button>
       )}
     />

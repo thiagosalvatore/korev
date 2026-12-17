@@ -1846,9 +1846,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async moveQueuedTask(taskId, index) {
       unattendedQueue.move(taskId, index);
     },
-    async setUnattended(workspaceId, unattended) {
+    async setUnattended(workspaceId, unattended, goal = false) {
       const workspace = ctx.workspace(workspaceId);
       workspace.unattended = unattended;
+      workspace.goal = unattended && goal;
       if (unattended) {
         for (const session of workspace.sessions) session.planMode = false;
         armWorkflow(workspace, workspace.sessions[0]?.id ?? null);

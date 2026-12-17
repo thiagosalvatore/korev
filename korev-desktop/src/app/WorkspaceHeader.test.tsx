@@ -61,4 +61,12 @@ describe('WorkspaceHeader unattended', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Attended/ }));
     expect(call).toHaveBeenCalledWith('setUnattended', ['w1', false]);
   });
+
+  it('switches to goal mode from the pill', () => {
+    const unattended = { ...workspace, unattended: true };
+    render(<WorkspaceHeader state={state} workspace={unattended} />);
+    fireEvent.click(screen.getByRole('button', { name: /Unattended/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /until done/ }));
+    expect(call).toHaveBeenCalledWith('setUnattended', ['w1', true, true]);
+  });
 });

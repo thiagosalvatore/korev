@@ -66,7 +66,7 @@ import {
   restoreCheckpoint,
 } from './git';
 import { rangeFiles } from './git-review';
-import { findPrUrls } from './pull-requests';
+import { findPrUrls, GOAL_DONE_RULE } from './pull-requests';
 import type { Attention } from './voice-commands';
 import { withPrompt } from './repo-config';
 import { attachmentsDir } from './store';
@@ -181,6 +181,8 @@ async function savePlan(workspacePath: string, plan: string) {
 
 const UNATTENDED_LINE = `This workspace runs unattended: nobody watches it or answers questions. When a choice comes up, make the one a careful engineer would make, keep going, and note it in .context/decisions.md. Do not open a pull request yourself: Korev asks for one after its checks and agent review pass, and its description must list those choices.`;
 
+const GOAL_LINE = `Korev runs this workspace in goal mode: after each of your turns it asks you to continue, until the goal is done. Keep the plan and what is done in .context/progress.md, so each turn can pick up from it. ${GOAL_DONE_RULE}`;
+
 export function systemPrompt(
   repo: Repo,
   workspace: Workspace,
@@ -200,6 +202,7 @@ export function systemPrompt(
     ...linkedLines(linked),
     ...(korevCli ? [KOREV_CLI_LINE] : []),
     ...(workspace.unattended ? [UNATTENDED_LINE] : []),
+    ...(workspace.unattended && workspace.goal ? [GOAL_LINE] : []),
   ].join('\n');
   return withPrompt(base, general);
 }

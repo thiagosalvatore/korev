@@ -609,6 +609,8 @@ export function workflowReasonLabel(reason: WorkflowReason): string {
       return 'Agent review: no blocking findings';
     case 'findings-left':
       return `${detail} blocking findings left after ${MAX_REVIEW_ROUNDS} rounds`;
+    case 'goal-unfinished':
+      return `Goal not done: ${detail}`;
     case 'pr-opened':
       return 'Opened a draft PR after the checks and agent review passed';
     case 'pr-not-opened':
@@ -636,7 +638,12 @@ export function workflowReasonLabel(reason: WorkflowReason): string {
   }
 }
 
+function inReviewLoop(workflow: WorkflowState): boolean {
+  return workflow.stage !== 'idle' && workflow.stage !== 'continuing';
+}
+
 export function workflowStageLabel(workflow: WorkflowState): string {
+  if (workflow.stage === 'continuing') return 'Agent working toward the goal';
   if (workflow.stage === 'checking') return 'Running the repository check';
   if (workflow.stage === 'opening-pr') return 'Builder opening a draft PR';
   if (workflow.stage !== 'fixing') return 'Reviewer checking the branch';
@@ -656,7 +663,7 @@ const REVIEW_CHAT_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
 
 export function workflowChatToOpen(workflow: WorkflowState): string | null {
   const reviewChat =
-    workflow.stage !== 'idle' ||
+    inReviewLoop(workflow) ||
     (workflow.reason &&
       (REVIEW_CHAT_REASONS.has(workflow.reason.code) ||
         workflow.reason.chat === 'review'));
@@ -761,7 +768,7 @@ export function workspaceStage(
   const pr = primaryPr(workspace, runtime);
   if (pr && pr.state !== 'CLOSED') return prStage(pr);
   if (loadingPrUrls(workspace, runtime).length) return 'checks';
-  if (workspace.workflow && workspace.workflow.stage !== 'idle')
+  if (workspace.workflow && inReviewLoop(workspace.workflow))
     return 'agent-review';
   if (isPlanning(workspace, runtime)) return 'plan';
   if (runtime?.status === 'idle' && hasDiff(runtime)) return 'to-test';
