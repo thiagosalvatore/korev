@@ -27,6 +27,7 @@ import {
   type PlanLane,
   planLanes,
   keepsPrReady,
+  setKeepsPrReady,
   fitModel,
   type ModelSetting,
   prProblems,
@@ -1845,10 +1846,17 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async moveQueuedTask(taskId, index) {
       unattendedQueue.move(taskId, index);
     },
-    async setKeepPrReady(workspaceId, keep) {
+    async setUnattended(workspaceId, unattended) {
       const workspace = ctx.workspace(workspaceId);
-      if (store.state.settings.keepPrsReady) workspace.pausePrReady = !keep;
-      else workspace.keepPrReady = keep;
+      workspace.unattended = unattended;
+      if (unattended) {
+        for (const session of workspace.sessions) session.planMode = false;
+        armWorkflow(workspace, workspace.sessions[0]?.id ?? null);
+      }
+      saveAndEmit();
+    },
+    async setKeepPrReady(workspaceId, keep) {
+      setKeepsPrReady(ctx.workspace(workspaceId), store.state.settings, keep);
       saveAndEmit();
     },
     async dismissPrProblems(workspaceId) {

@@ -581,12 +581,19 @@ export interface UnattendedTask {
 
 export type NewUnattendedTask = Omit<UnattendedTask, 'id'>;
 
-export type WorkflowStage = 'idle' | 'checking' | 'reviewing' | 'fixing';
+export type WorkflowStage =
+  | 'idle'
+  | 'checking'
+  | 'reviewing'
+  | 'fixing'
+  | 'opening-pr';
 
 export type WorkflowReasonCode =
   | 'clean'
   | 'findings-left'
   | 'check-failed'
+  | 'pr-opened'
+  | 'pr-not-opened'
   | 'review-stopped'
   | 'review-failed'
   | 'no-review-block'
@@ -834,6 +841,15 @@ export type CreatePrWith = 'korev' | 'claude-ship';
 export type ChatActivity = 'collapsed' | 'hidden';
 
 export type ReviewReplies = 'none' | 'reply' | 'reply-and-resolve' | 'custom';
+
+export function setKeepsPrReady(
+  workspace: Pick<Workspace, 'pausePrReady' | 'keepPrReady'>,
+  settings: Pick<Settings, 'keepPrsReady'>,
+  keep: boolean,
+) {
+  if (settings.keepPrsReady) workspace.pausePrReady = !keep;
+  else workspace.keepPrReady = keep;
+}
 
 export function keepsPrReady(
   workspace: Pick<Workspace, 'pausePrReady' | 'keepPrReady'>,

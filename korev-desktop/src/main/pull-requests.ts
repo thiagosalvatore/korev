@@ -687,6 +687,16 @@ export function createPrPrompt(baseBranch: string): string {
   ].join('\n');
 }
 
+export function createDraftPrPrompt(baseBranch: string): string {
+  return [
+    createPrPrompt(baseBranch).replace(
+      '`gh pr create`',
+      '`gh pr create --draft`',
+    ),
+    'Nobody watched this work. If .context/decisions.md lists choices you made, add them to the description under a "Decisions" heading.',
+  ].join('\n');
+}
+
 export function fixChecksPrompt(checks: PrCheck[]): string {
   const failing = checks
     .filter((check) => check.state === 'failure')

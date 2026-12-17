@@ -179,6 +179,8 @@ async function savePlan(workspacePath: string, plan: string) {
   await writeFile(path.join(dir, planFileName(plan)), plan);
 }
 
+const UNATTENDED_LINE = `This workspace runs unattended: nobody watches it or answers questions. When a choice comes up, make the one a careful engineer would make, keep going, and note it in .context/decisions.md. Do not open a pull request yourself: Korev asks for one after its checks and agent review pass, and its description must list those choices.`;
+
 export function systemPrompt(
   repo: Repo,
   workspace: Workspace,
@@ -197,6 +199,7 @@ export function systemPrompt(
     `If you start a dev server, use port $KOREV_PORT (ports $KOREV_PORT to $KOREV_PORT+9 are reserved for this workspace).`,
     ...linkedLines(linked),
     ...(korevCli ? [KOREV_CLI_LINE] : []),
+    ...(workspace.unattended ? [UNATTENDED_LINE] : []),
   ].join('\n');
   return withPrompt(base, general);
 }
@@ -836,13 +839,17 @@ export function createChats(
       });
     try {
       const target = await turnTarget(turn.owner);
+      const unattended =
+        turn.owner.kind === 'workspace' &&
+        Boolean(turn.owner.workspace.unattended);
       const turnParser = agent.parser(target.cwd);
       parser = turnParser;
       const request: TurnRequest = {
         model: options.model,
-        planMode: options.planMode && !target.readOnly,
+        planMode: options.planMode && !target.readOnly && !unattended,
         readOnly: target.readOnly,
         noShell: Boolean(session.explainer),
+        noQuestions: unattended,
         effort: options.effort,
         fast: options.fast,
         toolApprovals: ctx.store.state.settings.toolApprovals,

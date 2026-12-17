@@ -591,6 +591,7 @@ export function hasUnattendedWork(
 
 const QUIET_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
   'clean',
+  'pr-opened',
   'stopped',
   'skipped-no-checkpoint',
 ]);
@@ -608,6 +609,10 @@ export function workflowReasonLabel(reason: WorkflowReason): string {
       return 'Agent review: no blocking findings';
     case 'findings-left':
       return `${detail} blocking findings left after ${MAX_REVIEW_ROUNDS} rounds`;
+    case 'pr-opened':
+      return 'Opened a draft PR after the checks and agent review passed';
+    case 'pr-not-opened':
+      return 'Agent review passed, but the builder did not open a PR';
     case 'check-failed':
       return `\`${detail}\` still fails after ${MAX_CHECK_ROUNDS} fixes`;
     case 'review-stopped':
@@ -633,6 +638,7 @@ export function workflowReasonLabel(reason: WorkflowReason): string {
 
 export function workflowStageLabel(workflow: WorkflowState): string {
   if (workflow.stage === 'checking') return 'Running the repository check';
+  if (workflow.stage === 'opening-pr') return 'Builder opening a draft PR';
   if (workflow.stage !== 'fixing') return 'Reviewer checking the branch';
   return workflow.checkFixes
     ? 'Builder fixing the failing check'

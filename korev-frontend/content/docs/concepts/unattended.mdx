@@ -1,0 +1,33 @@
+---
+title: Unattended runs
+description: 'A workspace that runs from a task to a draft pull request without you: no questions, no plan approval, a check, an agent review, then a draft PR.'
+---
+
+An unattended workspace does not wait for you. Use it for work you want done while you are away, such as overnight.
+
+In an unattended workspace:
+
+- The agent does not use plan mode, and it cannot ask you questions. When a choice comes up, it makes one, keeps going, and lists its choices in `.context/decisions.md`.
+- When a turn ends with changes, Korev runs the repository's [check command](./workflows.mdx#run-a-check-first) and then an [agent review](./workflows.mdx). This happens even when `agent_review` is off for the repository.
+- When the review has no blocking findings, Korev asks the agent to open a **draft** pull request, with its choices in the description. Then it turns on **Keep PR ready** for the workspace, so failing checks, conflicts and review comments go back to the agent.
+
+You read the draft pull request when you come back. To queue many unattended tasks and run a few at a time, see [Unattended tasks](../guides/unattended-tasks.mdx).
+
+## Turn it on
+
+Use **Agent review → Run unattended** in the workspace header. It takes effect when the agent's current or next turn ends.
+
+While it is on, an **Unattended** pill shows in the header and on the [Board](../guides/agent-board.mdx). Click the pill and choose **Attended** to turn it off.
+
+## When it stops
+
+The run ends with one notification. The reason shows under **Waiting for you** and on the [Board](../guides/agent-board.mdx).
+
+| Reason          | What happened                                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `pr-opened`     | The check and the review passed, and the agent opened a draft pull request.                                      |
+| `pr-not-opened` | The check and the review passed, but the agent's turn ended without a pull request. Open one with **Create PR**. |
+| `check-failed`  | The check still failed after 3 fixes. No review ran, and no pull request was opened.                             |
+| `findings-left` | Blocking findings were left after 2 review rounds. No pull request was opened.                                   |
+
+If you send a message to the workspace while it runs, Korev stops the run and leaves the chat to you.

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Badge, cn, Icon, LoadingRing, type BadgeTone } from '../design-system';
+import { UNATTENDED_ICON } from './WorkspaceHeader';
 import { activityLabel, foldActivity } from '../shared/activity';
 import {
   AGENT_LABELS,
@@ -375,6 +376,12 @@ function LaneName({
           {belowPr ? (
             <span className="shrink-0 rounded-sm bg-active px-1 text-2xs text-fg-3">
               stacked on #{belowPr.number}
+            </span>
+          ) : null}
+          {workspace.unattended ? (
+            <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent-subtle px-1.5 text-2xs font-medium text-accent-text">
+              <Icon name={UNATTENDED_ICON} size={10} />
+              Unattended
             </span>
           ) : null}
         </span>

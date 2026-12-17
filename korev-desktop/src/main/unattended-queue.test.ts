@@ -30,7 +30,10 @@ function setup(maxUnattended: number) {
     createWorkspaces: (_repoIds, task, source) => {
       started.push(task);
       sources.push(source);
-      const workspace = { id: `ws-${started.length}` } as Workspace;
+      const workspace = {
+        id: `ws-${started.length}`,
+        sessions: [{ id: `chat-${started.length}` }],
+      } as Workspace;
       state.workspaces.push(workspace);
       return { ok: true, value: [workspace] };
     },
@@ -57,7 +60,11 @@ describe('unattended queue', () => {
       ['one', false],
       ['two', false],
     ]);
-    expect(state.workspaces[0]).toMatchObject({ unattended: true, goal: true });
+    expect(state.workspaces[0]).toMatchObject({
+      unattended: true,
+      goal: true,
+      workflow: { armed: true, builderSessionId: 'chat-1' },
+    });
     expect(state.unattendedQueue.map((task) => task.prompt)).toEqual(['three']);
   });
 
