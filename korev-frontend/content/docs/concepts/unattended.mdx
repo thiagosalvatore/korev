@@ -27,6 +27,10 @@ Goal mode stops after 20 turns with `goal-unfinished`. The agent stays in the sa
 
 To turn it on, click the **Unattended** pill in the workspace header and choose **Unattended, keep going until done**.
 
+## Usage limits
+
+When an unattended turn stops because the Claude account hit its usage limit, Korev sends "continue" to the same chat one minute after the limit resets. If Korev quits before then, the run waits for you.
+
 ## When it stops
 
 The run ends with one notification. The reason shows under **Waiting for you** and on the [Board](../guides/agent-board.mdx).

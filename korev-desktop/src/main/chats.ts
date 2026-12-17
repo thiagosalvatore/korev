@@ -23,6 +23,7 @@ import {
   type PermissionStatus,
   type PlanLane,
   type PlanLimit,
+  type TurnUsage,
   type Repo,
   type Result,
   type SendOptions,
@@ -286,6 +287,7 @@ export interface TurnOutcome {
   error: string | null;
   files: FileChange[] | undefined;
   prUrls: string[];
+  limitResetsAt?: number | null;
 }
 
 export interface LoopHooks {
@@ -581,6 +583,7 @@ export function createChats(
     items: ChatItem[],
     turn: ActiveTurn,
     files: FileChange[] | undefined,
+    usage: TurnUsage | null,
   ) {
     ctx.runningSessions.delete(session.id);
     persist(session.id, items);
@@ -594,6 +597,7 @@ export function createChats(
       error: turn.stopRequested ? null : turnError(items, turn),
       files,
       prUrls: turnPrUrls(items, turn),
+      limitResetsAt: usage?.limitedUntil,
     });
     ctx.store.save();
     ctx.emitState();
@@ -911,10 +915,12 @@ export function createChats(
         session.forkOnNextTurn = false;
       }
       expirePermissions(session.id, items, turn);
-      if (parser) await recordUsage(session, items, turn, parser, limitsKey);
+      const usage = parser
+        ? await recordUsage(session, items, turn, parser, limitsKey)
+        : null;
       const files = await recordTurnChanges(session.id, items, turn);
       turns.delete(session.id);
-      finishTurn(turn.owner, session, items, turn, files);
+      finishTurn(turn.owner, session, items, turn, files, usage);
       track(sendQueued(session.id, options));
     }
   }
@@ -958,7 +964,7 @@ export function createChats(
     const usage = await AGENTS[session.agent]
       .usage(parser, ctx.deps.env)
       .catch(() => null);
-    if (!usage) return;
+    if (!usage) return null;
     const result = turnResult(items, turn);
     if (result && usage.context)
       upsert(session.id, items, { ...result, context: usage.context });
@@ -966,6 +972,7 @@ export function createChats(
       ctx.planLimits[limitsKey] ?? [],
       usage.limits,
     );
+    return usage;
   }
 
   async function recordTurnChanges(

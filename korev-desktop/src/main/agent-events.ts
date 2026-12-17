@@ -17,6 +17,7 @@ export const DETAIL_MAX_CHARS = 20_000;
 export const OUTPUT_MAX_CHARS = 20_000;
 const MS_PER_SECOND = 1_000;
 const PERCENT = 100;
+const LIMIT_REJECTED = 'rejected';
 const COMPACT_BOUNDARY = 'compact_boundary';
 const COMPACTED = 'Compacted the conversation';
 
@@ -186,6 +187,15 @@ function claudeLimits(info: JsonRecord): PlanLimit[] {
   return [claudeLimit(str(info.rateLimitType), info)];
 }
 
+function rejectedUntil(info: JsonRecord): number | null {
+  const direct = epochMs(info.resetsAt);
+  if (direct) return direct;
+  const resets = claudeLimits(info)
+    .filter((limit) => limit.usedPercent >= PERCENT)
+    .map((limit) => limit.resetsAt ?? 0);
+  return Math.max(0, ...resets) || null;
+}
+
 function largestContextWindow(modelUsage: unknown): number {
   return Math.max(
     0,
@@ -201,18 +211,20 @@ export function createClaudeParser(cwd: string): TurnParser {
   const streamed = new Map<string, ChatItem>();
   const tools = new Map<string, Extract<ChatItem, { kind: 'tool' }>>();
   const limits = new Map<string, PlanLimit>();
+  let limitedUntil: number | null = null;
   let usedTokens = 0;
   let windowTokens = 0;
 
   function usage(): TurnUsage {
     const context =
       usedTokens && windowTokens ? { usedTokens, windowTokens } : null;
-    return { context, limits: [...limits.values()] };
+    return { context, limits: [...limits.values()], limitedUntil };
   }
 
   function onRateLimit(event: JsonRecord): ChatItem[] {
-    for (const limit of claudeLimits(record(event.rate_limit_info)))
-      limits.set(limit.label, limit);
+    const info = record(event.rate_limit_info);
+    for (const limit of claudeLimits(info)) limits.set(limit.label, limit);
+    if (info.status === LIMIT_REJECTED) limitedUntil = rejectedUntil(info);
     return [];
   }
 

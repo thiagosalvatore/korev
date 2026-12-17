@@ -1235,6 +1235,7 @@ export interface PlanLimit {
 export interface TurnUsage {
   context: ContextUsage | null;
   limits: PlanLimit[];
+  limitedUntil?: number | null;
 }
 
 export type PlanLimits = Record<string, PlanLimit[]>;

@@ -61,7 +61,7 @@ function setup() {
     store: { state, save: () => undefined },
     emitState: () => undefined,
     focusedWorkspaceIds: [],
-    deps: { isWindowFocused: () => false },
+    deps: { isWindowFocused: () => false, now: () => new Date() },
     runtime: () => runtime,
     workspace: () => workspace,
     background: (task: Promise<unknown>) => tasks.push(task),
@@ -392,5 +392,27 @@ describe('agent review loop', () => {
     });
     expect(t.sent).toHaveLength(MAX_GOAL_TURNS);
     expect(t.host.addReviewChat).not.toHaveBeenCalled();
+  });
+
+  it('continues an unattended chat a minute after its usage limit resets', async () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const t = setup();
+      t.workspace.unattended = true;
+      armWorkflow(t.workspace, 'builder');
+      await t.finishTurn(
+        'builder',
+        turn({ error: 'usage limit', limitResetsAt: 3_600_000 }),
+      );
+      expect(t.workspace.workflow).toMatchObject({ armed: true, reason: null });
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(t.sent).toEqual([]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(t.sent).toEqual([
+        { sessionId: 'builder', text: expect.stringContaining('Continue') },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
