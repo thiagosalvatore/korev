@@ -17,6 +17,7 @@ import type {
   InboxPullRequest,
   IssueSummary,
   ListeningState,
+  NewUnattendedTask,
   PermissionResponse,
   PlanLane,
   PullRequestSummary,
@@ -108,6 +109,7 @@ export interface KorevApi {
   setKeepPrReady(workspaceId: string, keep: boolean): Promise<void>;
   pauseAgentReview(workspaceId: string, paused: boolean): Promise<void>;
   runAgentReview(workspaceId: string): Promise<Result>;
+  queueUnattended(task: NewUnattendedTask): Promise<void>;
   removeQueuedTask(taskId: string): Promise<void>;
   moveQueuedTask(taskId: string, index: number): Promise<void>;
   dismissPrProblems(workspaceId: string): Promise<void>;
@@ -173,7 +175,11 @@ export interface KorevApi {
     itemId: string,
     response: PermissionResponse,
   ): Promise<Result>;
-  approvePlan(sessionId: string, lanes: PlanLane[]): Promise<Result>;
+  approvePlan(
+    sessionId: string,
+    lanes: PlanLane[],
+    unattended?: boolean,
+  ): Promise<Result>;
   handoffPlan(sessionId: string): Promise<Result<string>>;
   revert(sessionId: string, itemId: string): Promise<Result<string>>;
   saveAttachment(

@@ -7,15 +7,29 @@ An unattended task runs in its own workspace without you. Its agent does not sta
 
 You can queue many unattended tasks, for example before you leave for the night. Korev runs only a few at the same time and starts the next one when a slot is free.
 
-## Queue tasks from the terminal
+## Queue tasks
+
+1. Click **New workspace** and pick one repository. You can also click **Add tasks** on the queue, or run **Queue unattended task** from the command palette.
+2. Turn on **Unattended**. Turn on **Goal mode** too if the agent should keep working until it says the task is done. Use it for long tasks, such as a migration.
+3. Describe the task and press Enter. Korev adds it to the queue with the agent, model and target branch you picked, and clears the box for the next task.
+
+**Unattended** shows only when you pick one repository and do not create the workspace from a branch, pull request or issue.
+
+### From the terminal
 
 ```sh
 korev new --task "Replace moment with Intl.DateTimeFormat" --repo web --unattended
 ```
 
-Add `--goal` to turn on goal mode. Then the agent keeps working on the task until it says the goal is done. Use it for long tasks, such as a migration.
+Add `--goal` to turn on goal mode. The task uses your default agent and model. `korev` says whether the task started at once or where it waits in the queue. See [Use Korev from your terminal](./use-korev-from-your-terminal.mdx).
 
-`korev` says whether the task started at once or where it waits in the queue. See [Use Korev from your terminal](./use-korev-from-your-terminal.mdx).
+### From an automation
+
+Turn on **Run unattended** in an automation, and each workspace it asks for goes to the queue. A workspace for an existing pull request opens at once, as before. See [Automations](./automations.mdx).
+
+### From a plan
+
+When a plan has lanes, click **Split off unattended** on the plan card. Each lane starts at once in its own unattended workspace. Lane workspaces count toward the limit below, but they do not wait in the queue. See [Linked workspaces](../concepts/linked-workspaces.mdx).
 
 ## See the queue
 

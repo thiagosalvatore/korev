@@ -1,6 +1,7 @@
 import type {
   AskChat,
   ChatSession,
+  NewUnattendedTask,
   Result,
   SendOptions,
   UnattendedTask,
@@ -15,7 +16,6 @@ import {
   type CliReply,
 } from './agent-server';
 import type { Context } from './context';
-import type { NewUnattendedTask } from './unattended-queue';
 import { defaultTask } from './workspaces';
 import {
   CliError,

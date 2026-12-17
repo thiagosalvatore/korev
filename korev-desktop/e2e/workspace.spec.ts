@@ -1474,12 +1474,29 @@ test('queues unattended tasks from the terminal and starts one per free slot', a
       .click();
     await expect(window.getByText('Waiting · 1')).toBeVisible();
 
+    await window.getByRole('button', { name: 'Add tasks' }).click();
+    await expect(
+      window.getByRole('button', { name: 'Unattended' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await window.getByRole('button', { name: 'Goal mode' }).click();
+    await window
+      .getByRole('textbox', { name: 'Message' })
+      .fill('Write the e2e for password reset');
+    await snap(window, '31-queue-from-new-workspace');
+    await window.getByRole('textbox', { name: 'Message' }).press('Enter');
+    await expect(
+      window.getByText('2 waiting in the unattended queue'),
+    ).toBeVisible();
+    await expect(window.getByRole('textbox', { name: 'Message' })).toHaveValue(
+      '',
+    );
+
     await window
       .getByRole('group', { name: 'Pages' })
       .getByRole('button', { name: /^Board/ })
       .click();
     await expect(
-      window.getByRole('button', { name: /1 waiting · 1 of 1 running/ }),
+      window.getByRole('button', { name: /2 waiting · 1 of 1 running/ }),
     ).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {

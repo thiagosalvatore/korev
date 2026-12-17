@@ -565,7 +565,7 @@ export interface Workspace {
   prs: TrackedPr[];
 }
 
-export type UnattendedSource = 'cli' | 'automation' | 'paste' | 'lanes';
+export type UnattendedSource = 'cli' | 'automation' | 'new-workspace';
 
 export interface UnattendedTask {
   id: string;
@@ -573,7 +573,11 @@ export interface UnattendedTask {
   prompt: string;
   goal: boolean;
   source: UnattendedSource;
+  options?: Omit<SendOptions, 'text' | 'planMode'>;
+  baseBranch?: string | null;
 }
+
+export type NewUnattendedTask = Omit<UnattendedTask, 'id'>;
 
 export type WorkflowStage = 'idle' | 'reviewing' | 'fixing';
 
@@ -750,6 +754,7 @@ export interface AutomationDraft {
   schedule: AutomationSchedule;
   repoIds: string[];
   enabled: boolean;
+  unattended?: boolean;
 }
 
 export interface Automation extends AutomationDraft {
@@ -763,6 +768,7 @@ export interface AutomationRun {
   automationId: string;
   workspaceIds: string[];
   notes: string[];
+  queued?: number;
 }
 
 export interface Settings {
@@ -1333,6 +1339,7 @@ export interface PermissionResponse {
   answers?: Record<string, string>;
   message?: string;
   lanes?: PlanLane[];
+  unattended?: boolean;
 }
 
 export interface VoiceReply {

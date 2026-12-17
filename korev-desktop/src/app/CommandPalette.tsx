@@ -175,6 +175,13 @@ function paletteItems(
       run: openQueue,
     },
     {
+      id: 'queue-task',
+      label: 'Queue unattended task',
+      icon: 'moon',
+      section: 'Actions',
+      run: () => openNewWorkspace(null, true),
+    },
+    {
       id: 'compact-nav',
       label: 'Compact sidebar navigation',
       icon: 'rows-2',

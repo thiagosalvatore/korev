@@ -491,8 +491,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
   };
   const unattendedQueue = createUnattendedQueue(ctx, {
-    createWorkspaces: (repoIds, task) =>
-      createWorkspaces(ctx, repoIds, task, chats.send),
+    createWorkspaces: (repoIds, task, source) =>
+      createWorkspaces(ctx, repoIds, task, chats.send, null, source),
   });
   const chats = createChats(
     ctx,
@@ -542,6 +542,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     deleteAskChat,
     createWorkspaces: (repoIds, task, source) =>
       createWorkspaces(ctx, repoIds, task, chats.send, null, source),
+    queueUnattended: (task) => unattendedQueue.add([task]),
   });
   const spotlight = createSpotlight(
     git,
@@ -1118,6 +1119,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     sessionId: string,
     itemId: string,
     lanes: PlanLane[],
+    unattended: boolean,
   ): Promise<Result> {
     const chat = workspaceChat(sessionId);
     const history = await chats.transcript(sessionId);
@@ -1126,7 +1128,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return lanes.length
         ? fail('Only a plan in a workspace can be split into lanes')
         : ok(undefined);
-    startLanes(chat.workspace, chat.session, item.plan, history, lanes);
+    startLanes(
+      chat.workspace,
+      chat.session,
+      item.plan,
+      history,
+      lanes,
+      unattended,
+    );
     return ok(undefined);
   }
 
@@ -1136,6 +1145,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     plan: string,
     history: ChatItem[],
     lanes: PlanLane[],
+    unattended = false,
   ) {
     origin.coordinatesLanes = lanes.length > 0 && coordinatesLanes(plan, lanes);
     armWorkflow(origin, session.id);
@@ -1147,6 +1157,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         korevPrompt(session, ''),
         plan,
         sendWithHistory(history),
+        unattended,
       );
     if (planLanes(plan, 1).length) stopWaitingForLanes(ctx, origin);
   }
@@ -1154,6 +1165,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   async function approvePlan(
     sessionId: string,
     lanes: PlanLane[],
+    unattended = false,
   ): Promise<Result> {
     const chat = workspaceChat(sessionId);
     if (!chat) return fail('Only a plan in a workspace can be approved');
@@ -1161,7 +1173,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const history = await chats.transcript(sessionId);
     const plan = latestPlan(history);
     if (!plan) return fail('There is no plan to approve');
-    startLanes(chat.workspace, chat.session, plan, history, lanes);
+    startLanes(chat.workspace, chat.session, plan, history, lanes, unattended);
     return chats.send(
       sessionId,
       korevPrompt(chat.session, approvedPlanMessage(plan, lanes)),
@@ -1821,6 +1833,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       workflow.setPaused(workspaceId, paused);
     },
     runAgentReview: (workspaceId) => workflow.run(workspaceId),
+    async queueUnattended(task) {
+      ctx.repo(task.repoId);
+      unattendedQueue.add([task]);
+    },
     async removeQueuedTask(taskId) {
       unattendedQueue.remove(taskId);
     },
@@ -2002,7 +2018,12 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async respondPermission(sessionId, itemId, response) {
       const answered = chats.respondPermission(sessionId, itemId, response);
       if (!answered.ok || !response.allow) return answered;
-      return startApprovedPlan(sessionId, itemId, response.lanes ?? []);
+      return startApprovedPlan(
+        sessionId,
+        itemId,
+        response.lanes ?? [],
+        Boolean(response.unattended),
+      );
     },
     approvePlan,
     handoffPlan,

@@ -55,9 +55,16 @@ function opened(count: number): string {
   return count === 1 ? 'Opened 1 workspace' : `Opened ${count} workspaces`;
 }
 
+function queued(count: number): string {
+  return count === 1
+    ? 'Queued 1 unattended task'
+    : `Queued ${count} unattended tasks`;
+}
+
 function runSummary(run: AutomationRun, running: boolean): string {
   if (running) return 'Running';
   if (run.workspaceIds.length) return opened(run.workspaceIds.length);
+  if (run.queued) return queued(run.queued);
   return 'Nothing to open';
 }
 
@@ -81,6 +88,7 @@ function AutomationForm({
   const [prompt, setPrompt] = useState(initial.prompt);
   const [schedule, setSchedule] = useState(initial.schedule);
   const [repoIds, setRepoIds] = useState(initial.repoIds);
+  const [unattended, setUnattended] = useState(initial.unattended ?? false);
   const valid = name.trim() && prompt.trim() && !scheduleError(schedule);
 
   function save() {
@@ -90,6 +98,7 @@ function AutomationForm({
       schedule,
       repoIds,
       enabled: initial.enabled,
+      unattended,
     };
     void (automationId
       ? api.updateAutomation(automationId, draft)
@@ -127,6 +136,18 @@ function AutomationForm({
           Repositories it can open workspaces in
         </span>
         <RepoPicker state={state} selected={repoIds} onChange={setRepoIds} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Switch
+          label="Run unattended"
+          checked={unattended}
+          onChange={setUnattended}
+        />
+        <p className="m-0 text-xs text-fg-3">
+          The workspaces this automation opens go to the unattended queue. They
+          start without plan mode, and the agent review ends each one in a draft
+          pull request.
+        </p>
       </div>
       <div className="flex gap-2">
         <Button type="submit" size="sm" variant="primary" disabled={!valid}>

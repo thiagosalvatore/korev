@@ -187,7 +187,7 @@ export interface PlanReviewProps {
   plan: string;
   showPlan: boolean;
   laneRepos?: LaneRepo[];
-  onApprove(lanes: PlanLane[]): void;
+  onApprove(lanes: PlanLane[], unattended?: boolean): void;
   onHandoff?(): void;
 }
 
@@ -221,6 +221,17 @@ export function PlanReview({
             onClick={() => onApprove(split)}
           >
             {splitLabel(split.length)}
+          </Button>
+        ) : null}
+        {split.length ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="moon"
+            title="Each lane starts without plan mode or questions and ends in a draft pull request"
+            onClick={() => onApprove(split, true)}
+          >
+            Split off unattended
           </Button>
         ) : null}
         <Button
@@ -270,7 +281,9 @@ function PlanApproval({
       showPlan
       laneRepos={laneRepos}
       onHandoff={onHandoff}
-      onApprove={(lanes) => onRespond({ allow: true, lanes })}
+      onApprove={(lanes, unattended) =>
+        onRespond({ allow: true, lanes, unattended })
+      }
     />
   );
 }
