@@ -297,7 +297,24 @@ describe('Claude stream parser', () => {
         { label: '5-hour limit', usedPercent: 28, resetsAt: 1_791_370_800_000 },
         { label: 'Weekly limit', usedPercent: 40, resetsAt: 1_791_457_200_000 },
       ],
+      limitedUntil: null,
     });
+  });
+
+  it('reports when a rejected usage limit resets', () => {
+    const parser = createClaudeParser(CWD);
+    feedAll(parser, [
+      {
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          status: 'rejected',
+          rateLimitType: 'five_hour',
+          resetsAt: 1_791_370_800,
+        },
+      },
+    ]);
+
+    expect(parser.usage()?.limitedUntil).toBe(1_791_370_800_000);
   });
 
   it('reports a /compact and the context it leaves', () => {
@@ -360,7 +377,11 @@ describe('Claude stream parser', () => {
     const parser = createClaudeParser(CWD);
     feedAll(parser, [{ type: 'result', subtype: 'success' }]);
 
-    expect(parser.usage()).toEqual({ context: null, limits: [] });
+    expect(parser.usage()).toEqual({
+      context: null,
+      limits: [],
+      limitedUntil: null,
+    });
   });
 });
 

@@ -40,6 +40,9 @@ const BUILDER_BUSY = 'the builder chat was busy';
 const YOU_SENT = 'you sent a message';
 const YOU_PAUSED = 'you paused it';
 const YOU_STOPPED = 'you stopped the turn';
+const RESUME_AFTER_RESET_MS = 60_000;
+const RESUME_PROMPT =
+  'Your usage limit has reset. Continue where you left off.';
 const BUILDER_STAGES: ReadonlySet<WorkflowStage> = new Set([
   'continuing',
   'fixing',
@@ -455,10 +458,42 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     await handOff(workspace, config);
   }
 
+  // ponytail: a pending resume is lost if Korev quits; persist it if that bites.
+  function scheduleResume(
+    workspace: Workspace,
+    sessionId: string,
+    resetsAt: number,
+  ) {
+    const { stage } = workspace.workflow!;
+    const wait = Math.max(0, resetsAt - ctx.deps.now().getTime());
+    log(workspace, stage, `usage limit, resumes at ${new Date(resetsAt)}`);
+    setTimeout(
+      () => ctx.background(resume(workspace, sessionId, stage)),
+      wait + RESUME_AFTER_RESET_MS,
+    );
+  }
+
+  async function resume(
+    workspace: Workspace,
+    sessionId: string,
+    stage: WorkflowStage,
+  ) {
+    const workflow = workspace.workflow!;
+    if (workspace.archivedAt || workflow.stage !== stage) return;
+    if (stage === 'idle' && !workflow.armed) return;
+    if (host.isRunning(sessionId)) return;
+    const sent = await host.send(sessionId, RESUME_PROMPT);
+    if (sent.ok) return;
+    const chat = sessionId === workflow.reviewSessionId ? 'review' : 'builder';
+    finish(workspace, 'send-failed', firstLine(sent.message), chat);
+  }
+
   function turnFinished(session: ChatSession, outcome: TurnOutcome) {
     const workspace = owner(session.id);
     const workflow = workspace?.workflow;
     if (!workspace || !workflow) return;
+    if (workspace.unattended && outcome.limitResetsAt && !outcome.stopped)
+      return scheduleResume(workspace, session.id, outcome.limitResetsAt);
     const isBuilder = session.id === builderOf(workspace);
     if (
       workflow.stage === 'reviewing' &&
