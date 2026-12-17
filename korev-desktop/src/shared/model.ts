@@ -583,6 +583,7 @@ export type NewUnattendedTask = Omit<UnattendedTask, 'id'>;
 
 export type WorkflowStage =
   | 'idle'
+  | 'continuing'
   | 'checking'
   | 'reviewing'
   | 'fixing'
@@ -594,6 +595,7 @@ export type WorkflowReasonCode =
   | 'check-failed'
   | 'pr-opened'
   | 'pr-not-opened'
+  | 'goal-unfinished'
   | 'review-stopped'
   | 'review-failed'
   | 'no-review-block'
@@ -622,10 +624,12 @@ export interface WorkflowState {
   paused: boolean;
   armed: boolean;
   checkFixes?: number;
+  goalTurns?: number;
 }
 
 export const MAX_REVIEW_ROUNDS = 2;
 export const MAX_CHECK_ROUNDS = 3;
+export const MAX_GOAL_TURNS = 20;
 
 export type TaskStatus =
   | 'pending'

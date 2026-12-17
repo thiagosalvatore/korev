@@ -19,15 +19,24 @@ Use **Agent review → Run unattended** in the workspace header. It takes effect
 
 While it is on, an **Unattended** pill shows in the header and on the [Board](../guides/agent-board.mdx). Click the pill and choose **Attended** to turn it off.
 
+## Keep going until done
+
+For a long task, goal mode keeps the agent working across many turns. After each turn, Korev asks the agent to read `.context/progress.md`, take the next step, run the tests and update the file. It stops asking when the agent ends a reply with a `korev-goal` block that says the goal is done. Then the check, the review and the draft pull request follow as usual.
+
+Goal mode stops after 20 turns with `goal-unfinished`. The agent stays in the same chat, so it relies on compaction when the chat gets long.
+
+To turn it on, click the **Unattended** pill in the workspace header and choose **Unattended, keep going until done**.
+
 ## When it stops
 
 The run ends with one notification. The reason shows under **Waiting for you** and on the [Board](../guides/agent-board.mdx).
 
-| Reason          | What happened                                                                                                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `pr-opened`     | The check and the review passed, and the agent opened a draft pull request.                                      |
-| `pr-not-opened` | The check and the review passed, but the agent's turn ended without a pull request. Open one with **Create PR**. |
-| `check-failed`  | The check still failed after 3 fixes. No review ran, and no pull request was opened.                             |
-| `findings-left` | Blocking findings were left after 2 review rounds. No pull request was opened.                                   |
+| Reason            | What happened                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `pr-opened`       | The check and the review passed, and the agent opened a draft pull request.                                      |
+| `pr-not-opened`   | The check and the review passed, but the agent's turn ended without a pull request. Open one with **Create PR**. |
+| `check-failed`    | The check still failed after 3 fixes. No review ran, and no pull request was opened.                             |
+| `goal-unfinished` | The agent did not say the goal was done after 20 turns, or a goal turn failed.                                   |
+| `findings-left`   | Blocking findings were left after 2 review rounds. No pull request was opened.                                   |
 
 If you send a message to the workspace while it runs, Korev stops the run and leaves the chat to you.

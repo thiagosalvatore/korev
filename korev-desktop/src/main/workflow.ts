@@ -1,5 +1,6 @@
 import {
   MAX_CHECK_ROUNDS,
+  MAX_GOAL_TURNS,
   MAX_REVIEW_ROUNDS,
   runIsActive,
   setKeepsPrReady,
@@ -8,6 +9,7 @@ import {
   type Result,
   type WorkflowChat,
   type WorkflowReasonCode,
+  type WorkflowStage,
   type WorkflowState,
   type Workspace,
 } from '../shared/model';
@@ -24,6 +26,8 @@ import {
   createDraftPrPrompt,
   fixCheckPrompt,
   fixFindingsPrompt,
+  GOAL_CONTINUE_PROMPT,
+  goalDone,
   LOOP_RECHECK_PROMPT,
   LOOP_REVIEW_PROMPT,
   withBlockingCount,
@@ -35,6 +39,12 @@ export const AGENT_REVIEW_TITLE = 'Agent review';
 const BUILDER_BUSY = 'the builder chat was busy';
 const YOU_SENT = 'you sent a message';
 const YOU_PAUSED = 'you paused it';
+const YOU_STOPPED = 'you stopped the turn';
+const BUILDER_STAGES: ReadonlySet<WorkflowStage> = new Set([
+  'continuing',
+  'fixing',
+  'opening-pr',
+]);
 const DEFAULT_ACCOUNT = 'default account';
 const SUCCESS_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
   'clean',
@@ -92,7 +102,12 @@ export function armWorkflow(
     ...(workspace.workflow ?? idleWorkflow()),
     builderSessionId,
     armed: true,
+    goalTurns: 0,
   };
+}
+
+function goalMode(workspace: Workspace): boolean {
+  return Boolean(workspace.unattended && workspace.goal);
 }
 
 function loopOn(workspace: Workspace, config: RepoConfig): boolean {
@@ -174,6 +189,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const workflow = workspace.workflow!;
     const from = workflow.stage;
     workflow.stage = 'idle';
+    workflow.armed = false;
     workflow.reason = { code, detail, chat };
     if (!isWatching(workspace)) ctx.runtime(workspace.id).unread = true;
     log(workspace, from, code);
@@ -192,6 +208,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const workflow = workspace.workflow!;
     const from = workflow.stage;
     workflow.stage = 'idle';
+    workflow.armed = false;
     workflow.reason = { code: 'stopped', detail };
     log(workspace, from, `stopped: ${detail}`);
     save();
@@ -254,12 +271,15 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       save();
       return;
     }
+    const goal = goalMode(workspace);
+    if (goal && !goalDone(outcome.reply))
+      return continueGoal(workspace, session.id);
     if (outcome.files === undefined) {
       workflow.reason = { code: 'skipped-no-checkpoint' };
       save();
       return;
     }
-    if (!outcome.files.length) return;
+    if (!outcome.files.length && !goal) return;
     if (session.planMode && !workspace.unattended) return;
     if (outcome.prUrls.length || hasOpenPr(workspace)) return;
     if (workspace.coordinatesLanes || inActiveRun(workspace)) return;
@@ -269,6 +289,35 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     if (workflow.stage !== 'idle' || host.isRunning(session.id)) return;
     workflow.armed = false;
     await begin(workspace, config);
+  }
+
+  async function continueGoal(workspace: Workspace, builder: string) {
+    const workflow = workspace.workflow!;
+    const turns = workflow.goalTurns ?? 0;
+    if (turns >= MAX_GOAL_TURNS)
+      return finish(workspace, 'goal-unfinished', `${turns} turns`);
+    if (await host.hasQueued(builder)) return;
+    if (host.isRunning(builder)) return;
+    const from = workflow.stage;
+    workflow.stage = 'continuing';
+    workflow.goalTurns = turns + 1;
+    log(workspace, from, 'goal not done');
+    save();
+    const sent = await host.send(builder, GOAL_CONTINUE_PROMPT);
+    if (sent.ok || workflow.stage !== 'continuing') return;
+    finish(workspace, 'send-failed', firstLine(sent.message), 'builder');
+  }
+
+  async function goalTurnEnded(
+    workspace: Workspace,
+    session: ChatSession,
+    outcome: TurnOutcome,
+  ) {
+    if (outcome.stopped) return stop(workspace, YOU_STOPPED);
+    if (outcome.error)
+      return finish(workspace, 'goal-unfinished', firstLine(outcome.error));
+    workspace.workflow!.stage = 'idle';
+    await startIfReady(workspace, session, outcome);
   }
 
   async function begin(workspace: Workspace, config: RepoConfig) {
@@ -418,6 +467,8 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       ctx.background(reviewEnded(workspace, outcome));
     else if (workflow.stage === 'fixing' && isBuilder)
       ctx.background(fixEnded(workspace, outcome));
+    else if (workflow.stage === 'continuing' && isBuilder)
+      ctx.background(goalTurnEnded(workspace, session, outcome));
     else if (workflow.stage === 'opening-pr' && isBuilder)
       prOpenEnded(workspace, outcome);
     else if (workflow.stage === 'idle' && isBuilder)
@@ -432,8 +483,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       if (!workspace || !workflow || workflow.stage === 'idle') return false;
       if (sessionId === workflow.reviewSessionId) return true;
       return (
-        (workflow.stage === 'fixing' || workflow.stage === 'opening-pr') &&
-        sessionId === builderOf(workspace)
+        BUILDER_STAGES.has(workflow.stage) && sessionId === builderOf(workspace)
       );
     },
     userSent(sessionId) {
