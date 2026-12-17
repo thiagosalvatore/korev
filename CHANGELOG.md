@@ -4,9 +4,23 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-17
+
+Workspaces can now run unattended, from a queued task to a draft pull request, while you are away.
+
 ### New
 
+- **Unattended tasks.** Turn on **Unattended** in New workspace, and Enter adds the task to a queue instead of opening it. Korev starts the next queued task when fewer unattended workspaces run than **Unattended workspaces at once** allows. The command palette, the Queue page, automations and plan lanes can queue tasks too.
+- **Run unattended.** Choose **Run unattended** in the **Agent review** menu, and the workspace goes from the task to a draft pull request without stopping for you. It skips plan mode, decides questions by itself and lists its choices in `.context/decisions.md`. When the agent hits a usage limit, Korev continues the run one minute after the limit resets.
+- **Goal mode.** An unattended workspace with a goal keeps working, one turn after another, until the agent says the goal is done or 20 turns pass. The board shows how many turns it has used.
+- **Check before agent review.** Set `[workflow] check` for a repository, for example `npm test`, and Korev runs it before each agent review round. When it fails, the builder gets the output and fixes it, up to 3 times.
+- **Codex reviews its own escalations.** When Codex needs to leave its sandbox, for example to write outside the workspace, its own auto-reviewer decides. Turn this off in Settings → Agents to deny these requests instead.
+- **Attachments when you start from the phone.** New workspace and Ask a question on the phone have an **Attach** button for photos and files.
 - **Pull request stacks on the board.** When a workspace has a stack of pull requests, **By task** shows each one in its own row under the workspace, from the bottom of the stack up, with its own stages and next step. Click one to open the workspace on that pull request.
+
+### Fixed
+
+- A slow scroll in the phone chat no longer opens the actions of the message under your finger.
 
 ## [0.52.0] - 2026-12-14
 
