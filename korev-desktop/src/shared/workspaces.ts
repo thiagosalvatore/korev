@@ -562,6 +562,32 @@ export function needsYou(
   );
 }
 
+export function holdsUnattendedSlot(
+  workspace: Workspace,
+  runtime: WorkspaceRuntime | undefined,
+): boolean {
+  if (!workspace.unattended || workspace.archivedAt) return false;
+  if (runtime?.status === 'failed') return false;
+  const workflow = workspace.workflow;
+  return !workflow || workflow.stage !== 'idle' || !workflow.reason;
+}
+
+export function unattendedRunning(
+  state: Pick<AppState, 'workspaces' | 'runtime'>,
+): Workspace[] {
+  return state.workspaces.filter((workspace) =>
+    holdsUnattendedSlot(workspace, state.runtime[workspace.id]),
+  );
+}
+
+export function hasUnattendedWork(
+  state: Pick<AppState, 'workspaces' | 'runtime' | 'unattendedQueue'>,
+): boolean {
+  return (
+    state.unattendedQueue.length > 0 || unattendedRunning(state).length > 0
+  );
+}
+
 const QUIET_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
   'clean',
   'stopped',

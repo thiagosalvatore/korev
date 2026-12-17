@@ -1,4 +1,4 @@
-import { Badge, Tabs, type BadgeTone } from '../design-system';
+import { Badge, Icon, Tabs, type BadgeTone } from '../design-system';
 import {
   nextPrStep,
   primaryPr,
@@ -10,10 +10,12 @@ import {
 import {
   activeWorkspaces,
   boardColumn,
+  hasUnattendedWork,
+  unattendedRunning,
   workspaceLabel,
   type BoardColumn,
 } from '../shared/workspaces';
-import { activeSessionId, selectWorkspace } from './actions';
+import { activeSessionId, openQueue, selectWorkspace } from './actions';
 import { BoardByTask, lastLine } from './BoardByTask';
 import { useTranscript } from './hooks';
 import { NO_DRAG } from './layout';
@@ -95,6 +97,25 @@ function workspacesByColumn(state: AppState) {
   return columns;
 }
 
+function QueueStrip({ state }: { state: AppState }) {
+  if (!hasUnattendedWork(state)) return null;
+  return (
+    <button
+      type="button"
+      onClick={openQueue}
+      className="flex flex-none items-center gap-2 border-0 border-b border-border-1 bg-surface px-3 py-1.5 text-left text-xs hover:bg-hover"
+    >
+      <Icon name="list-ordered" size={13} className="text-fg-3" />
+      <span className="font-medium text-fg-1">Unattended queue</span>
+      <span className="text-fg-3">
+        {state.unattendedQueue.length} waiting ·{' '}
+        {unattendedRunning(state).length} of {state.settings.maxUnattended}{' '}
+        running
+      </span>
+    </button>
+  );
+}
+
 function prPollError(state: AppState): string | null {
   const failing = activeWorkspaces(state).find(
     (workspace) => state.runtime[workspace.id]?.prPollError,
@@ -116,6 +137,7 @@ export function BoardView({ state }: { state: AppState }) {
           onChange={(id) => setUi({ boardLayout: id as BoardLayout })}
         />
       </PageHeader>
+      <QueueStrip state={state} />
       {pollError ? (
         <p className="flex-none border-b border-border-1 px-3 py-1.5 text-xs text-fg-3">
           GitHub status unavailable: {pollError}

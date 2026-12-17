@@ -53,6 +53,7 @@ const state = {
     },
   ],
   runs: [],
+  unattendedQueue: [],
   runningSessions: [],
   waitingSessions: [],
   settings: { keepPrsReady: false },

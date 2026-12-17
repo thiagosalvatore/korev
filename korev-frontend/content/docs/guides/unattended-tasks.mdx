@@ -1,0 +1,41 @@
+---
+title: Unattended tasks
+description: 'Queue many tasks and let Korev run a few at a time, each to a draft pull request.'
+---
+
+An unattended task runs in its own workspace without you. Its agent does not start in plan mode and does not stop to ask you questions. When it finishes, the [agent review](../concepts/workflows.mdx) checks the work, and Korev opens a draft pull request.
+
+You can queue many unattended tasks, for example before you leave for the night. Korev runs only a few at the same time and starts the next one when a slot is free.
+
+## Queue tasks from the terminal
+
+```sh
+korev new --task "Replace moment with Intl.DateTimeFormat" --repo web --unattended
+```
+
+Add `--goal` to turn on goal mode. Then the agent keeps working on the task until it says the goal is done. Use it for long tasks, such as a migration.
+
+`korev` says whether the task started at once or where it waits in the queue. See [Use Korev from your terminal](./use-korev-from-your-terminal.mdx).
+
+## See the queue
+
+While unattended tasks run or wait, the sidebar shows **Queue**, and the Board shows a line such as `Unattended queue 4 waiting · 2 of 3 running`. Click either one to open the queue.
+
+The queue lists:
+
+- **Running**: each unattended workspace that holds a slot, with its stage. Click one to open it.
+- **Waiting**: the tasks that have no workspace yet, in the order Korev starts them. Use the arrows to move a task up or down, and **×** to remove it.
+
+## How many run at once
+
+**Settings → Pull requests → Unattended workspaces at once** sets how many unattended workspaces run at the same time. It is 3 at first.
+
+An unattended workspace keeps its slot until one of these happens:
+
+- Its agent review ends, for example with a draft pull request or with findings it could not fix.
+- You archive it.
+- Its workspace could not be created.
+
+Then Korev creates the workspace for the next task in the queue. A task in the queue has no workspace yet, so it uses no disk space.
+
+The queue is saved. When you quit Korev, the tasks that wait in the queue start when you open Korev again.

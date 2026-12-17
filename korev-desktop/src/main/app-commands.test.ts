@@ -5,6 +5,7 @@ import type {
   Repo,
   Result,
   SendOptions,
+  UnattendedTask,
   Workspace,
 } from '../shared/model';
 import { USER_CLI_SESSION } from './agent-server';
@@ -69,6 +70,7 @@ function setup(repoNames = ['web']) {
     settings,
     workspaces: [workspace],
     askChats: [korevChat, ...reviews, archived, askChat('question')],
+    unattendedQueue: [] as UnattendedTask[],
   };
   const ctx = { store: { state } } as unknown as Context;
   const running = new Set<string>();
@@ -95,6 +97,11 @@ function setup(repoNames = ['web']) {
     createWorkspaces: (repoIds, task) => {
       created.push({ repoIds, task });
       return { ok: true, value: [workspace] };
+    },
+    queueUnattended: (task) => {
+      const queued = { ...task, id: `task-${state.unattendedQueue.length}` };
+      state.unattendedQueue.push(queued);
+      return queued;
     },
     rerunReview: async (ask) => {
       rerun.push(ask.id);
@@ -128,6 +135,7 @@ function setup(repoNames = ['web']) {
     rerun,
     reviewed,
     created,
+    state,
     untracked,
     workspaceCli,
   };
@@ -343,6 +351,43 @@ describe('Korev chat commands', () => {
 
     expect(reply.ok).toBe(false);
     expect(reply.output).toContain('web, api');
+    expect(created).toEqual([]);
+  });
+
+  it('queues an unattended goal task instead of creating a workspace', async () => {
+    const { userCli, created, state } = setup();
+    state.unattendedQueue.push({
+      id: 'earlier',
+      repoId: 'web-id',
+      prompt: 'Earlier task',
+      goal: false,
+      source: 'cli',
+    });
+
+    const reply = await userCli(
+      'new',
+      '--task',
+      'Migrate the tests',
+      '--unattended',
+      '--goal',
+    );
+
+    expect(reply.output).toContain('number 2');
+    expect(created).toEqual([]);
+    expect(state.unattendedQueue[1]).toMatchObject({
+      repoId: 'web-id',
+      prompt: 'Migrate the tests',
+      goal: true,
+      source: 'cli',
+    });
+  });
+
+  it('refuses --goal without --unattended', async () => {
+    const { userCli, created } = setup();
+
+    const reply = await userCli('new', '--task', 'Fix it', '--goal');
+
+    expect(reply.ok).toBe(false);
     expect(created).toEqual([]);
   });
 

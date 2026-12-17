@@ -1433,3 +1433,57 @@ test('runs korev from the user terminal but refuses agents without access', asyn
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test('queues unattended tasks from the terminal and starts one per free slot', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.evaluate(() =>
+      (globalThis as unknown as { korev: KorevBridge }).korev.call(
+        'updateSettings',
+        [{ maxUnattended: 1 }],
+      ),
+    );
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await expect(
+      window.getByRole('heading', { name: 'New workspace' }),
+    ).toBeVisible();
+
+    const queue = (task: string, ...flags: string[]) =>
+      runKorevCli(home, ['new', '--task', task, '--unattended', ...flags])
+        .stdout;
+    expect(queue('Add a note')).toContain('Started the task');
+    expect(queue('Remove dead flags')).toContain('number 1');
+    expect(queue('Migrate the tests', '--goal')).toContain('number 2');
+
+    await window
+      .getByRole('group', { name: 'Pages' })
+      .getByRole('button', { name: /^Queue/ })
+      .click();
+    await expect(window.getByText('Running · 1 of 1')).toBeVisible();
+    await expect(window.getByText('Waiting · 2')).toBeVisible();
+    await window.getByRole('button', { name: 'Move up' }).nth(1).click();
+    await expect(
+      window.getByRole('listitem').filter({ hasText: 'Remove dead flags' }),
+    ).toContainText('2');
+    await snap(window, '30-unattended-queue');
+    await window
+      .getByRole('button', { name: 'Remove from the queue' })
+      .first()
+      .click();
+    await expect(window.getByText('Waiting · 1')).toBeVisible();
+
+    await window
+      .getByRole('group', { name: 'Pages' })
+      .getByRole('button', { name: /^Board/ })
+      .click();
+    await expect(
+      window.getByRole('button', { name: /1 waiting · 1 of 1 running/ }),
+    ).toBeVisible();
+    await waitForAgentsToFinish(window);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

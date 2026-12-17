@@ -108,6 +108,8 @@ export interface KorevApi {
   setKeepPrReady(workspaceId: string, keep: boolean): Promise<void>;
   pauseAgentReview(workspaceId: string, paused: boolean): Promise<void>;
   runAgentReview(workspaceId: string): Promise<Result>;
+  removeQueuedTask(taskId: string): Promise<void>;
+  moveQueuedTask(taskId: string, index: number): Promise<void>;
   dismissPrProblems(workspaceId: string): Promise<void>;
   untrackPr(workspaceId: string, prUrl: string): Promise<void>;
   renameWorkspace(workspaceId: string, label: string): Promise<void>;

@@ -23,6 +23,7 @@ import {
   openAsk,
   openKorevChat,
   openAutomations,
+  openQueue,
   openClaudeShip,
   openGrid,
   openNewWorkspace,
@@ -165,6 +166,13 @@ function paletteItems(
       icon: 'calendar-clock',
       section: 'Actions',
       run: openAutomations,
+    },
+    {
+      id: 'queue',
+      label: 'Unattended queue',
+      icon: 'list-ordered',
+      section: 'Actions',
+      run: openQueue,
     },
     {
       id: 'compact-nav',

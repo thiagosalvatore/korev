@@ -136,6 +136,7 @@ import { listInbox, listIssues, listPullRequests } from './sources';
 import { rangeFileDiff, rangeFiles, searchFiles } from './git-review';
 import { findLocalUrl } from './workspace-setup';
 import { createOrchestration } from './orchestration';
+import { createUnattendedQueue } from './unattended-queue';
 import { AGENT_REVIEW_TITLE, armWorkflow, createWorkflow } from './workflow';
 import { createAppCommands } from './app-commands';
 import { createSpotlight } from './spotlight';
@@ -412,6 +413,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   let whatsNew: ReleaseInfo | null = null;
   const editors = installedEditors(deps.home);
   const backgroundTasks = new Set<Promise<unknown>>();
+  let startsQueuedTasks = false;
   const agentServer = await startAgentServer(deps.cliDir, (call) =>
     appCommands.runCli(call),
   );
@@ -468,6 +470,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       deps.keepAwake(
         store.state.settings.keepAwake && ctx.runningSessions.size > 0,
       );
+      if (startsQueuedTasks) unattendedQueue.startWaiting();
     },
     background(task) {
       backgroundTasks.add(task);
@@ -487,6 +490,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return found;
     },
   };
+  const unattendedQueue = createUnattendedQueue(ctx, {
+    createWorkspaces: (repoIds, task) =>
+      createWorkspaces(ctx, repoIds, task, chats.send),
+  });
   const chats = createChats(
     ctx,
     (workspaceId, links) => {
@@ -579,6 +586,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       askChats,
       runs: store.state.runs,
       automations: store.state.automations,
+      unattendedQueue: store.state.unattendedQueue,
       settings,
       runtime: Object.fromEntries(
         workspaces.map((ws) => [ws.id, ctx.runtime(ws.id)]),
@@ -1220,6 +1228,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     reviewPullRequest,
     createWorkspaces: (repoIds, task) =>
       createWorkspaces(ctx, repoIds, task, chats.send),
+    queueUnattended: (task) => unattendedQueue.add([task])[0],
     untrackPr,
   });
 
@@ -1812,6 +1821,12 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       workflow.setPaused(workspaceId, paused);
     },
     runAgentReview: (workspaceId) => workflow.run(workspaceId),
+    async removeQueuedTask(taskId) {
+      unattendedQueue.remove(taskId);
+    },
+    async moveQueuedTask(taskId, index) {
+      unattendedQueue.move(taskId, index);
+    },
     async setKeepPrReady(workspaceId, keep) {
       const workspace = ctx.workspace(workspaceId);
       if (store.state.settings.keepPrsReady) workspace.pausePrReady = !keep;
@@ -2248,6 +2263,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   );
   automations.tick();
   const automationWatch = setInterval(automations.tick, AUTOMATION_TICK_MS);
+  startsQueuedTasks = true;
+  unattendedQueue.startWaiting();
 
   return {
     api,
@@ -2261,6 +2278,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     emitState: () => ctx.emitState(),
     async shutdown() {
       shuttingDown = true;
+      startsQueuedTasks = false;
       clearInterval(prWatch);
       clearInterval(automationWatch);
       await spotlight.disableAll();

@@ -502,6 +502,10 @@ export function openAutomations() {
   setUi({ page: { kind: 'automations' } });
 }
 
+export function openQueue() {
+  setUi({ page: { kind: 'queue' } });
+}
+
 export function openPullRequests() {
   setUi({ page: { kind: 'pull-requests' } });
 }

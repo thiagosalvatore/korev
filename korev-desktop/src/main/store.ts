@@ -12,6 +12,7 @@ import {
   type Repo,
   type RepoFolder,
   type Settings,
+  type UnattendedTask,
   type WorkspaceFolder,
   type Workspace,
 } from '../shared/model';
@@ -41,6 +42,7 @@ export interface PersistedState {
   askChats: AskChat[];
   runs: OrchestrationRun[];
   automations: Automation[];
+  unattendedQueue: UnattendedTask[];
   settings: Settings;
 }
 
@@ -188,6 +190,9 @@ function sanitize(raw: unknown, home: string): PersistedState {
       ? value.automations
       : []
     ).map(withSchedule),
+    unattendedQueue: Array.isArray(value.unattendedQueue)
+      ? value.unattendedQueue
+      : [],
     settings,
   };
 }

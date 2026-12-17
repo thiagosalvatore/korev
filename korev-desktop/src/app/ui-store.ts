@@ -44,6 +44,7 @@ export type Page =
   | { kind: 'runs' }
   | { kind: 'board' }
   | { kind: 'automations' }
+  | { kind: 'queue' }
   | { kind: 'pull-requests' };
 
 export type GridLayout = '2x1' | '1x2' | '2x2';
