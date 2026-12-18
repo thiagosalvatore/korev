@@ -564,8 +564,39 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       workspaceId,
       chats.stopWorkspace,
     );
-    if (archived.ok) await orchestration.workspaceArchived(workspaceId);
+    if (!archived.ok) return archived;
+    await orchestration.workspaceArchived(workspaceId);
+    await archiveFinishedCoordinator(ctx.workspace(workspaceId));
     return archived;
+  }
+
+  async function archiveFinishedCoordinator(lane: Workspace) {
+    const coordinator = finishedCoordinator(lane);
+    if (!coordinator || coordinator.keepAfterMerge) return;
+    if (hasRunningSession(coordinator)) return;
+    const config = await workspaceConfig(ctx, coordinator);
+    if (!config.archiveOnMerge) return;
+    const archived = await archive(coordinator.id);
+    if (!archived.ok) return;
+    deps.emit('toast', {
+      title: `Every lane is done. Archived ${workspaceLabel(coordinator)}`,
+      tone: 'success',
+    });
+  }
+
+  function finishedCoordinator(lane: Workspace): Workspace | null {
+    if (!lane.groupId) return null;
+    const members = store.state.workspaces.filter(
+      (ws) => ws.groupId === lane.groupId,
+    );
+    const coordinator = members.find(
+      (ws) => ws.coordinatesLanes && !ws.archivedAt,
+    );
+    if (!coordinator) return null;
+    const lanesDone = members.every(
+      (ws) => ws === coordinator || ws.archivedAt,
+    );
+    return lanesDone ? coordinator : null;
   }
 
   function detectRunUrl(ref: string, data: string) {

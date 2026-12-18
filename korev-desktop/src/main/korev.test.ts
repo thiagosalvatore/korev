@@ -4147,6 +4147,63 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toContain('Do not build any lane here');
   });
 
+  async function coordinateTwoLanes() {
+    const coordinator = await createWorkspace();
+    const [session] = coordinator.sessions;
+    await korev.api.send(session.id, {
+      ...task('make-plan for the settings page'),
+      planMode: true,
+    });
+    await korev.api.respondPermission(
+      session.id,
+      await waitForPermission(session.id),
+      {
+        allow: true,
+        lanes: [
+          { name: 'api', body: 'Add the endpoint.' },
+          { name: 'ui', body: 'Build the page.' },
+        ],
+      },
+    );
+    const lanes = (await korev.api.getState()).workspaces.filter(
+      (ws) => ws.id !== coordinator.id,
+    );
+    for (const lane of lanes)
+      await waitFor(
+        async () => (await userMessages(lane.sessions[0].id)).length === 2,
+      );
+    await waitFor(
+      async () => (await korev.api.getState()).runningSessions.length === 0,
+    );
+    return { coordinator, lanes };
+  }
+
+  it('archives the coordinator once its last lane is archived', async () => {
+    await korev.api.updateSettings({ archiveOnMerge: true });
+    const { coordinator, lanes } = await coordinateTwoLanes();
+
+    await korev.api.archiveWorkspace(lanes[0].id);
+    expect(
+      (await workspaceState(coordinator.id)).workspace.archivedAt,
+    ).toBeNull();
+
+    await korev.api.archiveWorkspace(lanes[1].id);
+    expect(
+      (await workspaceState(coordinator.id)).workspace.archivedAt,
+    ).not.toBeNull();
+  });
+
+  it('keeps the coordinator when archive on merge is off', async () => {
+    await korev.api.updateSettings({ archiveOnMerge: false });
+    const { coordinator, lanes } = await coordinateTwoLanes();
+
+    for (const lane of lanes) await korev.api.archiveWorkspace(lane.id);
+
+    expect(
+      (await workspaceState(coordinator.id)).workspace.archivedAt,
+    ).toBeNull();
+  });
+
   it('reviews the build of an approved plan in an Agent review chat', async () => {
     await mkdir(path.join(repoPath, '.korev'));
     await writeFile(
