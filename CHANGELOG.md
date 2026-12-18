@@ -4,6 +4,15 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.53.1] - 2026-12-18
+
+Lane coordinators now archive themselves, and a failed setup script no longer marks the workspace as needing you.
+
+### Fixed
+
+- When you archive the last lane of a plan, Korev also archives the workspace that coordinated the lanes. It follows the repository's **Archive on merge** setting and the workspace's **Keep after merge**.
+- A failed setup script no longer puts the workspace in **Needs you** or shows red text in the sidebar. The terminal's **Setup** tab shows the error, next to **Rerun setup**.
+
 ## [0.53.0] - 2026-12-17
 
 Workspaces can now run unattended, from a queued task to a draft pull request, while you are away.
