@@ -426,11 +426,12 @@ describe('boardColumn', () => {
     expect(boardColumn(runtime('idle', false))).toBe('idle');
   });
 
-  it('asks for you when the setup script failed and no agent is working', () => {
-    const failedSetup = (status: WorkspaceRuntime['status']) =>
-      ({ status, setupError: 'Setup script failed' }) as WorkspaceRuntime;
-    expect(boardColumn(failedSetup('idle'))).toBe('needs-you');
-    expect(boardColumn(failedSetup('working'))).toBe('working');
+  it('does not ask for you when only the setup script failed', () => {
+    const failedSetup = {
+      status: 'idle',
+      setupError: 'Setup script failed',
+    } as WorkspaceRuntime;
+    expect(boardColumn(failedSetup)).toBe('idle');
   });
 });
 

@@ -94,7 +94,7 @@ function HomeRow({
   const label = workspaceLabel(workspace);
   const stats = runtime?.stats;
   const hasStats = stats && (stats.additions > 0 || stats.deletions > 0);
-  const failed = runtime?.status === 'failed' || Boolean(runtime?.setupError);
+  const failed = runtime?.status === 'failed';
   return (
     <SwipeToArchive archive={archive} background={theme.bgSurface}>
       <Pressable
