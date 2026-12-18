@@ -90,7 +90,7 @@ function WorkspaceRow({
   styles: Styles;
 }) {
   const stats = runtime?.stats;
-  const notice = runtime?.message ?? runtime?.setupError;
+  const notice = runtime?.message;
   const hasStats = stats && (stats.additions > 0 || stats.deletions > 0);
   const archive = useArchive(workspace);
   return (

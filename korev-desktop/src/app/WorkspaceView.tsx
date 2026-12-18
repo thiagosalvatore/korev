@@ -448,7 +448,9 @@ function WorkspaceWithWorktree({
             {terminal ? (
               <TerminalPanel state={state} workspace={workspace} />
             ) : (
-              <CollapsedTerminalBar />
+              <CollapsedTerminalBar
+                setupError={state.runtime[workspace.id]?.setupError ?? null}
+              />
             )}
           </aside>
         ) : null}

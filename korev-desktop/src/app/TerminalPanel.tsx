@@ -247,6 +247,8 @@ export function TerminalPanel({
   const running = state.runningTerminals.includes(ref);
   const runRunning = state.runningTerminals.includes(`${workspace.id}:run`);
   const setupRunning = state.runningTerminals.includes(`${workspace.id}:setup`);
+  const setupFailed =
+    !setupRunning && Boolean(state.runtime[workspace.id]?.setupError);
   const [known, setKnown] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -267,6 +269,12 @@ export function TerminalPanel({
           className="flex-1 border-b-0 px-1.5"
           tabs={TABS.map((entry) => ({
             ...entry,
+            label:
+              entry.id === 'setup' && setupFailed ? (
+                <FailedSetupLabel />
+              ) : (
+                entry.label
+              ),
             icon:
               (entry.id === 'run' && runRunning) ||
               (entry.id === 'setup' && setupRunning)
@@ -338,7 +346,22 @@ export function TerminalPanel({
   );
 }
 
-export function CollapsedTerminalBar() {
+function FailedSetupLabel() {
+  return (
+    <>
+      Setup
+      <span title="Setup failed" aria-label="Setup failed" className="flex">
+        <Icon name="triangle-alert" size={13} className="text-danger-text" />
+      </span>
+    </>
+  );
+}
+
+export function CollapsedTerminalBar({
+  setupError,
+}: {
+  setupError: string | null;
+}) {
   return (
     <button
       type="button"
@@ -347,6 +370,9 @@ export function CollapsedTerminalBar() {
     >
       <Icon name="square-terminal" size={13} />
       Terminal
+      {setupError ? (
+        <span className="truncate text-danger-text">· {setupError}</span>
+      ) : null}
       <span className="flex-1" />
       <span className="font-mono text-2xs text-fg-4">⌘J</span>
     </button>

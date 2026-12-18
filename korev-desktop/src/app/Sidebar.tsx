@@ -439,7 +439,7 @@ function WorkspaceRow({
   const runtime = state.runtime[workspace.id];
   const stats = runtime?.stats;
   const hasStats = stats && (stats.additions > 0 || stats.deletions > 0);
-  const notice = runtime?.message ?? runtime?.setupError;
+  const notice = runtime?.message;
   const title = member ? member.repo.name : workspace.branch;
   const label = workspaceLabel(workspace);
   const [renaming, setRenaming] = useState(false);

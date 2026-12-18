@@ -77,7 +77,7 @@ export function StatusIcon({
     return (
       <MessageCircleQuestion size={ROW_ICON_SIZE} color={theme.warningText} />
     );
-  if (runtime.status === 'failed' || runtime.setupError)
+  if (runtime.status === 'failed')
     return <TriangleAlert size={ROW_ICON_SIZE} color={theme.dangerText} />;
   const pr = primaryPr(workspace, runtime);
   if (!pr) return <GitBranch size={ROW_ICON_SIZE} color={theme.fg4} />;

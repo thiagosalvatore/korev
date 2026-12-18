@@ -470,7 +470,6 @@ const BOARD_COLUMN_BY_STATUS: Record<
 
 export function boardColumn(runtime: WorkspaceRuntime): BoardColumn {
   if (runtime.status !== 'idle') return BOARD_COLUMN_BY_STATUS[runtime.status];
-  if (runtime.setupError) return 'needs-you';
   return runtime.unread ? 'done' : 'idle';
 }
 
