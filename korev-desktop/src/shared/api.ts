@@ -27,6 +27,7 @@ import type {
   PermissionResponse,
   PlanLane,
   PlannedTask,
+  PullRequestDetails,
   PullRequestSummary,
   RemotePairing,
   RepoConfig,
@@ -126,6 +127,10 @@ export interface KorevApi {
   ): Promise<PullRequestSummary[]>;
   listIssues(repoId: string, query?: string): Promise<IssueSummary[]>;
   pullRequestInbox(): Promise<Result<InboxPullRequest[]>>;
+  pullRequest(
+    repoId: string,
+    prNumber: number,
+  ): Promise<Result<PullRequestDetails>>;
   reviewPullRequest(
     repoId: string,
     prNumber: number,
@@ -346,6 +351,7 @@ export const REMOTE_METHODS = [
   'listPullRequests',
   'listIssues',
   'pullRequestInbox',
+  'pullRequest',
   'reviewPullRequest',
   'startReview',
   'slashCommands',

@@ -156,6 +156,21 @@ describe('changedFiles', () => {
   });
 });
 
+describe('quoted paths', () => {
+  it('reads the names that git writes with escapes', () => {
+    const [file] = changedFiles(
+      String.raw`diff --git "a/docs/a\303\247\303\243o 100%.md" "b/docs/a\303\247\303\243o 100%.md"
+--- "a/docs/a\303\247\303\243o 100%.md"
++++ "b/docs/a\303\247\303\243o 100%.md"
+@@ -1 +1 @@
+-a
++b "b/x"`,
+    );
+    expect(file.path).toBe('docs/ação 100%.md');
+    expect(file.patch).toContain('+b "b/x"');
+  });
+});
+
 describe('uncoveredFiles', () => {
   it('lists the changed files that no step or routine entry names', () => {
     expect(uncoveredFiles(CONTENT, PATCH)).toEqual(['src/legacy.ts']);

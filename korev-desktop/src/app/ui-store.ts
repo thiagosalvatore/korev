@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { DiffComment } from '../shared/comments';
 import type { MissionStatus } from '../shared/missions';
+import type { DraftTask } from '../shared/mission-plan';
 import {
   EMPTY_INBOX_FILTER,
   type InboxFilter,
@@ -98,6 +99,11 @@ export interface GridUi {
 
 export type { DiffComment };
 
+export interface PlanDraft {
+  shown: string;
+  tasks: DraftTask[];
+}
+
 export interface WorkspaceUi {
   extraTabs: MainTab[];
   activeKey: string | null;
@@ -107,6 +113,7 @@ export interface WorkspaceUi {
   runScriptId?: string | null;
   viewed?: Record<string, string>;
   prUrl?: string | null;
+  planDraft?: PlanDraft;
 }
 
 export type DiffTab = Extract<MainTab, { kind: 'diff' }>;

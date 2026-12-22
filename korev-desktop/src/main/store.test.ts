@@ -51,6 +51,20 @@ describe('openStore', () => {
     ]);
   });
 
+  it('knows that the cost of older turns is missing', async () => {
+    const sessions = [{ agentSessionId: 'one' }];
+    const store = await openStore(
+      fileSystemWith({
+        workspaces: [{ sessions }, { sessions, costUsd: 2 }, { sessions: [] }],
+      }),
+      '/user-data',
+      '/home',
+    );
+    expect(
+      store.state.workspaces.map(({ costIsPartial }) => costIsPartial),
+    ).toEqual([true, false, false]);
+  });
+
   it('treats a workspace saved before linked lanes as not awaiting one', async () => {
     const store = await openStore(
       fileSystemWith({ workspaces: [{ sessions: [] }] }),

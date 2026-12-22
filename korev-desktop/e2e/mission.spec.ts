@@ -166,3 +166,33 @@ test('shows the code behind an answer, and starts to build from it', async () =>
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test('starts the agents of a mission on the plan as you changed it', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    const message = window.getByRole('textbox', { name: 'Message' });
+    await message.fill('orchestrate-demo');
+    await message.press('Enter');
+
+    const names = window.getByRole('textbox', { name: 'Task name' });
+    await expect(names).toHaveCount(2);
+    await names.first().fill('Write the notes');
+    await window.getByRole('checkbox', { name: 'Include publish' }).uncheck();
+    await waitForAgentsToFinish(window);
+    await snap(window, '63-mission-plan');
+    await window.getByRole('button', { name: 'Start 1 agent' }).click();
+
+    const tasks = window.getByRole('list', { name: 'Tasks' });
+    await expect(tasks.getByRole('listitem')).toHaveCount(1);
+    await expect(tasks.getByText('Write the notes')).toBeVisible();
+    await expect(window.getByText(/The user approved the plan/)).toBeVisible();
+    await waitForAgentsToFinish(window);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

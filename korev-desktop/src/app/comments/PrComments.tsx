@@ -17,6 +17,8 @@ import { useUi } from '../ui-store';
 const PR_REFRESH_MS = 30_000;
 const HUNK_CONTEXT_LINES = 4;
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+const CODE = /(```[\s\S]*?```|`[^`\n]+`)/;
+const IMAGE_TAG = /<img\b[^<>]*\bsrc="([^"]+)"[^<>]*>/gi;
 const LAYOUT_TAGS =
   /<\/?(?:details|summary|div|p|br|hr|sub|sup|b|i|em|strong|blockquote|picture|source|img|a|span|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6])\b[^<>]*>/gi;
 
@@ -25,7 +27,15 @@ type Side = 'humans' | 'bots';
 const SIDE_LABELS: Record<Side, string> = { humans: 'Humans', bots: 'Bots' };
 
 export function readableBody(body: string): string {
-  return body.replace(HTML_COMMENT, '').replace(LAYOUT_TAGS, '');
+  return body
+    .replace(HTML_COMMENT, '')
+    .split(CODE)
+    .map((text, index) =>
+      index % 2
+        ? text
+        : text.replace(IMAGE_TAG, '[Image]($1)').replace(LAYOUT_TAGS, ''),
+    )
+    .join('');
 }
 
 function sideOf(thread: PrThread): Side {

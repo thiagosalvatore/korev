@@ -290,6 +290,24 @@ export interface InboxPullRequest {
   unresolvedThreads: number;
   hasApproval: boolean;
   requestedAsCodeOwner: boolean;
+  additions?: number;
+  deletions?: number;
+}
+
+export interface PullRequestDetails {
+  repoId: string;
+  number: number;
+  url: string;
+  title: string;
+  author: string;
+  body: string;
+  state: PrStatus['state'];
+  isDraft: boolean;
+  headRefOid: string;
+  headRefName: string;
+  baseRefName: string;
+  patch: string;
+  patchError: string | null;
 }
 
 export const INBOX_GROUPS: {
@@ -560,6 +578,7 @@ export interface ChatSession {
   pendingPlan?: PendingPlan;
   explainer?: ExplainerRef;
   role?: string;
+  reportedCost?: { agentSessionId: string; total: number };
 }
 
 export interface PendingPlan {
@@ -600,6 +619,7 @@ export interface Workspace {
   plan?: MissionPlan;
   teamCopy?: Team;
   costUsd?: number;
+  costIsPartial?: boolean;
   checkRuns?: CheckRun[];
   merge?: MissionMerge;
   sessions: ChatSession[];

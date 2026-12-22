@@ -20,13 +20,23 @@ describe('homeSections', () => {
 
   it('shows each mission once, in the section of what it needs next', () => {
     expect(titles(state)).toEqual({
-      'Needs you': ['Add billing page', 'Reliable payments'],
+      'Needs you': ['Reliable payments', 'Add billing page'],
       'Ready to merge': ['Speed up search'],
       'Your questions': ['How are sessions refreshed?'],
       Working: ['Fix login redirect'],
       Open: ['Session refresh', 'Dark mode settings'],
       Merged: ['Onboarding copy'],
     });
+  });
+
+  it('keeps a question that you read under your questions', () => {
+    const read = {
+      ...state,
+      askChats: state.askChats.map((ask) => ({ ...ask, unread: false })),
+    };
+    expect(titles(read)['Your questions']).toEqual([
+      'How are sessions refreshed?',
+    ]);
   });
 
   it('finds a mission by a branch, a repository, a folder or a task', () => {

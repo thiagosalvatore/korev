@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, IconButton, type BadgeTone } from '../../design-system';
 import { askRepoNames, timeAgo } from '../../shared/format';
+import { costText, missionCost } from '../../shared/mission-cost';
 import { MISSION_GROUPS } from '../../shared/mission-labels';
 import {
   isQuestion,
@@ -26,10 +27,11 @@ import { FolderMenu } from './FolderMenu';
 import { MissionChat } from './MissionChat';
 import { MissionMenu } from './MissionMenu';
 import { MissionWork } from './MissionWork';
-import { openMissionPage, showWork } from './navigation';
+import { openMissionPage, openWork, showWork } from './navigation';
 import { Page } from './Page';
+import { PlanEditor } from './PlanEditor';
 import { MissionActions } from './review/MissionActions';
-import { shownWorkspaces, showsTasks } from './shown-workspace';
+import { hasOpenPlan, shownWorkspaces, showsTasks } from './shown-workspace';
 import { SourcesPane } from './SourcesPane';
 import { TaskList } from './TaskList';
 
@@ -53,14 +55,6 @@ function statusLabel(status: MissionStatus): string {
   );
 }
 
-function missionCost(mission: Mission): string | null {
-  const spent = mission.workspaces.reduce(
-    (sum, workspace) => sum + (workspace.costUsd ?? 0),
-    0,
-  );
-  return spent ? `$${spent.toFixed(2)}` : null;
-}
-
 function MissionFacts({
   state,
   mission,
@@ -73,7 +67,7 @@ function MissionFacts({
     ...repos.map((repo) => repo.name),
     mission.workspaces[0]?.teamCopy?.name,
     mission.startedAt && timeAgo(mission.startedAt),
-    missionCost(mission),
+    costText(missionCost(mission.workspaces)),
   ].filter(Boolean);
   return (
     <>
@@ -134,6 +128,19 @@ function Work({
   lead: Workspace;
   focused: Workspace | null;
 }) {
+  if (!focused && hasOpenPlan(lead))
+    return (
+      <PlanEditor
+        state={state}
+        mission={mission}
+        workspace={lead}
+        actions={
+          <Button size="sm" variant="ghost" onClick={() => openWork(lead.id)}>
+            Work of the lead
+          </Button>
+        }
+      />
+    );
   if (showsTasks(mission, focused))
     return <TaskList state={state} mission={mission} lead={lead} />;
   const workspace = focused ?? lead;
@@ -200,7 +207,7 @@ function StartedMission({
             />
           )
         }
-        workFirst={focused !== null}
+        workFirst={focused !== null || hasOpenPlan(lead)}
       />
       {archived ? null : (
         <ArchiveMissionDialog state={state} mission={mission} />
