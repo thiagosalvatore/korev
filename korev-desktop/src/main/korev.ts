@@ -1900,9 +1900,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     importFromConductor,
     async chooseNotificationSound() {
       const file = await deps.chooseSoundFile();
-      if (!file) return;
+      if (!file) return false;
       await updateSettings({ notificationSoundFile: file });
       deps.playSound(file);
+      return true;
     },
     async removeRepo(repoId) {
       const { state } = store;

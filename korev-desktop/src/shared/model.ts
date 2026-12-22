@@ -950,6 +950,12 @@ export function keepsPrReady(
     : workspace.keepPrReady;
 }
 
+export function reviewAndExplainModel(
+  settings: Pick<Settings, 'reviewModel' | 'explainModel'>,
+): ModelSetting | null {
+  return settings.reviewModel ?? settings.explainModel;
+}
+
 export interface ModelSetting {
   agent: AgentKind;
   model: string;

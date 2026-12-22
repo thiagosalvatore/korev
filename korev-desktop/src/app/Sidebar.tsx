@@ -87,6 +87,7 @@ import { NowPlaying } from './explainer/NowPlaying';
 import { DRAG_REGION, NO_DRAG } from './layout';
 import { RemoteDevices } from './RemoteDevices';
 import { Menu, type MenuItem } from './ui/Menu';
+import { importFromConductor } from './settings/general-rows';
 import { reportFailure } from './ui/toast';
 import { setUi, useUi, type Page } from './ui-store';
 
@@ -2006,11 +2007,19 @@ export async function openProject() {
   if (reportFailure(result) && result.value) openNewWorkspace(result.value.id);
 }
 
+const IMPORT_FROM_CONDUCTOR: MenuItem = {
+  id: 'conductor',
+  label: 'Import repositories and settings from Conductor',
+  icon: 'download',
+  onSelect: () => void importFromConductor(),
+};
+
 export function AddRepositoryMenu({
   trigger,
 }: {
   trigger: (toggle: () => void) => ReactNode;
 }) {
+  const newUi = useUi((ui) => ui.newUi);
   const [cloning, setCloning] = useState(false);
   return (
     <>
@@ -2030,6 +2039,7 @@ export function AddRepositoryMenu({
             icon: 'git-fork',
             onSelect: () => setCloning(true),
           },
+          ...(newUi ? [IMPORT_FROM_CONDUCTOR] : []),
         ]}
         trigger={({ toggle }) => trigger(toggle)}
       />

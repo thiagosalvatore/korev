@@ -21,7 +21,7 @@ export const SETTINGS_PAGES: SettingsPageLayout[] = [
       },
       {
         title: 'Notifications',
-        rows: ['notifications', 'notificationSound', 'notificationSoundFile'],
+        rows: ['notifications', 'notificationSound'],
       },
       { title: 'Voice', rows: ['dictationLanguage', 'voiceModel'] },
       {
@@ -123,6 +123,11 @@ const NEW_TEXT: { [Id in RowId]?: RowText } = {
     description:
       'Also when an agent finishes, while Korev is in the background.',
   },
+  notificationSound: {
+    label: 'Sound',
+    description:
+      'Plays when an agent finishes or needs you in a mission you are not looking at.',
+  },
   dictationLanguage: {
     label: 'Language',
     description: 'Detect works for most people.',
@@ -210,7 +215,7 @@ const NEW_TEXT: { [Id in RowId]?: RowText } = {
       'Only when its work is merged. A repository can have its own choice.',
   },
   reviewModel: {
-    label: 'Model for reviews',
+    label: 'Model for reviews and explanations',
     description: 'Same as chats uses your default agent and its model.',
   },
   explainReviews: {

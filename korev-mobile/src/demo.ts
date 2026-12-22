@@ -1001,6 +1001,9 @@ export function createDemoConnection(): Connection {
       });
       events.emit('terminal-exit', { ref, exitCode: 0 });
     },
+    async checkOutput() {
+      return null;
+    },
     async scriptOutput(_workspaceId, kind) {
       return kind === 'setup' ? DEMO_SETUP_OUTPUT : null;
     },
