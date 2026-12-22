@@ -142,7 +142,7 @@ function PlanForm({
     void run(key, async () => {
       const sent = succeeded(
         await attempt('Korev could not start the plan', () =>
-          api.approveMissionPlan(workspace.id, approved),
+          api.approveMissionPlan(workspace.id, approved, plan.id ?? ''),
         ),
       );
       if (sent) onApproved();
@@ -178,16 +178,14 @@ function PlanForm({
         disabled={problem !== null || pending !== null}
         onPress={() => approve('start', toStart)}
       />
-      {othersStarted ? null : (
-        <Button
-          large
-          variant="secondary"
-          label="Use one agent instead"
-          pending={pending === 'one-agent'}
-          disabled={leadWorks || pending !== null}
-          onPress={() => approve('one-agent', [])}
-        />
-      )}
+      <Button
+        large
+        variant="secondary"
+        label={othersStarted ? 'Do not add these' : 'Use one agent instead'}
+        pending={pending === 'none'}
+        disabled={leadWorks || pending !== null}
+        onPress={() => approve('none', [])}
+      />
     </>
   );
 }
@@ -204,8 +202,8 @@ function PlanView({
   onApproved: () => void;
 }) {
   const styles = makeStyles(useTheme());
-  const shown = JSON.stringify(plan.tasks);
-  const [firstShown] = useState(shown);
+  const [firstShownId] = useState(plan.id);
+  const isFirst = plan.id === firstShownId;
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -213,13 +211,13 @@ function PlanView({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.page}
     >
-      <Text style={shown === firstShown ? styles.detail : styles.warning}>
-        {shown === firstShown
+      <Text style={isFirst ? styles.detail : styles.warning}>
+        {isFirst
           ? 'No agent starts on this until you approve it.'
           : 'The lead changed the plan. Your changes are gone.'}
       </Text>
       <PlanForm
-        key={shown}
+        key={plan.id}
         state={state}
         workspace={workspace}
         plan={plan}
