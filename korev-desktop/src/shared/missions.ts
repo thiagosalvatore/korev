@@ -1,0 +1,436 @@
+import {
+  nextPrStep,
+  primaryPr,
+  type AppState,
+  type AskChat,
+  type OrchestrationRun,
+  type OrchestrationTask,
+  type PrStep,
+  type UnattendedTask,
+  type Workspace,
+} from './model';
+import {
+  prNeedsYou,
+  prProblemLabels,
+  reasonNeedsYou,
+  workflowReasonLabel,
+  workspaceLabel,
+} from './workspaces';
+
+export type MissionStatus =
+  | 'needs-you'
+  | 'working'
+  | 'ready-to-merge'
+  | 'in-review'
+  | 'answered'
+  | 'waiting'
+  | 'idle'
+  | 'merged'
+  | 'archived';
+
+export type MissionTaskStatus =
+  | Exclude<MissionStatus, 'answered' | 'archived'>
+  | 'done'
+  | 'failed'
+  | 'stopped';
+
+export type MissionNeedKind =
+  | 'decision'
+  | 'answer'
+  | 'failed'
+  | 'stuck'
+  | 'paused'
+  | 'pull-request'
+  | 'finished';
+
+export interface MissionNeed {
+  kind: MissionNeedKind;
+  workspaceId: string | null;
+  text: string;
+}
+
+export interface MissionTask {
+  id: string;
+  title: string;
+  repoId: string | null;
+  workspaceId: string | null;
+  status: MissionTaskStatus;
+  after: string[];
+}
+
+export interface Mission {
+  id: string;
+  kind: 'build' | 'question';
+  title: string;
+  repoIds: string[];
+  folderId: string | null;
+  startedAt: string | null;
+  workspaces: Workspace[];
+  runs: OrchestrationRun[];
+  ask: AskChat | null;
+  tasks: MissionTask[];
+  status: MissionStatus;
+  needs: MissionNeed[];
+  worksAlone: boolean;
+}
+
+export type MissionState = Pick<
+  AppState,
+  | 'workspaces'
+  | 'askChats'
+  | 'runs'
+  | 'unattendedQueue'
+  | 'runtime'
+  | 'settings'
+  | 'runningSessions'
+  | 'waitingSessions'
+>;
+
+interface Team {
+  workspaces: Workspace[];
+  runs: OrchestrationRun[];
+}
+
+const NEED_ORDER: MissionNeedKind[] = [
+  'decision',
+  'answer',
+  'failed',
+  'stuck',
+  'paused',
+  'pull-request',
+  'finished',
+];
+
+const STATUS_BY_PR_STEP: Partial<Record<PrStep, MissionTaskStatus>> = {
+  archive: 'merged',
+  'checks-running': 'working',
+  'waiting-for-review': 'in-review',
+  'stack-blocked': 'in-review',
+  merge: 'ready-to-merge',
+  'merge-partial-stack': 'ready-to-merge',
+  'merge-stack': 'ready-to-merge',
+};
+
+function teams(state: MissionState): Team[] {
+  const teamOf = new Map<string, Team>();
+  const join = (first: Team, second: Team) => {
+    if (first === second) return;
+    first.workspaces.push(...second.workspaces);
+    for (const workspace of second.workspaces) teamOf.set(workspace.id, first);
+  };
+  const groups = new Map<string, Team>();
+  for (const workspace of state.workspaces) {
+    const team: Team = { workspaces: [workspace], runs: [] };
+    teamOf.set(workspace.id, team);
+    if (!workspace.groupId) continue;
+    const group = groups.get(workspace.groupId);
+    if (group) join(group, team);
+    else groups.set(workspace.groupId, team);
+  }
+  for (const run of state.runs) {
+    const lead = teamOf.get(run.coordinatorWorkspaceId);
+    if (!lead) continue;
+    for (const { workspaceId } of run.tasks) {
+      const worker = workspaceId && teamOf.get(workspaceId);
+      if (worker) join(lead, worker);
+    }
+  }
+  for (const run of state.runs)
+    teamOf.get(run.coordinatorWorkspaceId)?.runs.push(run);
+  return [...new Set(teamOf.values())];
+}
+
+function isWorking(state: MissionState, workspace: Workspace): boolean {
+  const status = state.runtime[workspace.id]?.status;
+  if (status && !['idle', 'waiting', 'failed'].includes(status)) return true;
+  return Boolean(workspace.workflow && workspace.workflow.stage !== 'idle');
+}
+
+function workspaceNeed(
+  state: MissionState,
+  workspace: Workspace,
+): MissionNeed | null {
+  const runtime = state.runtime[workspace.id];
+  const need = (kind: MissionNeedKind, text: string) => ({
+    kind,
+    workspaceId: workspace.id,
+    text,
+  });
+  if (runtime?.status === 'waiting')
+    return need('answer', 'Waits for your answer');
+  if (runtime?.status === 'failed')
+    return need('failed', runtime.message ?? 'The workspace failed');
+  const reason = workspace.workflow?.reason;
+  if (reason && reasonNeedsYou(reason))
+    return need('stuck', workflowReasonLabel(reason));
+  if (prNeedsYou(state, workspace))
+    return need(
+      'pull-request',
+      runtime.prs.flatMap(prProblemLabels).join(' · '),
+    );
+  return null;
+}
+
+function pullRequestStatus(
+  state: MissionState,
+  workspace: Workspace,
+): MissionTaskStatus | undefined {
+  const pr = primaryPr(workspace, state.runtime[workspace.id]);
+  return pr ? STATUS_BY_PR_STEP[nextPrStep(pr)] : undefined;
+}
+
+function workspaceStatus(
+  state: MissionState,
+  workspace: Workspace,
+): MissionTaskStatus {
+  if (workspace.archivedAt) return 'done';
+  if (workspaceNeed(state, workspace)) return 'needs-you';
+  if (isWorking(state, workspace)) return 'working';
+  if (workspace.awaitsLane) return 'waiting';
+  return pullRequestStatus(state, workspace) ?? 'idle';
+}
+
+function runTaskStatus(
+  state: MissionState,
+  run: OrchestrationRun,
+  task: OrchestrationTask,
+  workspace: Workspace | undefined,
+): MissionTaskStatus {
+  if (workspace?.archivedAt) return 'done';
+  if (task.status === 'failed') return 'failed';
+  if (task.status === 'interrupted') return 'stopped';
+  if (openGates(run).some((gate) => gate.taskId === task.id))
+    return 'needs-you';
+  if (task.status === 'pending') return 'waiting';
+  const status = workspace ? workspaceStatus(state, workspace) : 'idle';
+  if (status !== 'idle') return status;
+  return task.status === 'dispatched' ? 'working' : 'done';
+}
+
+function openGates(run: OrchestrationRun) {
+  return run.gates.filter((gate) => gate.resolution === null);
+}
+
+function runTasks(state: MissionState, team: Team): MissionTask[] {
+  return team.runs.flatMap((run) =>
+    run.tasks.map((task) => {
+      const workspace = team.workspaces.find(
+        ({ id }) => id === task.workspaceId,
+      );
+      return {
+        id: `${run.id}:${task.id}`,
+        title: task.title,
+        repoId: workspace?.repoId ?? task.repoId,
+        workspaceId: task.workspaceId,
+        status: runTaskStatus(state, run, task, workspace),
+        after: task.deps.map((dep) => `${run.id}:${dep}`),
+      };
+    }),
+  );
+}
+
+function laneTasks(state: MissionState, team: Team): MissionTask[] {
+  if (team.workspaces.length < 2) return [];
+  const inARun = new Set(
+    team.runs.flatMap((run) => [
+      run.coordinatorWorkspaceId,
+      ...run.tasks.map((task) => task.workspaceId),
+    ]),
+  );
+  return team.workspaces
+    .filter(({ id, coordinatesLanes }) => !coordinatesLanes && !inARun.has(id))
+    .map((workspace) => ({
+      id: workspace.id,
+      title: workspaceLabel(workspace),
+      repoId: workspace.repoId,
+      workspaceId: workspace.id,
+      status: workspaceStatus(state, workspace),
+      after: [],
+    }));
+}
+
+function runNeeds(run: OrchestrationRun): MissionNeed[] {
+  const workspaceOf = (taskId: string) =>
+    run.tasks.find((task) => task.id === taskId)?.workspaceId ?? null;
+  const decisions = openGates(run).map((gate) => ({
+    kind: 'decision' as const,
+    workspaceId: workspaceOf(gate.taskId),
+    text: gate.question,
+  }));
+  if (!run.paused) return decisions;
+  return [
+    ...decisions,
+    {
+      kind: 'paused',
+      workspaceId: run.coordinatorWorkspaceId,
+      text: 'The agents sent each other too many messages',
+    },
+  ];
+}
+
+function interruptedNeeds(tasks: MissionTask[]): MissionNeed[] {
+  return tasks
+    .filter((task) => task.status === 'stopped')
+    .map((task) => ({
+      kind: 'stuck',
+      workspaceId: task.workspaceId,
+      text: `${task.title} was interrupted`,
+    }));
+}
+
+function finishedNeeds(state: MissionState, team: Team): MissionNeed[] {
+  const reportsToTheLead = new Set(
+    team.runs.flatMap((run) => [
+      ...run.tasks.map((task) => task.workspaceId),
+      ...(run.tasks.some((task) => task.status === 'dispatched')
+        ? [run.coordinatorWorkspaceId]
+        : []),
+    ]),
+  );
+  return team.workspaces
+    .filter(
+      (workspace) =>
+        state.runtime[workspace.id]?.unread &&
+        !reportsToTheLead.has(workspace.id) &&
+        workspaceStatus(state, workspace) === 'idle',
+    )
+    .map((workspace) => ({
+      kind: 'finished',
+      workspaceId: workspace.id,
+      text: 'Finished',
+    }));
+}
+
+function teamNeeds(
+  state: MissionState,
+  team: Team,
+  tasks: MissionTask[],
+  working: boolean,
+): MissionNeed[] {
+  return [
+    ...team.runs.flatMap(runNeeds),
+    ...team.workspaces
+      .filter((workspace) => !workspace.archivedAt)
+      .flatMap((workspace) => workspaceNeed(state, workspace) ?? []),
+    ...(working ? [] : interruptedNeeds(tasks)),
+    ...finishedNeeds(state, team),
+  ].sort((a, b) => NEED_ORDER.indexOf(a.kind) - NEED_ORDER.indexOf(b.kind));
+}
+
+function progressStatus(statuses: MissionTaskStatus[]): MissionStatus {
+  const open = statuses.filter((status) => status !== 'done');
+  const allIn = (...expected: MissionTaskStatus[]) =>
+    open.length > 0 && open.every((status) => expected.includes(status));
+  if (allIn('merged')) return 'merged';
+  if (allIn('merged', 'ready-to-merge')) return 'ready-to-merge';
+  if (allIn('merged', 'ready-to-merge', 'in-review')) return 'in-review';
+  if (allIn('waiting')) return 'waiting';
+  return 'idle';
+}
+
+function buildMission(state: MissionState, team: Team): Mission {
+  const workspaces = team.workspaces.sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
+  const [first] = workspaces;
+  const lead = workspaces.find((workspace) => !workspace.archivedAt);
+  const tasks = [...runTasks(state, team), ...laneTasks(state, team)];
+  const taskWorkspaces = new Set(tasks.map((task) => task.workspaceId));
+  const statuses = [
+    ...tasks.map((task) => task.status),
+    ...workspaces
+      .filter((workspace) => !taskWorkspaces.has(workspace.id))
+      .map((workspace) => workspaceStatus(state, workspace))
+      .filter((status) => status !== 'idle'),
+  ];
+  const working = statuses.includes('working');
+  const needs = lead ? teamNeeds(state, team, tasks, working) : [];
+  const teamStatus = (): MissionStatus => {
+    if (!lead) return 'archived';
+    if (needs.length) return 'needs-you';
+    return working ? 'working' : progressStatus(statuses);
+  };
+  return {
+    id: first.id,
+    kind: 'build',
+    title: workspaceLabel(first),
+    repoIds: [...new Set(workspaces.map((workspace) => workspace.repoId))],
+    folderId:
+      workspaces.find((workspace) => workspace.folderId)?.folderId ?? null,
+    startedAt: first.createdAt,
+    workspaces,
+    runs: team.runs,
+    ask: null,
+    tasks,
+    status: teamStatus(),
+    needs,
+    worksAlone: workspaces.some((workspace) => workspace.unattended),
+  };
+}
+
+function isQuestion(ask: AskChat): boolean {
+  return !(
+    ask.korev ||
+    ask.reviewOf ||
+    ask.automationRun ||
+    ask.session.explainer
+  );
+}
+
+function questionStatus(state: MissionState, ask: AskChat): MissionStatus {
+  if (ask.archivedAt) return 'archived';
+  if (state.waitingSessions.includes(ask.session.id)) return 'needs-you';
+  if (state.runningSessions.includes(ask.session.id)) return 'working';
+  return ask.unread ? 'answered' : 'idle';
+}
+
+const NO_WORK = {
+  folderId: null,
+  workspaces: [],
+  runs: [],
+  tasks: [],
+  needs: [],
+};
+
+function questionMission(state: MissionState, ask: AskChat): Mission {
+  const status = questionStatus(state, ask);
+  return {
+    ...NO_WORK,
+    id: ask.id,
+    kind: 'question',
+    title: ask.session.title,
+    repoIds: ask.repoIds,
+    startedAt: ask.createdAt,
+    ask,
+    status,
+    needs:
+      status === 'needs-you'
+        ? [{ kind: 'answer', workspaceId: null, text: 'Waits for your answer' }]
+        : [],
+    worksAlone: false,
+  };
+}
+
+function queuedMission(task: UnattendedTask): Mission {
+  return {
+    ...NO_WORK,
+    id: task.id,
+    kind: 'build',
+    title: task.prompt.trim().split('\n')[0],
+    repoIds: [task.repoId],
+    startedAt: null,
+    ask: null,
+    status: 'waiting',
+    worksAlone: true,
+  };
+}
+
+export function missions(state: MissionState): Mission[] {
+  return [
+    ...teams(state).map((team) => buildMission(state, team)),
+    ...state.askChats
+      .filter(isQuestion)
+      .map((ask) => questionMission(state, ask)),
+    ...state.unattendedQueue.map(queuedMission),
+  ];
+}
