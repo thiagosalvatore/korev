@@ -13,6 +13,7 @@ import {
   type Workspace,
   type WorkspaceFolder,
 } from './model';
+import { costLimitOf, limitText } from './mission-cost';
 import type { Team } from './teams';
 import {
   prNeedsYou,
@@ -41,6 +42,7 @@ export type MissionTaskStatus =
   | 'stopped';
 
 export type MissionNeedKind =
+  | 'cost-limit'
   | 'approval'
   | 'plan'
   | 'decision'
@@ -509,6 +511,23 @@ export function agentsWork(
   );
 }
 
+function costLimitNeeds(
+  pause: MissionPause | null,
+  workspace: Workspace,
+  limit: number | null,
+): MissionNeed[] {
+  if (pause?.by !== 'cost-limit' || limit === null) return [];
+  return [
+    {
+      kind: 'cost-limit',
+      workspaceId: workspace.id,
+      text: `This mission reached the ${limitText(limit)} limit you set`,
+    },
+  ];
+}
+
+const SHIPPING: MissionStatus[] = ['ready-to-merge', 'in-review'];
+
 function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
   const workspaces = oldestFirst(team.workspaces);
   const [first] = workspaces;
@@ -526,12 +545,20 @@ function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
       .filter((status) => status !== 'idle'),
   ];
   const working = statuses.includes('working');
-  const needs = lead ? teamNeeds(state, team, tasks, working, pause) : [];
+  const costLimit = costLimitOf(first);
+  const needs = lead
+    ? [
+        ...costLimitNeeds(pause, lead, costLimit),
+        ...teamNeeds(state, team, tasks, working, pause),
+      ]
+    : [];
   const teamStatus = (): MissionStatus => {
     if (!lead) return 'archived';
     if (needs.length) return 'needs-you';
     const progress = progressStatus(statuses);
-    if (pause && progress !== 'merged') return 'paused';
+    const canShip =
+      pause?.by === 'stopped-at-limit' && SHIPPING.includes(progress);
+    if (pause && progress !== 'merged' && !canShip) return 'paused';
     if (working || workspaces.some(isMerging)) return 'working';
     return progress;
   };
@@ -551,7 +578,7 @@ function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
     needs,
     worksAlone: workspaces.some((workspace) => workspace.unattended),
     team: first.team ?? null,
-    costLimit: first.costLimit ?? null,
+    costLimit,
     pause,
   };
 }

@@ -15,6 +15,7 @@ import type {
   Workspace,
 } from '../../shared/model';
 import { defaultSettings } from '../../shared/settings-registry';
+import { soloTeam } from '../../shared/teams';
 import { getUi, resetUiForTests, setUi } from '../ui-store';
 import { HomePage } from './HomePage';
 
@@ -169,6 +170,27 @@ describe('Needs you', () => {
       'p1',
       expect.objectContaining({ allow: true }),
     ]);
+  });
+
+  it('answers a mission that reached its cost limit', () => {
+    const team = soloTeam(defaultSettings('/home'));
+    show(
+      appState({
+        workspaces: [
+          workspace('login', {
+            pause: { by: 'cost-limit', at: '', stopped: [], waiting: [] },
+            costUsd: 10.5,
+            costIsPartial: true,
+            teamCopy: { ...team, limits: { ...team.limits, cost: 10 } },
+          }),
+        ],
+      }),
+    );
+    const needs = region('Needs you').textContent;
+    expect(needs).toContain('reached the $10 limit');
+    expect(needs).toContain('at least $10.50');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+    expect(call).toHaveBeenCalledWith('answerCostLimit', ['login', 'stop']);
   });
 
   it('decides for a run, and shows its decisions only once', () => {

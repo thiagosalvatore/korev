@@ -16,13 +16,16 @@ import { mergeLabel, openMergeDialog } from './MergeDialog';
 
 const NOT_TO_REVIEW: ReadonlySet<MissionStatus> = new Set([
   'working',
-  'paused',
   'merged',
 ]);
 
 export interface MissionActionsProps {
   state: AppState;
   mission: Mission;
+}
+
+function isInterrupted({ pause }: Mission): boolean {
+  return pause !== null && pause.by !== 'stopped-at-limit';
 }
 
 function MergeProgress({
@@ -106,7 +109,7 @@ function NextStep({
         {mergeLabel(mergePlan(state, mission).ready.length)}
       </Button>
     );
-  if (mission.status === 'working' || mission.status === 'paused') return null;
+  if (mission.status === 'working' || mission.pause) return null;
   const missing = open.filter((workspace) =>
     withoutPullRequest(state, workspace),
   );
@@ -129,7 +132,8 @@ function ReviewButton({ state, mission }: MissionActionsProps) {
   const changed = mission.workspaces.some(
     ({ id, archivedAt }) => !archivedAt && hasDiff(state.runtime[id]),
   );
-  if (reviewing || !changed || NOT_TO_REVIEW.has(mission.status)) return null;
+  if (reviewing || !changed) return null;
+  if (isInterrupted(mission) || NOT_TO_REVIEW.has(mission.status)) return null;
   return (
     <Button
       size="sm"

@@ -67,7 +67,7 @@ import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { removeBaseWorktree } from './base-worktree';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
-import { missionTeam } from '../shared/missions';
+import { missionPause, missionTeam } from '../shared/missions';
 import {
   builderOf,
   loadout,
@@ -216,6 +216,7 @@ import {
 import { createVoiceCommands } from './voice-commands';
 import { createGhBackoff } from './gh-backoff';
 import { createMissionMerges } from './merge-mission';
+import { createCostLimits } from './cost-limit';
 import { createMissionPauses } from './mission-pause';
 import { createMergeTarget } from './merge-target';
 
@@ -595,6 +596,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       questionTurnFinished(session, outcome);
       if (shuttingDown) return;
       missionPauses.turnFinished(session.id);
+      const chat = workspaceChat(session.id);
+      if (chat) costLimits.turnFinished(chat.workspace.id);
       workflow.turnFinished(session, outcome);
     },
     (workspace, attention) => voice.announce(workspace, attention),
@@ -602,10 +605,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       isLoopTurn: (sessionId) =>
         missionPauses.wasStopped(sessionId) || workflow.isLoopTurn(sessionId),
       userSent: (sessionId) => workflow.userSent(sessionId),
-      holdsTurn: (workspaceId) => missionPauses.isPaused(workspaceId),
+      holdsTurn: (workspaceId) => costLimits.holdsTurn(workspaceId),
     },
   );
   const missionPauses = createMissionPauses(ctx, chats, () => workflow);
+  const costLimits = createCostLimits(ctx, missionPauses);
   const voice = createVoiceCommands(ctx, {
     transcript: (sessionId) => chats.transcript(sessionId),
     waitingSessions: () => chats.waitingSessions(),
@@ -646,6 +650,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
 
   async function deleteWithCheckOutput(workspaceId: string) {
     missionPauses.handOver(workspaceId);
+    costLimits.handOver(workspaceId);
     await deleteWorkspace(ctx, workspaceId);
     const isGone = !store.state.workspaces.some(
       (workspace) => workspace.id === workspaceId,
@@ -992,7 +997,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       ),
     isBusy: (workspace) =>
       hasRunningSession(workspace) ||
-      workspace.sessions.some(({ id }) => missionPauses.wasStopped(id)) ||
+      (missionPause(store.state, workspace.id)?.by !== 'stopped-at-limit' &&
+        workspace.sessions.some(({ id }) => missionPauses.wasStopped(id))) ||
       (workspace.workflow?.stage ?? 'idle') !== 'idle',
     hasUnpushedCommits: (workspace, pr) =>
       hasUnpushedCommits(
@@ -2515,7 +2521,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     archiveMission,
     restoreMission,
     pauseMission: (workspaceId) => missionPauses.pause(workspaceId, 'you'),
-    resumeMission: (workspaceId) => missionPauses.resume(workspaceId),
+    resumeMission: (workspaceId) => costLimits.resume(workspaceId),
+    answerCostLimit: (workspaceId, answer) =>
+      costLimits.answer(workspaceId, answer),
     retryWorkspace: async (workspaceId) => retryCreation(ctx, workspaceId),
     resumeRun: (runId) => orchestration.resumeRun(runId),
     resumeTask: (runId, taskId) => orchestration.resumeTask(runId, taskId),

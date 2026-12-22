@@ -684,6 +684,7 @@ export function createDemoConnection(): Connection {
       return ok();
     },
 
+    answerCostLimit: async () => ({ ok: true, value: undefined }),
     async resumeMission(workspaceId) {
       setState(
         withWorkspace(state, workspaceId, (workspace) => ({

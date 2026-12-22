@@ -23,6 +23,7 @@ import { MissionIcon } from './MissionIcon';
 import { MissionRepos } from './MissionRepos';
 import { openMission } from './navigation';
 import { MissionActions } from './review/MissionActions';
+import { CostLimitQuestion } from './teams/CostLimit';
 
 interface HomeItemProps {
   state: AppState;
@@ -134,6 +135,13 @@ function NeedAnswer({
   need,
 }: HomeItemProps & { need: MissionNeed }) {
   const { runId, taskId } = need;
+  if (need.kind === 'cost-limit' && mission.pause)
+    return (
+      <CostLimitQuestion
+        pause={mission.pause}
+        workspaces={mission.workspaces}
+      />
+    );
   if (need.kind === 'approval')
     return (
       <OneAction

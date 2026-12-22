@@ -645,7 +645,7 @@ export interface Workspace {
   prs: TrackedPr[];
 }
 
-export type PauseReason = 'you' | 'cost-limit';
+export type PauseReason = 'you' | 'cost-limit' | 'stopped-at-limit';
 
 export interface MissionPause {
   by: PauseReason;

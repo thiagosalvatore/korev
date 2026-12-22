@@ -69,9 +69,12 @@ const STATUS_LINES: Record<MissionStatus, string> = {
   archived: 'Archived',
 };
 
+export const STOPPED_AT_LIMIT = 'Stopped at your cost limit';
+
 const FINISHED = ['done', 'merged', 'ready-to-merge', 'in-review'];
 
 const NEED_LABELS: Record<MissionNeedKind, string> = {
+  'cost-limit': 'Cost limit',
   approval: 'Commands',
   plan: 'Plan',
   decision: 'Question',
@@ -98,6 +101,8 @@ export function finishedTasks({ tasks }: Mission) {
 export function missionLine(mission: Mission): string {
   const [need] = mission.needs;
   if (need) return need.text;
+  if (mission.status === 'paused' && mission.pause?.by === 'stopped-at-limit')
+    return STOPPED_AT_LIMIT;
   if (mission.kind === 'question' && mission.status === 'idle')
     return 'Answered';
   if (missionIsMerging(mission)) return 'Merging';

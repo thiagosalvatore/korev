@@ -107,7 +107,8 @@ function PauseButton({
   mission: Mission;
 }) {
   if (mission.status === 'archived') return null;
-  if (!mission.pause && !agentsWork(state, mission)) return null;
+  if (mission.pause ? mission.pause.by !== 'you' : !agentsWork(state, mission))
+    return null;
   const [icon, label, onClick] = mission.pause
     ? (['play', 'Resume', resumeMission] as const)
     : (['pause', 'Pause', pauseMission] as const);
