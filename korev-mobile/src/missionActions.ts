@@ -1,27 +1,15 @@
 import type { KorevApi } from '../../korev-desktop/src/shared/api';
 import type { Mission } from '../../korev-desktop/src/shared/missions';
-import type { Workspace } from '../../korev-desktop/src/shared/model';
+import type { AppState } from '../../korev-desktop/src/shared/model';
 import { workspaceLabel } from '../../korev-desktop/src/shared/workspaces';
 import { attempt } from './attempt';
 import { confirm } from './confirm';
 import { succeeded } from './haptics';
 import type { HistoryEntry } from './history';
+import { archiveOrder, archiveWarning } from './missionArchive';
 
-export function archiveWarning(mission: Mission): string | null {
-  if (mission.kind === 'question' || mission.status === 'merged') return null;
-  const open = mission.workspaces.filter((workspace) => !workspace.archivedAt);
-  return [
-    mission.status === 'working' ? 'Its agents stop.' : null,
-    open.length > 1 ? `Korev archives its ${open.length} workspaces.` : null,
-    'You can reopen it from History.',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
-
-// The lead goes first: archiving a running worker wakes its lead.
-async function archiveWorkspaces(api: KorevApi, workspaces: Workspace[]) {
-  for (const workspace of workspaces) {
+async function archiveWorkspaces(api: KorevApi, mission: Mission) {
+  for (const workspace of archiveOrder(mission)) {
     const archived = await attempt(
       `Korev could not archive ${workspaceLabel(workspace)}`,
       () => api.archiveWorkspace(workspace.id),
@@ -33,9 +21,10 @@ async function archiveWorkspaces(api: KorevApi, workspaces: Workspace[]) {
 
 export async function archiveMission(
   api: KorevApi,
+  state: AppState,
   mission: Mission,
 ): Promise<boolean> {
-  const warning = archiveWarning(mission);
+  const warning = archiveWarning(state, mission);
   if (
     warning &&
     !(await confirm(`Archive ${mission.title}?`, warning, 'Archive'))
@@ -46,10 +35,7 @@ export async function archiveMission(
     ? await attempt('Korev could not archive the question', () =>
         api.archiveAskChat(ask.id),
       )
-    : await archiveWorkspaces(
-        api,
-        mission.workspaces.filter((workspace) => !workspace.archivedAt),
-      );
+    : await archiveWorkspaces(api, mission);
   return succeeded(archived);
 }
 
@@ -63,14 +49,14 @@ export async function reopen(
         api.restoreAskChat(ask.id),
       ),
     );
-  for (const workspace of workspaces) {
-    const reopened = await attempt(
-      `Korev could not reopen ${workspaceLabel(workspace)}`,
-      () => api.restoreWorkspace(workspace.id),
+  const reopened: boolean[] = [];
+  for (const workspace of workspaces)
+    reopened.push(
+      await attempt(`Korev could not reopen ${workspaceLabel(workspace)}`, () =>
+        api.restoreWorkspace(workspace.id),
+      ),
     );
-    if (!reopened) return false;
-  }
-  return succeeded(true);
+  return succeeded(reopened.includes(true));
 }
 
 export async function deleteForever(

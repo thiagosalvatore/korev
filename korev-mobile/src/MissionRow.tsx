@@ -25,7 +25,10 @@ import type {
   MissionTask,
   MissionTaskStatus,
 } from '../../korev-desktop/src/shared/missions';
-import type { AppState } from '../../korev-desktop/src/shared/model';
+import type {
+  AppState,
+  WorkspaceRuntime,
+} from '../../korev-desktop/src/shared/model';
 import { openTarget } from './home';
 import { useConnection } from './korev';
 import { ROW_ICON_SIZE } from './ListRow';
@@ -108,10 +111,13 @@ export function MissionProgress({ tasks }: { tasks: MissionTask[] }) {
   );
 }
 
+function runtimesOf(state: AppState, mission: Mission): WorkspaceRuntime[] {
+  return mission.workspaces.flatMap(({ id }) => state.runtime[id] ?? []);
+}
+
 function changedLines(state: AppState, mission: Mission) {
   const total = { additions: 0, deletions: 0 };
-  for (const { id } of mission.workspaces) {
-    const stats = state.runtime[id]?.stats;
+  for (const { stats } of runtimesOf(state, mission)) {
     total.additions += stats?.additions ?? 0;
     total.deletions += stats?.deletions ?? 0;
   }
@@ -119,19 +125,20 @@ function changedLines(state: AppState, mission: Mission) {
 }
 
 function rowLine(state: AppState, mission: Mission): string {
-  const archiving = mission.workspaces.some(
-    ({ id }) => state.runtime[id]?.status === 'archiving',
-  );
-  return archiving ? 'Archiving' : missionLine(mission);
+  const runtimes = runtimesOf(state, mission);
+  if (runtimes.some(({ status }) => status === 'archiving')) return 'Archiving';
+  if (mission.status === 'idle' && runtimes.some((entry) => entry.setupError))
+    return 'Setup failed';
+  return missionLine(mission);
 }
 
-function useArchive(mission: Mission) {
+function useArchive(state: AppState, mission: Mission) {
   const { api } = useConnection();
   const canArchiveQuestions = useMacAnswers(archiveAskProbe);
   const canArchive = mission.ask
     ? canArchiveQuestions
     : mission.workspaces.length > 0;
-  return canArchive ? () => archiveMission(api, mission) : null;
+  return canArchive ? () => archiveMission(api, state, mission) : null;
 }
 
 export function MissionRow({
@@ -145,16 +152,22 @@ export function MissionRow({
 }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const archive = useArchive(mission);
+  const archive = useArchive(state, mission);
   const target = openTarget(mission);
   const line = rowLine(state, mission);
   const changed = changedLines(state, mission);
+  const unread = runtimesOf(state, mission).some((entry) => entry.unread);
   const repos = state.repos.filter((repo) => mission.repoIds.includes(repo.id));
-  const label = [mission.title, line, ...repos.map((repo) => repo.name)];
+  const label = [
+    mission.title,
+    line,
+    unread ? 'unread' : null,
+    ...repos.map((repo) => repo.name),
+  ];
   const row = (
     <Pressable
       accessibilityRole={target ? 'button' : 'text'}
-      accessibilityLabel={label.join(', ')}
+      accessibilityLabel={label.filter(Boolean).join(', ')}
       accessibilityActions={
         archive ? [{ name: ARCHIVE_ACTION, label: 'Archive' }] : undefined
       }
@@ -173,7 +186,7 @@ export function MissionRow({
           <Text
             style={[
               styles.title,
-              HIGHLIGHTED.has(mission.status) && styles.titleStrong,
+              (unread || HIGHLIGHTED.has(mission.status)) && styles.titleStrong,
             ]}
             numberOfLines={2}
           >
@@ -202,6 +215,7 @@ export function MissionRow({
               <Text style={styles.deletions}>−{changed.deletions}</Text>
             </Text>
           ) : null}
+          {unread ? <View style={styles.dot} /> : null}
         </View>
       </View>
     </Pressable>
@@ -257,5 +271,11 @@ function makeStyles(theme: Theme) {
     changed: { fontFamily: MONO_FONT, fontSize: 11 },
     additions: { color: theme.diffAdd },
     deletions: { color: theme.diffDel },
+    dot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: theme.accent,
+    },
   });
 }

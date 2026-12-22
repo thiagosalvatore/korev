@@ -5,7 +5,10 @@ import {
   type Mission,
 } from '../../korev-desktop/src/shared/missions';
 import type { AppState } from '../../korev-desktop/src/shared/model';
-import { asksWaitingForYou } from '../../korev-desktop/src/shared/workspaces';
+import {
+  asksWaitingForYou,
+  workspaceLabel,
+} from '../../korev-desktop/src/shared/workspaces';
 
 export interface HomeSection {
   label: string;
@@ -23,7 +26,10 @@ function searchText(state: AppState, mission: Mission): string {
     folder?.name,
     ...repos.map((repo) => repo.name),
     ...mission.tasks.map((task) => task.title),
-    ...mission.workspaces.map((workspace) => workspace.branch),
+    ...mission.workspaces.flatMap((workspace) => [
+      workspaceLabel(workspace),
+      workspace.branch,
+    ]),
   ]
     .join('\n')
     .toLowerCase();
@@ -49,11 +55,24 @@ export function reviewsWaiting(state: AppState): number {
   return asksWaitingForYou(state).filter((ask) => ask.reviewOf).length;
 }
 
+export function otherChatsWaiting(state: AppState): number {
+  const questions = new Set(missions(state).map(({ id }) => id));
+  return asksWaitingForYou(state).filter(
+    (ask) => !ask.reviewOf && !questions.has(ask.id),
+  ).length;
+}
+
 function workspaceToOpen(mission: Mission): string | undefined {
   const [need] = mission.needs;
   const run = mission.runs.find(({ id }) => id === need?.runId);
-  const lead = mission.workspaces.find((workspace) => !workspace.archivedAt);
-  return run?.coordinatorWorkspaceId ?? need?.workspaceId ?? lead?.id;
+  const open = mission.workspaces
+    .filter((workspace) => !workspace.archivedAt)
+    .map(({ id }) => id);
+  const ifOpen = (id: string | null | undefined) =>
+    open.find((openId) => openId === id);
+  return (
+    ifOpen(run?.coordinatorWorkspaceId) ?? ifOpen(need?.workspaceId) ?? open[0]
+  );
 }
 
 export function openTarget(mission: Mission): Href | null {

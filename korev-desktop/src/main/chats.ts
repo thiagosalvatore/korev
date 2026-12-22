@@ -926,8 +926,14 @@ export function createChats(
     }
   }
 
+  function isArchived(sessionId: string) {
+    const { owner } = locate(sessionId);
+    const holder = owner.kind === 'workspace' ? owner.workspace : owner.ask;
+    return Boolean(holder.archivedAt);
+  }
+
   function canStartTurn(sessionId: string) {
-    return !closing && !turns.has(sessionId);
+    return !closing && !turns.has(sessionId) && !isArchived(sessionId);
   }
 
   function track(task: Promise<void>) {

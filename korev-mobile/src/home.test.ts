@@ -65,6 +65,21 @@ describe('openTarget', () => {
     });
   });
 
+  it('opens a worker when the lead of a paused run is archived', () => {
+    const [mission] = missions({
+      ...state,
+      workspaces: state.workspaces.map((workspace) =>
+        workspace.id === 'demo-ws-payments'
+          ? { ...workspace, archivedAt: '2026-11-22T11:00:00.000Z' }
+          : workspace,
+      ),
+    }).filter(({ title }) => title === 'Reliable payments');
+    expect(openTarget(mission)).toEqual({
+      pathname: '/workspace/[id]',
+      params: { id: 'demo-ws-webhooks' },
+    });
+  });
+
   it('opens nothing for a mission that waits for a slot', () => {
     const [queued] = missions({
       ...state,

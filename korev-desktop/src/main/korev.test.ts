@@ -3945,6 +3945,24 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await korev.api.stop(session.id);
   });
 
+  it('starts no queued message in a question you archive', async () => {
+    const { id, session } = await korev.api.createAskChat([]);
+    const isRunning = async () =>
+      (await korev.api.getState()).runningSessions.includes(session.id);
+    await korev.api.send(session.id, task('hold-turn'));
+    await waitFor(isRunning);
+    await korev.api.send(session.id, task('Also add tests'));
+
+    await korev.api.archiveAskChat(id);
+    await waitFor(async () => !(await isRunning()));
+    await settle();
+
+    expect(await isRunning()).toBe(false);
+    expect(await queuedMessages(session.id)).toMatchObject([
+      { text: 'Also add tests' },
+    ]);
+  });
+
   it('keeps a queued message queued when Korev shuts down', async () => {
     const { session } = await holdTurn();
     await korev.api.send(session.id, task('Also add tests'));

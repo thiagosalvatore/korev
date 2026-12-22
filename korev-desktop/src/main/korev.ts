@@ -2027,8 +2027,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async archiveAskChat(askChatId) {
       const ask = store.state.askChats.find((entry) => entry.id === askChatId);
       if (!ask || ask.archivedAt) return;
-      await api.stop(ask.session.id);
       archiveAskChat(ask);
+      await api.stop(ask.session.id);
     },
     restoreAskChat: async (askChatId) => restoreAskChat(askChatId),
     createAutomation: async (draft) => automations.create(draft),

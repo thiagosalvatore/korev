@@ -1,5 +1,5 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
-import { needsYouCount, reviewsWaiting } from '../../home';
+import { needsYouCount, otherChatsWaiting, reviewsWaiting } from '../../home';
 import { useAppState } from '../../hooks';
 import { openNewWorkspace } from '../../navigation';
 import { useOpenTappedWorkspace } from '../../push';
@@ -14,6 +14,7 @@ export default function TabsLayout() {
   const state = useAppState();
   useOpenTappedWorkspace();
   const missionsBadge = badgeText(state ? needsYouCount(state) : 0);
+  const chatsBadge = badgeText(state ? otherChatsWaiting(state) : 0);
   const reviewsBadge = badgeText(state ? reviewsWaiting(state) : 0);
 
   return (
@@ -32,6 +33,9 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="(ask)">
         <NativeTabs.Trigger.Label>Ask</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="questionmark.bubble" md="help" />
+        {chatsBadge ? (
+          <NativeTabs.Trigger.Badge>{chatsBadge}</NativeTabs.Trigger.Badge>
+        ) : null}
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(pulls)">
         <NativeTabs.Trigger.Label>Pull requests</NativeTabs.Trigger.Label>
