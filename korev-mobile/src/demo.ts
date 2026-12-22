@@ -675,6 +675,8 @@ export function createDemoConnection(): Connection {
     },
 
     async pauseMission(workspaceId) {
+      const paused = state.workspaces.find(({ id }) => id === workspaceId);
+      for (const { id } of paused?.sessions ?? []) await api.stop(id);
       setState(
         withWorkspace(state, workspaceId, (workspace) => ({
           ...workspace,

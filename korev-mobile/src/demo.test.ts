@@ -302,6 +302,19 @@ describe('demo connection', () => {
     );
   });
 
+  it('stops the agents of a mission that you pause', async () => {
+    const connection = createDemoConnection();
+    const { runningSessions, workspaces } = await connection.api.getState();
+    const working = workspaces.find(({ sessions }) =>
+      sessions.some(({ id }) => runningSessions.includes(id)),
+    )!;
+
+    await connection.api.pauseMission(working.id);
+
+    const paused = await connection.api.getState();
+    expect(paused.runningSessions).not.toContain(working.sessions[0].id);
+  });
+
   it('runs an automation in a new Ask chat and deletes it with its runs', async () => {
     const created = await connection.api.createAutomation({
       name: 'Nightly',

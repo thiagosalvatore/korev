@@ -56,6 +56,7 @@ import { RunDecisions } from '../../chat/RunDecisions';
 import { useAppState, useMarkRead, usePendingAction } from '../../hooks';
 import { useMergeMissionButton } from '../../MergeMissionButton';
 import { FolderCapsule, useMoveMissionItems } from '../../MissionFolder';
+import { PausedCard, usePauseItems } from '../../MissionPause';
 import { useArchive } from '../../MissionRow';
 import { needsElsewhere } from '../../missionTasks';
 import { Loading } from '../../Offline';
@@ -143,6 +144,7 @@ function useWorkspaceActions(
   const canEdit = useMacAnswers(workspaceEditsProbe);
   const canOpenAsWorkspace = useMacAnswers(startFromAskProbe);
   const archiveMission = useArchive(state, mission);
+  const pauseItems = usePauseItems(state, mission);
   const moveItems = useMoveMissionItems(state, mission);
   const mergeMissionButton = useMergeMissionButton(state, mission);
   const { pending, run } = usePendingAction();
@@ -424,6 +426,7 @@ function useWorkspaceActions(
       label: '',
       inline: true,
       items: [
+        ...pauseItems,
         ...moveItems,
         ...(archiveMission && partOfTeam
           ? [
@@ -470,13 +473,15 @@ function useWorkspaceActions(
       onPress={() => runPrStep(step)}
     />
   ) : null;
+  const nextAction = mustFixFirst
+    ? stepAction
+    : (mergeMissionButton ?? stepAction);
 
   return {
     pr,
     menu,
     floatingAction:
-      planButton ??
-      (mustFixFirst ? stepAction : (mergeMissionButton ?? stepAction)),
+      planButton ?? (mission.status === 'paused' ? null : nextAction),
     openChecks,
     openChanges,
   };
@@ -622,6 +627,7 @@ function WorkspaceChat({
         onOpenChecks={openChecks}
         onOpenChanges={openChanges}
       />
+      {mission.pause ? <PausedCard mission={mission} /> : null}
       {coordinatedRun ? <RunDecisions run={coordinatedRun} /> : null}
     </>
   );
@@ -646,6 +652,7 @@ function WorkspaceChat({
       menu={menu}
       menuBadge={otherChatWaits ? '1' : undefined}
       accessory={accessory}
+      paused={mission.pause !== null}
       floatingAction={floatingAction}
       laneRepos={laneRepos(state, workspace)}
       emptyHint={waitingHint(state, workspace)}
