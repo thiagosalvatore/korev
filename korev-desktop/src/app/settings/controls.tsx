@@ -1,12 +1,26 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import { cn, Input, Select, Switch } from '../../design-system';
 import type { Settings } from '../../shared/model';
 import {
   settingOptions,
   settingRow,
+  type SettingOption,
   type ShownSettingKey,
 } from '../../shared/settings-registry';
 import { api } from '../bridge';
+import { rowText, type RowId, type RowText } from './layout';
+
+export const RowTextContext = createContext<(id: RowId) => RowText>(rowText);
+
+export function useRowText(id: RowId): RowText {
+  return useContext(RowTextContext)(id);
+}
 
 export function update(patch: Partial<Settings>) {
   void api.updateSettings(patch);
@@ -92,13 +106,14 @@ export function TextSetting({
 function SelectSetting({
   name,
   label,
+  options,
   value,
 }: {
   name: ShownSettingKey;
   label: string;
+  options: readonly SettingOption<unknown>[];
   value: unknown;
 }) {
-  const options = settingOptions(name);
   return (
     <Select
       ariaLabel={label}
@@ -124,7 +139,17 @@ function SettingControl({
   settings: Settings;
 }) {
   const row = settingRow(name);
+  const { label, choices } = useRowText(name);
   const value = settings[name];
+  if (choices || row.control === 'select')
+    return (
+      <SelectSetting
+        name={name}
+        label={label}
+        options={choices ?? settingOptions(name)}
+        value={value}
+      />
+    );
   if (row.control === 'switch')
     return (
       <Switch
@@ -132,8 +157,6 @@ function SettingControl({
         onChange={(checked) => update({ [name]: checked })}
       />
     );
-  if (row.control === 'select')
-    return <SelectSetting name={name} label={row.label} value={value} />;
   return (
     <TextSetting
       value={value as string}
@@ -151,9 +174,13 @@ export function SettingRow({
   name: ShownSettingKey;
   settings: Settings;
 }) {
-  const row = settingRow(name);
+  const { label, description } = useRowText(name);
   return (
-    <Row title={row.label} description={row.description} nested={row.nested}>
+    <Row
+      title={label}
+      description={description}
+      nested={settingRow(name).nested}
+    >
       <SettingControl name={name} settings={settings} />
     </Row>
   );

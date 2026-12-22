@@ -871,6 +871,7 @@ export interface Settings {
   workspacesRoot: string;
   defaultEffort: Record<AgentKind, string>;
   defaultPlanMode: boolean;
+  defaultTeam: string | null;
   reviewModel: ModelSetting | null;
   explainModel: ModelSetting | null;
   briefingFocus: string;

@@ -8,14 +8,12 @@ import {
   type AppState,
   type DictationStatus,
 } from '../../shared/model';
-import { settingRow } from '../../shared/settings-registry';
 import { api } from '../bridge';
 import { toast } from '../ui/toast';
-import { BlockRow, Row, update } from './controls';
+import { BlockRow, Row, update, useRowText } from './controls';
 import { EXTRA_ROWS } from './layout';
 
-export function LoadoutRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('loadout');
+export function LoadoutEditor({ state }: { state: AppState }) {
   const { loadout } = state.settings;
   const options = AGENT_KINDS.flatMap((agent) =>
     (state.agents.find((entry) => entry.agent === agent)?.models ?? []).map(
@@ -33,36 +31,42 @@ export function LoadoutRow({ state }: { state: AppState }) {
     return update({ loadout: [...loadout, key] });
   };
   return (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((option) => {
+        const position = loadout.indexOf(option.key);
+        return (
+          <button
+            key={option.key}
+            type="button"
+            aria-pressed={position !== -1}
+            className={cn(
+              'flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border border-border-2 bg-raised px-2 text-xs text-fg-2 hover:border-border-strong',
+              position !== -1 &&
+                'border-accent-border bg-accent-subtle text-accent-text',
+            )}
+            onClick={() => toggle(option.key)}
+          >
+            {position !== -1 ? (
+              <span className="font-mono">⌃⌘{position + 1}</span>
+            ) : null}
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function LoadoutRow({ state }: { state: AppState }) {
+  const { label, description } = useRowText('loadout');
+  return (
     <BlockRow title={label} description={description}>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((option) => {
-          const position = loadout.indexOf(option.key);
-          return (
-            <button
-              key={option.key}
-              type="button"
-              aria-pressed={position !== -1}
-              className={cn(
-                'flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border border-border-2 bg-raised px-2 text-xs text-fg-2 hover:border-border-strong',
-                position !== -1 &&
-                  'border-accent-border bg-accent-subtle text-accent-text',
-              )}
-              onClick={() => toggle(option.key)}
-            >
-              {position !== -1 ? (
-                <span className="font-mono">⌃⌘{position + 1}</span>
-              ) : null}
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      <LoadoutEditor state={state} />
     </BlockRow>
   );
 }
 
-export function SnippetsRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('snippets');
+export function SnippetsEditor({ state }: { state: AppState }) {
   const { snippets } = state.settings;
   const [name, setName] = useState('');
   const [text, setText] = useState('');
@@ -72,7 +76,7 @@ export function SnippetsRow({ state }: { state: AppState }) {
     setText('');
   };
   return (
-    <BlockRow title={label} description={description}>
+    <>
       {snippets.map((snippet, index) => (
         <Row
           key={`${snippet.name}-${index}`}
@@ -121,6 +125,15 @@ export function SnippetsRow({ state }: { state: AppState }) {
           </Button>
         </div>
       </div>
+    </>
+  );
+}
+
+export function SnippetsRow({ state }: { state: AppState }) {
+  const { label, description } = useRowText('snippets');
+  return (
+    <BlockRow title={label} description={description}>
+      <SnippetsEditor state={state} />
     </BlockRow>
   );
 }

@@ -247,6 +247,7 @@ const SETTINGS: Settings = {
   workspacesRoot: `${DEMO_HOME}/korev/workspaces`,
   defaultEffort: DEFAULT_EFFORT,
   defaultPlanMode: false,
+  defaultTeam: null,
   reviewModel: null,
   explainModel: null,
   briefingFocus: DEFAULT_BRIEFING_FOCUS,

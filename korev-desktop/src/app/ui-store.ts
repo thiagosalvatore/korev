@@ -127,6 +127,7 @@ export interface ExplainerUi {
 export interface UiState {
   newUi: boolean;
   missionPage: MissionRoute;
+  pageBeforeSettings: MissionRoute;
   page: Page;
   workspaceId: string | null;
   sidebar: boolean;
@@ -166,6 +167,7 @@ const STORAGE_KEY = 'korev:ui';
 const INITIAL: UiState = {
   newUi: false,
   missionPage: { kind: 'home' },
+  pageBeforeSettings: { kind: 'home' },
   page: { kind: 'workspace' },
   workspaceId: null,
   sidebar: true,
