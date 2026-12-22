@@ -12,9 +12,11 @@ import {
   type AppState,
   type ChatItem,
   type ChatUpdate,
+  type AgentKind,
   type ModelChoice,
   type Settings,
 } from '../../korev-desktop/src/shared/model';
+import type { TeamEntry } from '../../korev-desktop/src/shared/teams';
 import {
   currentAnswers,
   forgetCaughtUp,
@@ -143,7 +145,16 @@ export function useModelChoice(settings: Settings) {
     setAgent(choice.agent);
     setModel(choice.id);
   }
-  return { agent, model, effort, choose };
+  function chooseLoadout(loadout: {
+    agent: AgentKind;
+    model: string;
+    effort: string;
+  }) {
+    setAgent(loadout.agent);
+    setModel(loadout.model);
+    setEffort(loadout.effort);
+  }
+  return { agent, model, effort, choose, chooseLoadout };
 }
 
 export function usePendingAction({ holdOnSuccess = false } = {}) {
@@ -183,4 +194,21 @@ export function useRepoGithubUrl(repoId: string | null): string | null {
     };
   }, [api, repoId]);
   return url;
+}
+
+export function useTeams(): TeamEntry[] {
+  const { api } = useConnection();
+  const [teams, setTeams] = useState<TeamEntry[]>([]);
+  useEffect(() => {
+    let current = true;
+    // An older Mac has no teams, so the picker stays hidden.
+    void api.teams().then(
+      (found) => current && setTeams(found),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [api]);
+  return teams;
 }
