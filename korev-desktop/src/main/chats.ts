@@ -313,6 +313,7 @@ interface ActiveTurn {
   acknowledged: number;
   backgroundTasks: number;
   onlyWaitsInBackground: boolean;
+  unread: Set<string>;
   permissions: Map<string, ControlRequest>;
   start: Checkpoint | null;
   startedAt: string;
@@ -907,7 +908,10 @@ export function createChats(
       onControlCancel(session, items, turn, withdrawnId);
       return 1;
     }
-    if (isUserMessageAck(event)) turn.acknowledged += 1;
+    if (isUserMessageAck(event)) {
+      turn.acknowledged += 1;
+      markRead(session.id, items, turn, [String(event.uuid)]);
+    }
     turn.backgroundTasks = backgroundTaskCount(event) ?? turn.backgroundTasks;
     if (isMainAgentWorking(event)) turn.onlyWaitsInBackground = false;
     const updates = parser.feed(event);
@@ -921,6 +925,7 @@ export function createChats(
     const allConsumed =
       turn.acknowledged >= turn.written || turn.acknowledged === 0;
     if (event.type !== 'result' || !allConsumed) return updates.length;
+    markRead(session.id, items, turn, [...turn.unread]);
     if (turn.backgroundTasks === 0) {
       turn.isFinishing = true;
       turn.process?.closeInput();
@@ -1152,6 +1157,7 @@ export function createChats(
       acknowledged: 0,
       backgroundTasks: 0,
       onlyWaitsInBackground: false,
+      unread: new Set(),
       permissions: new Map(),
       start,
       startedAt: ctx.deps.now().toISOString(),
@@ -1178,11 +1184,26 @@ export function createChats(
     const process = turn.process;
     if (AGENTS[session.agent].input !== 'stream-json' || !process?.inputOpen())
       return false;
-    process.write(claudeUserMessage(message.text));
+    const item = userItem(message.text, message.fromKorev);
+    process.write(claudeUserMessage(message.text, item.id));
     turn.written += 1;
     turn.onlyWaitsInBackground = false;
-    upsert(sessionId, items, userItem(message.text, message.fromKorev));
+    turn.unread.add(item.id);
+    upsert(sessionId, items, { ...item, unread: true });
     return true;
+  }
+
+  function markRead(
+    sessionId: string,
+    items: ChatItem[],
+    turn: ActiveTurn,
+    itemIds: string[],
+  ) {
+    for (const id of itemIds) {
+      const item = items.find((entry) => entry.id === id);
+      if (turn.unread.delete(id) && item?.kind === 'user')
+        upsert(sessionId, items, { ...item, unread: false });
+    }
   }
 
   function steerQueued(sessionId: string, items: ChatItem[], turn: ActiveTurn) {
@@ -1479,7 +1500,7 @@ export function createChats(
     const answered = items.findLastIndex((item) => item.kind !== 'user');
     for (const item of items.slice(answered + 1))
       if (item.kind === 'user')
-        upsert(sessionId, items, { ...item, queued: true });
+        upsert(sessionId, items, { ...item, queued: true, unread: false });
   }
 
   async function continueHeld(sessionId: string, text: string | null) {

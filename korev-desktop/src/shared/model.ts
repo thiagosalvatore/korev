@@ -1510,6 +1510,7 @@ export type ChatItem =
       at: string;
       checkpoint: Checkpoint | null;
       queued?: boolean;
+      unread?: boolean;
       fromKorev?: boolean;
     }
   | { id: string; kind: 'assistant'; text: string; at?: string }

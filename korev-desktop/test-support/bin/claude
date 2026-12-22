@@ -117,6 +117,13 @@ case "$message" in
       *'"allow"'*) touch approved.txt ;;
     esac
     ;;
+  *read-later*)
+    IFS= read -r steered
+    until [ -f .context/read-now ]; do sleep 0.05; done
+    uuid=$(echo "$steered" | sed -n 's/.*"uuid":"\([^"]*\)".*/\1/p')
+    echo '{"type":"user","uuid":"'"$uuid"'","message":{"role":"user","content":"ack"}}'
+    IFS= read -r held
+    ;;
   *wait-in-background*)
     until [ -f .context/reply-now ]; do sleep 0.05; done
     echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"bg-1","task_type":"local_bash"}]}'

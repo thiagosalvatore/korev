@@ -234,6 +234,7 @@ export function UserMessage({
       ) : null}
       <MessageAttachments plans={plans} files={files} sessionId={sessionId} />
       {item.queued ? <Text style={styles.dim}>Queued</Text> : null}
+      {item.unread ? <Text style={styles.dim}>Not read yet</Text> : null}
     </Pressable>
   );
 }

@@ -442,9 +442,10 @@ export function reconcileDefaultModels(
   return reconciled;
 }
 
-export function claudeUserMessage(text: string): string {
+export function claudeUserMessage(text: string, uuid?: string): string {
   return JSON.stringify({
     type: 'user',
+    uuid,
     message: { role: 'user', content: text },
   });
 }

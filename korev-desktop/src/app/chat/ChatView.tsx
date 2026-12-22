@@ -82,6 +82,7 @@ const EXPLAINER_TABS = [
   { id: 'chat', label: 'Chat', icon: 'message-square' as const },
 ];
 const EXPLAINER_PLACEHOLDER = 'Ask a question about this change';
+const SEND_AT_ONCE_HINT = 'Sent to the agent at once';
 const PLAN_FEEDBACK_HINT = 'Sends feedback on the plan';
 const QUESTION_REPLY_SEND_HINT = 'Answers the question';
 const SWITCH_REPLAYS_CHAT =
@@ -194,6 +195,7 @@ export function ChatView({
   const explainerItems = useTranscript(explained?.id ?? session.id);
   const { queued, sent } = splitQueued(items ?? []);
   const running = state.runningSessions.includes(session.id);
+  const onlyWaitsInBackground = running && sent.at(-1)?.kind === 'result';
   const comments = useUi((ui) =>
     workspace
       ? (ui.workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI).comments
@@ -276,6 +278,7 @@ export function ChatView({
   function composerSendHint() {
     if (reviewingPlan) return PLAN_FEEDBACK_HINT;
     if (question) return QUESTION_REPLY_SEND_HINT;
+    if (onlyWaitsInBackground) return SEND_AT_ONCE_HINT;
     if (running && state.settings.queueWhileRunning) return QUEUED_HINT;
     return undefined;
   }
