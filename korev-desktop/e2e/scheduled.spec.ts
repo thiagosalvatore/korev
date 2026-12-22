@@ -35,6 +35,9 @@ test('schedules a mission, runs it now, and changes and deletes the schedule', a
     await snapEverySize(window, '71-schedule-repositories');
     await dialog.getByRole('checkbox', { name: 'acme' }).check();
     await dialog.getByText('What should it do?').click();
+    await dialog.getByRole('button', { name: /^Team: / }).click();
+    await snapEverySize(window, '74-schedule-team');
+    await dialog.getByRole('menuitemradio', { name: 'One agent' }).click();
     await dialog.getByRole('tab', { name: 'At set times' }).click();
     await snapEverySize(window, '72-schedule');
     await dialog.getByRole('button', { name: 'Schedule it' }).click();
