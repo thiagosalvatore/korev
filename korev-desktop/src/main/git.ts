@@ -423,7 +423,7 @@ export async function currentBranch(git: Git, worktree: string) {
   return (await git.tryRun(worktree, ['branch', '--show-current']))?.trim();
 }
 
-async function mergeBase(git: Git, worktree: string, base: string) {
+export async function mergeBase(git: Git, worktree: string, base: string) {
   for (const candidate of [`origin/${base}`, base]) {
     const sha = await git.tryRun(worktree, ['merge-base', 'HEAD', candidate]);
     if (sha?.trim()) return sha.trim();

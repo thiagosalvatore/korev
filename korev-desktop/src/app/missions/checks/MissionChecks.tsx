@@ -6,6 +6,11 @@ import {
   LoadingRing,
   type IconName,
 } from '../../../design-system';
+import {
+  ASK_FOR_BETTER_TEST,
+  FAILS_WITHOUT_FIX,
+  PASSES_WITHOUT_FIX,
+} from '../../../shared/bug-fix';
 import { modelLabel } from '../../../shared/format';
 import { missionTeam, type Mission } from '../../../shared/missions';
 import {
@@ -161,6 +166,50 @@ function CheckOutput({
   );
 }
 
+function couldNotTell({ name, state }: CheckRun): boolean {
+  return name === FAILS_WITHOUT_FIX && state === 'cancelled';
+}
+
+function runDetail(run: CheckRun): string {
+  if (couldNotTell(run)) return 'could not tell';
+  if (run.name === FAILS_WITHOUT_FIX && run.state === 'passed')
+    return 'confirmed';
+  return RUN_DETAILS[run.state];
+}
+
+async function askForBetterTest({
+  sessions,
+  workflow,
+}: Workspace): Promise<Result> {
+  const builder =
+    sessions.find(({ id }) => id === workflow?.builderSessionId) ?? sessions[0];
+  if (!builder) return { ok: false, message: 'This mission has no chat' };
+  const { agent, model, effort, fast, claudeAccount } = builder;
+  return api.send(builder.id, {
+    text: ASK_FOR_BETTER_TEST,
+    agent,
+    model,
+    effort,
+    fast,
+    claudeAccount,
+    planMode: false,
+  });
+}
+
+function WeakTest({ isBusy, onAsk }: { isBusy: boolean; onAsk: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 py-2">
+      <p className="m-0 min-w-0 flex-1 basis-60 text-sm text-fg-2">
+        It may not test this bug. This is only a warning, so you can still
+        merge.
+      </p>
+      <Button size="sm" variant="secondary" disabled={isBusy} onClick={onAsk}>
+        Ask for a better test
+      </Button>
+    </div>
+  );
+}
+
 function whatHappensNext(workspace: Workspace, attempts: number) {
   const { workflow } = workspace;
   if (!workflow) return null;
@@ -250,11 +299,17 @@ function ChecksSection({
     >
       {runs.map((run) => (
         <div key={run.id}>
-          <Row mark={run.state} detail={RUN_DETAILS[run.state]}>
+          <Row mark={run.state} detail={runDetail(run)}>
             <span title={run.command}>{run.name}</span>
           </Row>
-          {run.state === 'failed' ? (
+          {run.state === 'failed' || couldNotTell(run) ? (
             <CheckOutput workspaceId={workspace.id} run={run} />
+          ) : null}
+          {run.name === PASSES_WITHOUT_FIX ? (
+            <WeakTest
+              isBusy={isBusy}
+              onAsk={() => void start(askForBetterTest(workspace))}
+            />
           ) : null}
         </div>
       ))}

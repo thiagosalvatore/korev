@@ -61,6 +61,7 @@ import {
   userSlug,
 } from './git';
 import { askWorktreePath } from './ask-worktrees';
+import { baseWorktreePath } from './base-worktree';
 import { claudeAccountEnv } from './claude-accounts';
 import { signingEnv, signingKey } from './commit-signing';
 import { DEFAULT_SHELL } from './login-path';
@@ -625,7 +626,11 @@ function failCreation(
   ctx.creationRetries.set(workspace.id, retry);
 }
 
-async function copyLocalFiles(ctx: Context, repo: Repo, workspace: Workspace) {
+export async function copyLocalFiles(
+  ctx: Context,
+  repo: Repo,
+  workspace: Workspace,
+) {
   const config = await repoConfig(ctx, repo);
   const patterns = await includePatterns(repo.path, config.fileIncludeGlobs);
   await copyIncludedFiles(ctx.git, repo.path, workspace.path, patterns).catch(
@@ -1348,6 +1353,7 @@ async function untrackedWorktrees(
     [
       repo.path,
       askWorktreePath(ctx.store.state.settings.workspacesRoot, repo),
+      baseWorktreePath(ctx.store.state.settings.workspacesRoot, repo),
       ...ctx.store.state.workspaces.map((other) => other.path),
     ].map(realPath),
   );

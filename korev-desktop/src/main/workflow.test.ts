@@ -106,9 +106,11 @@ function setup() {
           checkResults.shift() ?? { kind: 'passed' },
       ),
       cancel: vi.fn(),
+      runWithoutFix: vi.fn(async () => undefined),
       output: vi.fn(async () => 'saved output'),
     },
     hasChanges: vi.fn(async () => true),
+    fixesBug: vi.fn(async () => false),
     whyOtherCode: vi.fn(async (): Promise<string | null> => null),
     taskChecked: vi.fn(
       async (_workspace: Workspace, problem: string | null) => {
@@ -460,6 +462,21 @@ describe('a mission with a team', () => {
     armWorkflow(t.workspace, 'builder');
     return t;
   }
+
+  it('runs the new test without the fix, only after the checks of a bug fix pass', async () => {
+    const t = setupTeam();
+    await t.finishTurn('builder', turn());
+    expect(t.host.checks.runWithoutFix).not.toHaveBeenCalled();
+
+    t.host.fixesBug.mockResolvedValue(true);
+    t.checkResults.push(failing());
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    expect(t.host.checks.runWithoutFix).not.toHaveBeenCalled();
+    await t.finishTurn('builder', turn());
+    expect(t.host.checks.runWithoutFix).toHaveBeenCalledTimes(1);
+    expect(t.workspace.workflow?.reason?.code).toBe('clean');
+  });
 
   it('runs the checks without a review when the team has none', async () => {
     const t = setupTeam();
