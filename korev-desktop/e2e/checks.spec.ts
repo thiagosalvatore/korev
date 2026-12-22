@@ -186,7 +186,7 @@ test('completes a task only after its agent fixed the check that failed', async 
     await tasks.getByRole('button', { name: /notes/ }).click();
     await window.getByRole('tab', { name: 'Checks' }).click();
     const done = window.getByRole('region', { name: '3. Done when' });
-    await expect(done.getByText('the agent says this is done')).toBeVisible();
+    await expect(done.getByText(/the task is completed/)).toBeVisible();
     const ran = window.getByRole('region', { name: '1. Checks' });
     await expect(ran.getByText('passed')).toBeVisible();
     await waitForAgentsToFinish(window);

@@ -15,6 +15,7 @@ import { modelLabel } from '../../../shared/format';
 import { missionTeam, type Mission } from '../../../shared/missions';
 import {
   MAX_REVIEW_ROUNDS,
+  taskIsFinished,
   type AppState,
   type CheckRun,
   type CheckRunState,
@@ -52,6 +53,8 @@ const MARKS: Record<Exclude<Mark, 'running'>, [IconName, string]> = {
   cancelled: ['circle-stop', 'text-fg-3'],
   waiting: ['circle-dot', 'text-fg-3'],
 };
+
+const TASK_COMPLETED = 'the task is completed, but Korev does not check this';
 
 const RUN_DETAILS: Record<CheckRunState, string> = {
   running: 'running',
@@ -386,9 +389,10 @@ function DoneWhenSection({
   state: AppState;
   workspace: Workspace;
 }) {
-  const task = state.runs
+  const tasks = state.runs
     .flatMap((run) => run.tasks)
-    .findLast(({ workspaceId }) => workspaceId === workspace.id);
+    .filter(({ workspaceId }) => workspaceId === workspace.id);
+  const task = tasks.find((one) => !taskIsFinished(one)) ?? tasks.at(-1);
   if (!task?.doneWhen?.length) return null;
   const isDone = task.status === 'completed';
   return (
@@ -397,7 +401,7 @@ function DoneWhenSection({
         <Row
           key={item}
           mark={isDone ? 'passed' : 'waiting'}
-          detail={isDone ? 'the agent says this is done' : undefined}
+          detail={isDone ? TASK_COMPLETED : undefined}
         >
           {item}
         </Row>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -87,34 +87,22 @@ function CheckRow({
   repo,
   check,
   readOnly,
+  trying,
+  tried,
+  onTry,
   onChange,
   onRemove,
 }: {
   repo: Repo;
   check: RepoCheck;
   readOnly: boolean;
+  trying: string | null;
+  tried: TriedCheck | undefined;
+  onTry: () => void;
   onChange: (check: RepoCheck) => void;
   onRemove: () => void;
 }) {
-  const [trying, setTrying] = useState<string | null>(null);
-  const [tried, setTried] = useState<(TriedCheck & { run: string }) | null>(
-    null,
-  );
-
-  const tryIt = async () => {
-    const { run } = check;
-    setTrying(run);
-    setTried(null);
-    const result = await api.tryCheck(repo.id, check).catch(
-      (error): TriedCheck => ({
-        state: 'not-finished',
-        output: errorText(error),
-      }),
-    );
-    setTrying(null);
-    setTried(result && { ...result, run });
-  };
-
+  const isTrying = trying === check.run;
   return (
     <li className="border-b border-border-1">
       <div className={ROW}>
@@ -141,7 +129,7 @@ function CheckRow({
           }
         />
         <span className="flex items-center justify-end">
-          {trying ? (
+          {isTrying ? (
             <>
               <LoadingRing size={14} className="mx-1.5 text-accent-text" />
               <IconButton
@@ -156,10 +144,11 @@ function CheckRow({
               icon="play"
               size="sm"
               label={`Try ${check.name} on the main branch`}
-              onClick={() => void tryIt()}
+              disabled={trying !== null}
+              onClick={onTry}
             />
           )}
-          {readOnly || trying ? null : (
+          {readOnly || isTrying ? null : (
             <IconButton
               icon="x"
               size="sm"
@@ -169,9 +158,7 @@ function CheckRow({
           )}
         </span>
       </div>
-      {tried?.run === check.run ? (
-        <TryResult name={check.name} tried={tried} />
-      ) : null}
+      {tried ? <TryResult name={check.name} tried={tried} /> : null}
     </li>
   );
 }
@@ -325,6 +312,32 @@ function AddChecks({
   );
 }
 
+function useTries(repo: Repo, checks: RepoCheck[]) {
+  const [trying, setTrying] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, TriedCheck | null>>({});
+  const isShown = checks.some(({ run }) => run === trying);
+  useEffect(() => {
+    if (!isShown) return;
+    return () => void api.stopTry(repo.id);
+  }, [isShown, repo.id]);
+
+  const tryCheck = async (check: RepoCheck, saved: Promise<unknown>) => {
+    const { run } = check;
+    setTrying(run);
+    setResults((before) => ({ ...before, [run]: null }));
+    await saved;
+    const result = await api.tryCheck(repo.id, check).catch(
+      (error): TriedCheck => ({
+        state: 'not-finished',
+        output: errorText(error),
+      }),
+    );
+    setTrying(null);
+    setResults((before) => ({ ...before, [run]: result }));
+  };
+  return { trying, results, tryCheck };
+}
+
 function ChecksTable({
   repo,
   view,
@@ -342,13 +355,17 @@ function ChecksTable({
   }
   const readOnly = isReadOnly(view);
   const layer = view.sources.checks;
+  const { trying, results, tryCheck } = useTries(repo, checks);
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
 
   const save = async (next: RepoCheck[]) => {
     setChecks(next);
     const target = layer === SHARED_LAYER ? 'file' : 'app';
-    const result = await settled(
+    const saving = settled(
       api.saveRepoSettings(repo.id, { checks: next }, target),
     );
+    lastSave.current = saving;
+    const result = await saving;
     reload();
     return reportFailure(result);
   };
@@ -363,6 +380,9 @@ function ChecksTable({
               repo={repo}
               check={check}
               readOnly={readOnly}
+              trying={trying}
+              tried={results[check.run] ?? undefined}
+              onTry={() => void tryCheck(check, lastSave.current)}
               onChange={(changed) => void save(checks.with(index, changed))}
               onRemove={() => void save(checks.toSpliced(index, 1))}
             />

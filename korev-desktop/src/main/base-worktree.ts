@@ -16,16 +16,12 @@ import {
   startPoint,
   type Git,
 } from './git';
-import { allocatePort } from './workspace-setup';
-import {
-  activeWorkspaces,
-  copyLocalFiles,
-  repoConfig,
-  scriptEnv,
-} from './workspaces';
+import { FIRST_PORT, PORTS_PER_WORKSPACE } from './workspace-setup';
+import { copyLocalFiles, repoConfig, scriptEnv } from './workspaces';
 
 const BASE_WORKTREE_DIR = '.base';
 const SETUP_RECORD = 'setup-done.json';
+const REPO_REMOVED = 'This repository was removed.';
 const NO_COMMITS = 'The main branch has no commits yet.';
 const STATUS_CODE_CHARS = 3;
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null'];
@@ -52,12 +48,14 @@ export function baseWorktreePath(workspacesRoot: string, repo: Repo): string {
 }
 
 const lastUse = new Map<string, Promise<unknown>>();
+const removed = new Set<string>();
 
-function inTurn<T>(
+async function inTurn<T>(
   worktree: string,
   signal: AbortSignal,
   use: () => Promise<T>,
 ): Promise<T> {
+  signal.throwIfAborted();
   const previous = lastUse.get(worktree) ?? Promise.resolve();
   const aborted = new Promise<void>((resolve) =>
     signal.addEventListener('abort', () => resolve(), { once: true }),
@@ -110,12 +108,16 @@ async function removeOldTests(git: Git, worktree: string, newest: string) {
       await rm(path.join(worktree, file), { force: true });
 }
 
+function basePort(ctx: Context, repo: Repo): number {
+  const index = ctx.store.state.repos.findIndex(({ id }) => id === repo.id);
+  return FIRST_PORT - PORTS_PER_WORKSPACE * (index + 1);
+}
+
 function baseWorkspace(ctx: Context, repo: Repo, from: Workspace): Workspace {
   const { workspacesRoot } = ctx.store.state.settings;
   const worktree = baseWorktreePath(workspacesRoot, repo);
   const name = `${path.basename(path.dirname(worktree))}-base`;
-  const port = allocatePort(activeWorkspaces(ctx).map((ws) => ws.port));
-  return { ...from, name, port, path: worktree };
+  return { ...from, name, port: basePort(ctx, repo), path: worktree };
 }
 
 async function baseEnv(
@@ -185,6 +187,7 @@ export function withBaseWorktree<T>(
   const base = baseWorkspace(ctx, repo, workspace);
   return inTurn(base.path, signal, async () => {
     signal.throwIfAborted();
+    if (removed.has(base.path)) throw new Error(REPO_REMOVED);
     await checkOut(ctx.git, repo, base.path, commit);
     const env = await baseEnv(ctx, repo, base, signal);
     const run = async (command: string) => {
@@ -249,10 +252,12 @@ export async function tryOnMainBranch(
 export async function removeBaseWorktree(ctx: Context, repo: Repo) {
   const base = baseWorkspace(ctx, repo, withoutMission(repo));
   await inTurn(base.path, new AbortController().signal, async () => {
-    if (!existsSync(base.path)) return;
-    await undoSetup(ctx, repo, base).catch((error) =>
-      console.warn(`[checks] ${repo.name}: ${error}`),
-    );
-    await removeWorktree(ctx.git, repo.path, base.path);
+    if (existsSync(base.path)) {
+      await undoSetup(ctx, repo, base).catch((error) =>
+        console.warn(`[checks] ${repo.name}: ${error}`),
+      );
+      await removeWorktree(ctx.git, repo.path, base.path);
+    }
+    removed.add(base.path);
   });
 }

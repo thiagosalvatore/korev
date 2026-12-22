@@ -27,6 +27,8 @@ import { scriptEnv } from './workspaces';
 
 const SAVED_OUTPUT_CHARS = 200_000;
 const OUTPUT_DIR = 'check-output';
+const STOPPED_FOR_A_MISSION =
+  'Korev stopped this command, because the check of a mission needed the main branch. Try it again later.';
 
 export interface FailedCheck {
   command: string;
@@ -50,7 +52,13 @@ export interface CheckRuns {
 }
 
 function notFinished(output: string): TriedCheck {
-  return { state: 'not-finished', output };
+  return { state: 'not-finished', output: output.slice(-SAVED_OUTPUT_CHARS) };
+}
+
+function stoppedTry(signal: AbortSignal): TriedCheck | null {
+  return signal.reason === STOPPED_FOR_A_MISSION
+    ? notFinished(STOPPED_FOR_A_MISSION)
+    : null;
 }
 
 export function createCheckRuns(ctx: Context): CheckRuns {
@@ -196,6 +204,7 @@ export function createCheckRuns(ctx: Context): CheckRuns {
   ) {
     const tests = await newTestsOfFix(ctx, workspace);
     if (!tests.length || signal.aborted) return;
+    active.get(workspace.repoId)?.abort(STOPPED_FOR_A_MISSION);
     const commands = checks.map((check) => check.run);
     const started = startRun(
       workspace,
@@ -228,15 +237,17 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     signal: AbortSignal,
   ): Promise<TriedCheck | null> {
     const approved = await requireApproved(ctx, repo, run, { name, signal });
-    if (signal.aborted) return null;
+    if (signal.aborted) return stoppedTry(signal);
     if (!approved.ok) return notFinished(approved.message);
     try {
       const outcome = await tryOnMainBranch(ctx, repo, run, signal);
+      if (!outcome.finished) return notFinished(outcome.output);
       const output = outcome.output.slice(-SAVED_OUTPUT_CHARS);
-      if (!outcome.finished) return notFinished(output);
       return { state: outcome.passed ? 'passed' : 'failed', output };
     } catch (error) {
-      return signal.aborted ? null : notFinished(errorMessage(error));
+      return signal.aborted
+        ? stoppedTry(signal)
+        : notFinished(errorMessage(error));
     }
   }
 
@@ -270,7 +281,6 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     async runWithoutFix(workspace, checks) {
       const commands = testChecks(checks);
       if (!commands.length) return;
-      active.get(workspace.repoId)?.abort();
       await alone(workspace.id, (signal) =>
         runWithoutFix(workspace, commands, signal),
       ).catch((error) =>

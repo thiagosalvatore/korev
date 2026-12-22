@@ -155,8 +155,17 @@ describe('the checks of a mission', () => {
       { workspaceId: 'ws', status: 'completed', doneWhen },
     ]);
     await screen.findByText('Every invoice is exported');
-    expect(row('Every invoice is exported')).toContain('the agent says');
+    expect(row('Every invoice is exported')).toContain('the task is completed');
     expect(screen.queryByText('Not this one')).toBeNull();
+  });
+
+  it('shows the task that still runs when its workspace had others', async () => {
+    show([], undefined, [], autoTeam(SETTINGS), [
+      { workspaceId: 'ws', status: 'dispatched', doneWhen: ['Open'] },
+      { workspaceId: 'ws', status: 'completed', doneWhen: ['Old'] },
+    ]);
+    expect(await screen.findByText('Open')).toBeTruthy();
+    expect(screen.queryByText('Old')).toBeNull();
   });
 
   it('says so when the team does not run the checks', async () => {
