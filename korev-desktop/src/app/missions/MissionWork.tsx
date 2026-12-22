@@ -26,12 +26,14 @@ import {
 import { extraTabLabel, TAB_ICONS, WorktreePending } from '../WorkspaceView';
 import { XTerm } from '../XTerm';
 import { ChangesTab } from './ChangesTab';
+import { ChecksTab } from './ChecksTab';
 import { ClosableTabs, type ClosableTab } from './ClosableTabs';
 import { MissionChat } from './MissionChat';
 import {
   AGENT_CHAT_TAB,
   CHANGES_TAB,
-  openMission,
+  CHECKS_TAB,
+  openTasks,
   PREVIEW_TAB,
   TERMINAL_TAB,
 } from './navigation';
@@ -39,6 +41,7 @@ import { PreviewTab } from './PreviewTab';
 
 const FIXED_TABS: ClosableTab[] = [
   { key: CHANGES_TAB, label: 'Changes' },
+  { key: CHECKS_TAB, label: 'Checks' },
   { key: PREVIEW_TAB, label: 'Preview' },
   { key: TERMINAL_TAB, label: 'Terminal' },
 ];
@@ -52,12 +55,21 @@ interface WorkProps {
 
 function fixedTabs({ state, workspace, isWorker }: WorkProps): ClosableTab[] {
   if (workspace.archivedAt) return isWorker ? [AGENT_CHAT] : [];
-  const [changes, ...others] = FIXED_TABS.map((tab) =>
-    tab.key === TERMINAL_TAB && state.runtime[workspace.id]?.setupError
-      ? { ...tab, problem: 'Setup failed' }
-      : tab,
-  );
-  return isWorker ? [changes, AGENT_CHAT, ...others] : [changes, ...others];
+  const problems: Record<string, string | undefined> = {
+    [CHECKS_TAB]: workspace.checkRuns?.some((run) => run.state === 'failed')
+      ? 'A check failed'
+      : undefined,
+    [TERMINAL_TAB]: state.runtime[workspace.id]?.setupError
+      ? 'Setup failed'
+      : undefined,
+  };
+  const [changes, checks, ...others] = FIXED_TABS.map((tab) => ({
+    ...tab,
+    problem: problems[tab.key],
+  }));
+  return isWorker
+    ? [changes, checks, AGENT_CHAT, ...others]
+    : [changes, checks, ...others];
 }
 
 function closableTabs(workspace: Workspace, extraTabs: MainTab[]) {
@@ -159,14 +171,16 @@ function PrLink({
   );
 }
 
-function WorkerHeader({
+function TaskHeader({
   state,
   mission,
   workspace,
+  isWorker,
 }: {
   state: AppState;
   mission: Mission;
   workspace: Workspace;
+  isWorker: boolean;
 }) {
   const task = mission.tasks.find(
     (entry) => entry.workspaceId === workspace.id,
@@ -177,12 +191,13 @@ function WorkerHeader({
         size="sm"
         variant="ghost"
         icon="arrow-left"
-        onClick={() => openMission(mission.id)}
+        onClick={() => openTasks(mission.id)}
       >
         All tasks
       </Button>
       <h2 className="m-0 min-w-0 truncate text-sm font-semibold text-fg-1">
-        {task?.title ?? workspaceLabel(workspace)}
+        {task?.title ??
+          (isWorker ? workspaceLabel(workspace) : 'Work of the lead')}
       </h2>
       <PrLink state={state} workspace={workspace} />
     </div>
@@ -194,22 +209,33 @@ export function MissionWork(props: WorkProps & { mission: Mission }) {
   const ui = useUi(
     (value) => value.workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI,
   );
+  const hasTasks = mission.tasks.length > 0;
   const [first] = useState(() => firstTab(props));
+  const header = hasTasks ? (
+    <TaskHeader
+      state={state}
+      mission={mission}
+      workspace={workspace}
+      isWorker={isWorker}
+    />
+  ) : null;
   const runtime = state.runtime[workspace.id];
   if (runtime && !hasWorktree(runtime))
-    return isWorker ? (
+    return (
       <>
-        <WorkerHeader state={state} mission={mission} workspace={workspace} />
-        <WorktreePending
-          state={state}
-          workspace={workspace}
-          runtime={runtime}
-        />
+        {header}
+        {isWorker ? (
+          <WorktreePending
+            state={state}
+            workspace={workspace}
+            runtime={runtime}
+          />
+        ) : (
+          <p className="m-0 p-5 text-sm text-fg-3">
+            The work shows here when its folder is ready.
+          </p>
+        )}
       </>
-    ) : (
-      <p className="m-0 p-5 text-sm text-fg-3">
-        The work shows here when its folder is ready.
-      </p>
     );
   const open = workspace.archivedAt ? [] : ui.extraTabs;
   const tabs = [...fixedTabs(props), ...closableTabs(workspace, open)];
@@ -220,9 +246,7 @@ export function MissionWork(props: WorkProps & { mission: Mission }) {
   const changes = open.find((tab) => tabKey(tab) === CHANGES_TAB);
   return (
     <>
-      {isWorker ? (
-        <WorkerHeader state={state} mission={mission} workspace={workspace} />
-      ) : null}
+      {header}
       <ClosableTabs
         label="Work"
         tabs={tabs}
@@ -231,7 +255,7 @@ export function MissionWork(props: WorkProps & { mission: Mission }) {
           updateWorkspaceUi(workspace.id, () => ({ workKey }))
         }
       >
-        {isWorker ? null : (
+        {hasTasks ? null : (
           <span className="flex items-center pr-2 pl-3">
             <PrLink state={state} workspace={workspace} />
           </span>
@@ -243,6 +267,9 @@ export function MissionWork(props: WorkProps & { mission: Mission }) {
           workspace={workspace}
           diffTab={changes?.kind === 'diff' ? changes : undefined}
         />
+      ) : null}
+      {selected === CHECKS_TAB ? (
+        <ChecksTab state={state} mission={mission} workspace={workspace} />
       ) : null}
       {selected === AGENT_CHAT_TAB ? (
         <MissionChat

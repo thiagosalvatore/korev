@@ -14,7 +14,12 @@ import { openDiff, selectWorkspace, sendDiffComments } from '../actions';
 import { getUi, resetUiForTests, setUi, updateWorkspaceUi } from '../ui-store';
 import { runCommand } from '../useCommands';
 import { MissionsApp } from './MissionsApp';
-import { AGENT_CHAT_TAB, openWork, TERMINAL_TAB } from './navigation';
+import {
+  AGENT_CHAT_TAB,
+  openTasks,
+  openWork,
+  TERMINAL_TAB,
+} from './navigation';
 
 vi.mock('../XTerm', () => ({ XTerm: () => null }));
 
@@ -343,6 +348,23 @@ describe('commands on a mission', () => {
 
     runCommand(two, 'close-tab');
     expect(call).toHaveBeenCalledWith('closeSession', ['two', 'a']);
+  });
+
+  it('leave the hidden tabs of the lead alone while the tasks show', () => {
+    updateWorkspaceUi('lead', () => ({
+      extraTabs: [{ kind: 'terminal', id: 't', preset: 'shell' }],
+      workKey: 'terminal:t',
+    }));
+    openTasks('lead');
+    render(<MissionsApp state={ledByRun} />);
+    runCommand(ledByRun, 'close-tab');
+    expect(getUi().workspaces.lead.extraTabs).toHaveLength(1);
+    expect(getUi().workHidden).toBe(true);
+
+    updateWorkspaceUi('lead', () => ({ workKey: TERMINAL_TAB }));
+    openTasks('lead');
+    runCommand(ledByRun, 'toggle-terminal');
+    expect(getUi().workspaces.lead.workKey).toBe(TERMINAL_TAB);
   });
 
   it('bring back a hidden terminal', () => {

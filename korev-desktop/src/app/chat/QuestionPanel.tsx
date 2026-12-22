@@ -75,7 +75,7 @@ export function QuestionPanel({
     <div
       role="group"
       aria-label={TITLE}
-      className="mb-2 max-h-[45vh] overflow-auto rounded-xl border border-warning/40 bg-raised p-3.5 shadow-1"
+      className="mb-2 max-h-[45cqh] overflow-auto rounded-xl border border-warning/40 bg-raised p-3.5 shadow-1"
     >
       <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-fg-1">
         <Icon

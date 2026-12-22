@@ -26,6 +26,7 @@ export interface PermissionCardProps {
   item: PermissionItem;
   laneRepos?: LaneRepo[];
   awayFromChat?: boolean;
+  autoFocus?: boolean;
   onRespond(response: PermissionResponse): void;
   onHandoff?(): void;
 }
@@ -101,7 +102,12 @@ function Shell({
   );
 }
 
-function ToolApproval({ item, awayFromChat, onRespond }: PermissionCardProps) {
+function ToolApproval({
+  item,
+  awayFromChat,
+  autoFocus = !awayFromChat,
+  onRespond,
+}: PermissionCardProps) {
   return (
     <Shell title={`Allow ${item.tool}?`} icon="shield-question">
       {item.detail ? (
@@ -113,7 +119,7 @@ function ToolApproval({ item, awayFromChat, onRespond }: PermissionCardProps) {
         <Button
           size="sm"
           variant="primary"
-          autoFocus={!awayFromChat}
+          autoFocus={autoFocus}
           onClick={() => onRespond({ allow: true })}
         >
           Allow
