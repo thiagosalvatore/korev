@@ -97,6 +97,7 @@ export interface KorevApi {
     repoIds: string[],
     task: SendOptions | null,
     source?: WorkspaceSource,
+    team?: string,
   ): Promise<Result<Workspace[]>>;
   openPrAsWorkspace(
     workspaceId: string,
@@ -148,6 +149,8 @@ export interface KorevApi {
   ): Promise<Result>;
   resolveGate(runId: string, gateId: string, choice: string): Promise<Result>;
   archiveWorkspace(workspaceId: string): Promise<Result>;
+  archiveMission(workspaceIds: string[]): Promise<Result>;
+  restoreMission(workspaceIds: string[]): Promise<Result>;
   retryWorkspace(workspaceId: string): Promise<Result>;
   restoreWorkspace(workspaceId: string): Promise<Result>;
   deleteWorkspace(workspaceId: string): Promise<void>;
@@ -166,7 +169,7 @@ export interface KorevApi {
   ): Promise<void>;
   deleteAutomation(automationId: string): Promise<void>;
   runAutomation(automationId: string): Promise<Result<string>>;
-  startFromAsk(askChatId: string): Promise<Result<Workspace[]>>;
+  startFromAsk(askChatId: string, team?: string): Promise<Result<Workspace[]>>;
   newSession(workspaceId: string, agent: AgentKind): Promise<ChatSession>;
   closeSession(workspaceId: string, sessionId: string): Promise<void>;
   updateSession(
@@ -310,6 +313,8 @@ export const REMOTE_METHODS = [
   'deleteWorkspaceFolder',
   'moveWorkspace',
   'archiveWorkspace',
+  'archiveMission',
+  'restoreMission',
   'retryWorkspace',
   'restoreWorkspace',
   'deleteWorkspace',

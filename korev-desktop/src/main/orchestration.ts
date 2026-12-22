@@ -112,6 +112,7 @@ export interface Orchestration {
   runCli(call: CliCall): Promise<CliReply>;
   turnFinished(sessionId: string): Promise<void>;
   workspaceArchived(workspaceId: string): Promise<void>;
+  interruptTasks(workspaceIds: string[]): void;
   resumeRun(runId: string): Promise<Result>;
   resumeTask(runId: string, taskId: string): Promise<Result>;
   answerQuestion(
@@ -1006,6 +1007,14 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         }
       }
     },
+    interruptTasks(workspaceIds) {
+      for (const task of runs().flatMap((run) => run.tasks)) {
+        if (!taskIsRunning(task) || !task.workspaceId) continue;
+        if (workspaceIds.includes(task.workspaceId))
+          task.status = 'interrupted';
+      }
+      saveAndEmit();
+    },
     async answerQuestion(runId, questionId, text) {
       const run = findRun(runId);
       if (!run) return { ok: false, message: 'Run not found' };
@@ -1038,6 +1047,11 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       const task = run?.tasks.find((entry) => entry.id === taskId);
       if (!run || task?.status !== 'interrupted' || !task.sessionId)
         return { ok: false, message: 'This task is not interrupted' };
+      const worksIn = ctx.store.state.workspaces.find(
+        (workspace) => workspace.id === task.workspaceId,
+      );
+      if (worksIn?.archivedAt)
+        return { ok: false, message: 'Its workspace is archived' };
       task.status = 'dispatched';
       return deliver(
         run,

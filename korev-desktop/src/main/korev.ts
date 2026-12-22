@@ -63,7 +63,7 @@ import type { Dictation } from './dictation';
 import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
-import type { TeamAgent } from '../shared/teams';
+import { REVIEWER_ROLE, type TeamAgent } from '../shared/teams';
 import { createCheckRuns } from './check-runs';
 import {
   coordinatesLanes,
@@ -104,6 +104,7 @@ import {
   branchExists,
   changedFiles,
   cloneRepo,
+  CONTEXT_DIR,
   createGit,
   defaultBranch,
   fileDiff,
@@ -161,6 +162,7 @@ import { createAppCommands } from './app-commands';
 import { createSpotlight } from './spotlight';
 import { repoFavicon } from './repo-icon';
 import { ATTACHMENTS_DIR, attachmentsDir, openStore } from './store';
+import { leadTask, pickTeam, type MissionChoices } from './mission-team';
 import { listTeams } from './team-files';
 import { createTerminals, type SpawnPty } from './terminals';
 import { isNewer, type Release } from './updates';
@@ -204,7 +206,6 @@ const SECOND_MS = 1000;
 const PR_CLOCK_SKEW_MS = 60_000;
 const FILE_MAX_BYTES = 1_000_000;
 const IMAGE_MAX_BYTES = 10_000_000;
-const CONTEXT_DIR = '.context';
 const HIDDEN_PREFIX = '.';
 const BUILTIN_COMMANDS = ['compact', 'review', 'init'];
 const IMPLEMENT_PLAN_TASK = 'Implement your part of the plan below.';
@@ -501,7 +502,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       deps.keepAwake(
         store.state.settings.keepAwake && ctx.runningSessions.size > 0,
       );
-      if (startsQueuedTasks) unattendedQueue.startWaiting();
+      if (startsQueuedTasks) ctx.background(unattendedQueue.startWaiting());
     },
     background(task) {
       backgroundTasks.add(task);
@@ -522,9 +523,28 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
   };
   await approveExistingCommands(ctx);
+
+  async function startMission(
+    repoIds: string[],
+    task: SendOptions,
+    source: WorkspaceSource | undefined,
+    { team: chosen, ...choices }: MissionChoices,
+  ): Promise<Result<Workspace[]>> {
+    const team = await pickTeam(ctx, chosen, repoIds);
+    if (!team.ok) return team;
+    return createWorkspaces(
+      ctx,
+      repoIds,
+      leadTask(ctx, task, team.value, choices),
+      chats.send,
+      null,
+      source,
+      team.value,
+    );
+  }
+
   const unattendedQueue = createUnattendedQueue(ctx, {
-    createWorkspaces: (repoIds, task, source) =>
-      createWorkspaces(ctx, repoIds, task, chats.send, null, source),
+    createWorkspaces: startMission,
   });
   const chats = createChats(
     ctx,
@@ -573,8 +593,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     isRunning: (sessionId) => chats.isRunning(sessionId),
     addAskChat,
     deleteAskChat,
-    createWorkspaces: (repoIds, task, source) =>
-      createWorkspaces(ctx, repoIds, task, chats.send, null, source),
+    createWorkspaces: startMission,
     queueUnattended: (task) => unattendedQueue.add([task]),
   });
   const spotlight = createSpotlight(
@@ -601,10 +620,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     chats.stopWorkspace(workspace);
   }
 
-  async function archive(workspaceId: string) {
+  async function archive(
+    workspaceId: string,
+    stopWork: (workspace: Workspace) => void = stopWorkspace,
+  ) {
     if (missionMerges.isRunning(workspaceId)) return fail(MERGE_IS_RUNNING);
     await spotlight.disableForWorkspace(workspaceId);
-    const archived = await archiveWorkspace(ctx, workspaceId, stopWorkspace);
+    const archived = await archiveWorkspace(ctx, workspaceId, stopWork);
     if (!archived.ok) return archived;
     await orchestration.workspaceArchived(workspaceId);
     await archiveFinishedCoordinator(ctx.workspace(workspaceId));
@@ -625,6 +647,63 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       .then((script) => (script.ok ? archiveLater() : undefined));
     ctx.background(answered.catch(() => undefined));
     return true;
+  }
+
+  function stopMissionWork(workspace: Workspace) {
+    orchestration.interruptTasks([workspace.id]);
+    stopWorkspace(workspace);
+  }
+
+  function coordinates({ id }: Workspace): boolean {
+    return ctx.store.state.runs.some(
+      (run) => run.coordinatorWorkspaceId === id,
+    );
+  }
+
+  function worksForRun({ id }: Workspace): boolean {
+    return ctx.store.state.runs.some((run) =>
+      run.tasks.some((task) => task.workspaceId === id),
+    );
+  }
+
+  async function archiveMission(workspaceIds: string[]): Promise<Result> {
+    const open = workspaceIds
+      .map((id) => ctx.workspace(id))
+      .filter((workspace) => !workspace.archivedAt);
+    const coordinatorsLast = open
+      .toReversed()
+      .sort((a, b) => Number(coordinates(a)) - Number(coordinates(b)));
+    let result: Result = ok(undefined);
+    for (const { id } of coordinatorsLast) {
+      result = await archive(id, stopMissionWork);
+      if (!result.ok) break;
+    }
+    for (const workspace of open)
+      if (workspace.archivedAt) workspace.archivedWithMission = true;
+    saveAndEmit();
+    return result;
+  }
+
+  function archivedTogether(workspaceIds: string[]): Workspace[] {
+    const archived = workspaceIds
+      .map((id) => ctx.workspace(id))
+      .filter((workspace) => workspace.archivedAt);
+    const marked = archived.filter(
+      (workspace) => workspace.archivedWithMission,
+    );
+    if (marked.length) return marked;
+    const leads = archived.filter((workspace) => !worksForRun(workspace));
+    return leads.length ? leads : archived;
+  }
+
+  async function restoreMission(workspaceIds: string[]): Promise<Result> {
+    const problems: string[] = [];
+    for (const { id } of archivedTogether(workspaceIds)) {
+      const restored = await restoreWorkspace(ctx, id);
+      if (!restored.ok) problems.push(restored.message);
+    }
+    if (problems.length) return { ok: false, message: problems.join('\n') };
+    return ok(undefined);
   }
 
   async function archiveFinishedCoordinator(lane: Workspace) {
@@ -1466,6 +1545,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     addReviewChat(workspace, reviewer) {
       const session = chatSessionOn(ctx, reviewSetting(reviewer));
       session.title = AGENT_REVIEW_TITLE;
+      if (reviewer) session.role = REVIEWER_ROLE;
       workspace.sessions.push(session);
       saveAndEmit();
       return session;
@@ -2032,7 +2112,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return created;
     },
     async renameWorkspaceFolder(folderId, name) {
-      workspaceFolder(folderId).name = name.trim();
+      const renamed = workspaceFolder(folderId);
+      renamed.name = name.trim();
+      delete renamed.forLanes;
       saveAndEmit();
     },
     async deleteWorkspaceFolder(folderId) {
@@ -2057,13 +2139,26 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       workspace.folderId = folderId;
       saveAndEmit();
     },
-    createWorkspaces: async (repoIds, task, source) =>
-      createWorkspaces(ctx, repoIds, task, chats.send, null, source),
-    async startFromAsk(askChatId) {
+    async createWorkspaces(repoIds, task, source, chosen) {
+      const team = await pickTeam(ctx, chosen, repoIds);
+      if (!team.ok) return team;
+      return createWorkspaces(
+        ctx,
+        repoIds,
+        task && leadTask(ctx, task, team.value, { picksModel: true }),
+        chats.send,
+        null,
+        source,
+        team.value,
+      );
+    },
+    async startFromAsk(askChatId, chosen) {
       const ask = store.state.askChats.find((entry) => entry.id === askChatId);
       if (!ask) return fail('Ask chat not found');
       if (chats.isRunning(ask.session.id))
         return fail('Wait for the answer to finish');
+      const team = await pickTeam(ctx, chosen, ask.repoIds);
+      if (!team.ok) return team;
       const history = await chats.transcript(ask.session.id);
       const plan = latestPlan(history);
       return createWorkspaces(
@@ -2080,6 +2175,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         },
         sendWithHistory(history, () => deleteAskChat(askChatId)),
         plan,
+        undefined,
+        team.value,
       );
     },
     async openPrAsWorkspace(workspaceId, prNumber) {
@@ -2214,6 +2311,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return sent.ok ? ok(session.id) : sent;
     },
     archiveWorkspace: (workspaceId) => archive(workspaceId),
+    archiveMission,
+    restoreMission,
     retryWorkspace: async (workspaceId) => retryCreation(ctx, workspaceId),
     resumeRun: (runId) => orchestration.resumeRun(runId),
     resumeTask: (runId, taskId) => orchestration.resumeTask(runId, taskId),

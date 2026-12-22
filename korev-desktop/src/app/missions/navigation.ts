@@ -1,8 +1,19 @@
-import { getUi, setUi, type MissionRoute } from '../ui-store';
+import {
+  getUi,
+  setUi,
+  updateWorkspaceUi,
+  type MissionRoute,
+} from '../ui-store';
+
+export const AGENT_CHAT_TAB = 'agent-chat';
+export const CHANGES_TAB = 'diff';
+export const TERMINAL_TAB = 'terminal';
 
 export function openMissionPage(missionPage: MissionRoute) {
   setUi((ui) => ({
     missionPage,
+    missionPane: null,
+    archivingMission: false,
     pageBeforeSettings:
       missionPage.kind === 'settings' && ui.missionPage.kind !== 'settings'
         ? ui.missionPage
@@ -16,6 +27,29 @@ export function closeSettings() {
 
 export function openMission(id: string) {
   openMissionPage({ kind: 'mission', id });
+}
+
+export function openWork(workspaceId: string, workKey?: string) {
+  if (workKey) updateWorkspaceUi(workspaceId, () => ({ workKey }));
+  setUi({
+    missionPage: { kind: 'mission', id: workspaceId, focus: true },
+    missionPane: 'work',
+    workHidden: false,
+  });
+}
+
+export function showWork() {
+  setUi({ workHidden: false, missionPane: 'work' });
+}
+
+export function hideWork() {
+  setUi({ workHidden: true, missionPane: 'chat' });
+}
+
+export function isWorkOnScreen(): boolean {
+  return Boolean(
+    document.querySelector('[data-mission-work]')?.checkVisibility(),
+  );
 }
 
 export function isMissionOpen(id: string): boolean {

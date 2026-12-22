@@ -315,6 +315,26 @@ describe('orchestration', () => {
     expect(delivered).toEqual([expect.objectContaining({ sessionId: worker })]);
   });
 
+  it('interrupts the running tasks of a mission without waking its lead', async () => {
+    const { orchestration, state, delivered, startWorker } = setup();
+    const worker = await startWorker('lead-chat', 'docs');
+    const [run] = state.runs;
+    const { workspaceId } = run.tasks[0];
+
+    orchestration.interruptTasks(['lead-ws', workspaceId!]);
+    await orchestration.turnFinished(worker);
+    await orchestration.workspaceArchived(workspaceId!);
+
+    expect(run.tasks[0].status).toBe('interrupted');
+    expect(delivered).toEqual([]);
+
+    state.workspaces.find((ws) => ws.id === workspaceId)!.archivedAt =
+      '2026-01-02';
+    const resumed = await orchestration.resumeTask(run.id, 't1');
+    expect(resumed.ok).toBe(false);
+    expect(run.tasks[0].status).toBe('interrupted');
+  });
+
   it('sends to another workspace by name without a run', async () => {
     const { cli, state, delivered } = setup();
     state.workspaces.push(workspace('other', null));

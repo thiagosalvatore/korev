@@ -1,22 +1,220 @@
-import type { Mission } from '../../shared/missions';
-import type { AppState } from '../../shared/model';
+import { Badge, Button, IconButton, type BadgeTone } from '../../design-system';
+import { askRepoNames, timeAgo } from '../../shared/format';
+import { MISSION_GROUPS } from '../../shared/mission-labels';
+import type { Mission, MissionStatus } from '../../shared/missions';
+import type { AppState, AskChat, Workspace } from '../../shared/model';
+import { explainerOfReview } from '../../shared/workspaces';
+import { reopenMission } from '../actions';
+import { api } from '../bridge';
+import { ChatView } from '../chat/ChatView';
+import { NO_DRAG } from '../layout';
+import { useUi, type MissionRoute } from '../ui-store';
+import { ArchiveMissionDialog } from './ArchiveMissionDialog';
 import { ChatAndWork } from './ChatAndWork';
+import { FolderMenu } from './FolderMenu';
+import { MissionChat } from './MissionChat';
+import { MissionMenu } from './MissionMenu';
+import { openMissionPage, showWork } from './navigation';
 import { NotBuiltYet, Page } from './Page';
 import { MissionActions } from './review/MissionActions';
+import { shownWorkspaces } from './shown-workspace';
 
 export interface MissionPageProps {
   state: AppState;
   mission: Mission;
-  shownWorkspaceId: string;
+  route: Extract<MissionRoute, { kind: 'mission' }>;
 }
 
-export function MissionPage({ state, mission }: MissionPageProps) {
+const STATUS_TONES: Partial<Record<MissionStatus, BadgeTone>> = {
+  'needs-you': 'warning',
+  'ready-to-merge': 'success',
+  merged: 'success',
+};
+
+const IN_HISTORY = 'In history';
+
+function statusLabel(status: MissionStatus): string {
+  return (
+    MISSION_GROUPS.find((group) => group.status === status)?.label ?? IN_HISTORY
+  );
+}
+
+function missionCost(mission: Mission): string | null {
+  const spent = mission.workspaces.reduce(
+    (sum, workspace) => sum + (workspace.costUsd ?? 0),
+    0,
+  );
+  return spent ? `$${spent.toFixed(2)}` : null;
+}
+
+function MissionFacts({
+  state,
+  mission,
+}: {
+  state: AppState;
+  mission: Mission;
+}) {
+  const repos = state.repos.filter((repo) => mission.repoIds.includes(repo.id));
+  const facts = [
+    ...repos.map((repo) => repo.name),
+    mission.workspaces[0]?.teamCopy?.name,
+    mission.startedAt && timeAgo(mission.startedAt),
+    missionCost(mission),
+  ].filter(Boolean);
+  return (
+    <>
+      <Badge tone={STATUS_TONES[mission.status]}>
+        {statusLabel(mission.status)}
+      </Badge>
+      {mission.worksAlone ? <Badge outline>Works alone</Badge> : null}
+      <span className="min-w-0 truncate text-xs text-fg-3">
+        {facts.join(' · ')}
+      </span>
+    </>
+  );
+}
+
+function ShowWorkButton() {
+  const hidden = useUi((ui) => ui.workHidden);
+  if (!hidden) return null;
+  return (
+    <IconButton
+      icon="panel-right-open"
+      label="Show the work"
+      size="sm"
+      className={NO_DRAG}
+      onClick={showWork}
+    />
+  );
+}
+
+function ClosedMission({ mission }: { mission: Mission }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg bg-raised px-3.5 py-3 text-sm text-fg-2">
+      <span className="flex-1">This mission is in history.</span>
+      <Button size="sm" onClick={() => reopenMission(mission)}>
+        Reopen
+      </Button>
+    </div>
+  );
+}
+
+function leadPlaceholder(mission: Mission): string {
+  return mission.tasks.length ? 'Message the lead' : 'Message the agent';
+}
+
+export function MissionPage(props: MissionPageProps) {
+  const { lead, focused } = shownWorkspaces(props.mission, props.route);
+  if (!lead) return <WaitingMission {...props} />;
+  return <StartedMission {...props} lead={lead} focused={focused} />;
+}
+
+function StartedMission({
+  state,
+  mission,
+  route,
+  lead,
+  focused,
+}: MissionPageProps & { lead: Workspace; focused: Workspace | null }) {
+  const archived = mission.status === 'archived';
   return (
     <Page
       title={mission.title}
-      actions={<MissionActions state={state} mission={mission} />}
+      beside={<MissionFacts state={state} mission={mission} />}
+      actions={
+        <>
+          <MissionActions state={state} mission={mission} />
+          {archived ? null : <ShowWorkButton />}
+          <FolderMenu state={state} mission={mission} />
+          <MissionMenu
+            state={state}
+            mission={mission}
+            route={route}
+            lead={lead}
+          />
+        </>
+      }
     >
-      <ChatAndWork chat={<NotBuiltYet />} work={<NotBuiltYet />} />
+      <ChatAndWork
+        chat={
+          <MissionChat
+            state={state}
+            workspace={lead}
+            placeholder={leadPlaceholder(mission)}
+            closed={archived ? <ClosedMission mission={mission} /> : undefined}
+          />
+        }
+        work={archived ? null : <NotBuiltYet />}
+        workFirst={focused !== null}
+      />
+      {archived ? null : (
+        <ArchiveMissionDialog state={state} mission={mission} />
+      )}
+    </Page>
+  );
+}
+
+function WaitingMission({ state, mission }: MissionPageProps) {
+  const queued = state.unattendedQueue.find((task) => task.id === mission.id);
+  return (
+    <Page
+      title={mission.title}
+      beside={<MissionFacts state={state} mission={mission} />}
+    >
+      <div className="flex max-w-[720px] flex-col items-start gap-3 p-6">
+        <p className="m-0 text-sm whitespace-pre-wrap text-fg-1 select-text">
+          {queued?.prompt}
+        </p>
+        <p className="m-0 text-sm text-fg-3">
+          It starts when another mission that works alone stops.
+        </p>
+        <Button
+          size="sm"
+          onClick={async () => {
+            await api.removeQueuedTask(mission.id);
+            openMissionPage({ kind: 'home' });
+          }}
+        >
+          Remove
+        </Button>
+      </div>
+    </Page>
+  );
+}
+
+export function QuestionPage({
+  state,
+  ask,
+}: {
+  state: AppState;
+  ask: AskChat;
+}) {
+  return (
+    <Page
+      title={ask.session.title}
+      beside={
+        <>
+          <Badge>Read-only</Badge>
+          <span className="min-w-0 truncate text-xs text-fg-3">
+            {askRepoNames(state, ask)} · {timeAgo(ask.createdAt)}
+          </span>
+        </>
+      }
+    >
+      <ChatAndWork
+        chat={
+          <ChatView
+            key={ask.session.id}
+            state={state}
+            workspace={null}
+            repoId={ask.repoIds[0] ?? null}
+            session={ask.session}
+            placeholder="Ask a follow-up"
+            linkedExplainer={explainerOfReview(state, ask)}
+          />
+        }
+        work={null}
+      />
     </Page>
   );
 }

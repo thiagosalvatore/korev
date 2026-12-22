@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { findMission, missions } from '../shared/missions';
 import {
   primaryPr,
   type AppCommand,
@@ -19,6 +20,7 @@ import {
   focusedPane,
   mergePr,
   newChat,
+  newChatInMission,
   newChatInPane,
   openAsk,
   openDiff,
@@ -28,6 +30,7 @@ import {
   openNewWorkspaceLink,
   openPrPicker,
   openSettings,
+  requestArchiveMission,
   selectWorkspace,
   toggleBoard,
   toggleGrid,
@@ -36,10 +39,19 @@ import {
 } from './actions';
 import { api, on } from './bridge';
 import { paneWorkspaceId } from './grid';
-import { openMissionPage } from './missions/navigation';
+import {
+  CHANGES_TAB,
+  hideWork,
+  isWorkOnScreen,
+  openMissionPage,
+  openWork,
+  showWork,
+  TERMINAL_TAB,
+} from './missions/navigation';
+import { workspaceOnScreen } from './missions/shown-workspace';
 import { openMergeDialog } from './missions/review/MergeDialog';
 import { toast } from './ui/toast';
-import { EMPTY_WORKSPACE_UI, getUi, setUi } from './ui-store';
+import { EMPTY_WORKSPACE_UI, getUi, setUi, tabKey } from './ui-store';
 
 function runMissionCommand(state: AppState, command: AppCommand) {
   switch (command) {
@@ -57,9 +69,71 @@ function runMissionCommand(state: AppState, command: AppCommand) {
       return setUi({ sidebar: !getUi().sidebar });
     case 'merge-pr':
       return mergeOpenMission(state);
+    case 'toggle-panel':
+      return isWorkOnScreen() ? hideWork() : showWork();
+    case 'toggle-zen': {
+      const zen = !getUi().sidebar && !isWorkOnScreen();
+      setUi({ sidebar: zen });
+      return zen ? showWork() : hideWork();
+    }
+    case 'focus-composer':
+      return focusMissionComposer();
     default:
-      return runAppCommand(state, command);
+      break;
   }
+  const workspace = workspaceOnScreen(state, getUi().missionPage);
+  if (workspace && !workspace.archivedAt)
+    return runShownWorkspaceCommand(state, workspace, command);
+  return runAppCommand(state, command);
+}
+
+function focusMissionComposer() {
+  setUi({ missionPane: 'chat' });
+  requestAnimationFrame(focusComposer);
+}
+
+function runShownWorkspaceCommand(
+  state: AppState,
+  workspace: Workspace,
+  command: AppCommand,
+) {
+  const ui = getUi().workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI;
+  switch (command) {
+    case 'new-chat':
+      return void newChatInMission(state, workspace);
+    case 'close-tab':
+      return closeShownTab(workspace);
+    case 'archive-workspace': {
+      const mission = findMission(missions(state), workspace.id);
+      return mission && requestArchiveMission(mission);
+    }
+    case 'quick-open':
+      return setUi({ palette: getUi().palette ? false : 'files' });
+    case 'toggle-terminal':
+      return openWork(
+        workspace.id,
+        isWorkOnScreen() && ui.workKey === TERMINAL_TAB
+          ? CHANGES_TAB
+          : TERMINAL_TAB,
+      );
+    case 'run-script':
+      openWork(workspace.id, TERMINAL_TAB);
+      return void toggleRunScript(state, workspace);
+    default:
+      return runWorkspaceCommand(state, workspace, command);
+  }
+}
+
+function closeShownTab(workspace: Workspace) {
+  if (!isWorkOnScreen())
+    return void closeTab(workspace, `chat:${activeSessionId(workspace)}`);
+  const { extraTabs, workKey } =
+    getUi().workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI;
+  const openTab = extraTabs.find(
+    (tab) => tabKey(tab) === workKey && workKey !== CHANGES_TAB,
+  );
+  if (openTab) return void closeTab(workspace, tabKey(openTab));
+  hideWork();
 }
 
 function mergeOpenMission(state: AppState) {
@@ -178,11 +252,6 @@ export function runCommand(state: AppState, command: AppCommand) {
   if (page.kind === 'grid' && command === 'close-tab')
     return clearPane(grid.focused);
   if (!workspace || workspace.archivedAt) return;
-  const pr = primaryPr(
-    workspace,
-    state.runtime[workspace.id],
-    getUi().workspaces[workspace.id]?.prUrl,
-  );
   if (page.kind === 'grid' && command === 'new-chat')
     return void newChatInPane(
       grid.focused,
@@ -196,6 +265,24 @@ export function runCommand(state: AppState, command: AppCommand) {
       return void closeTab(workspace, activeTabKey(workspace));
     case 'archive-workspace':
       return void archiveWorkspace(state, workspace);
+    case 'run-script':
+      return void toggleRunScript(state, workspace);
+    default:
+      return runWorkspaceCommand(state, workspace, command);
+  }
+}
+
+function runWorkspaceCommand(
+  state: AppState,
+  workspace: Workspace,
+  command: AppCommand,
+) {
+  const pr = primaryPr(
+    workspace,
+    state.runtime[workspace.id],
+    getUi().workspaces[workspace.id]?.prUrl,
+  );
+  switch (command) {
     case 'open-in':
       return void openIn(workspace, state.settings.editor);
     case 'create-pr':
@@ -208,12 +295,10 @@ export function runCommand(state: AppState, command: AppCommand) {
       return openDiff(workspace.id);
     case 'search-files':
       return openSearch(workspace.id);
-    case 'run-script':
-      return void toggleRunScript(state, workspace);
     case 'cancel-agent':
       return void api.stop(activeSessionId(workspace));
     default:
-      return undefined;
+      return runAppCommand(state, command);
   }
 }
 

@@ -10,7 +10,7 @@ import type { CommandRunner } from './command-runner';
 
 const GIT_TIMEOUT_MS = 120_000;
 const CLONE_TIMEOUT_MS = 15 * 60_000;
-const CONTEXT_DIR = '.context';
+export const CONTEXT_DIR = '.context';
 const ORIGIN_HEAD_PREFIX = 'refs/remotes/origin/';
 const FALLBACK_BRANCH = 'main';
 const BINARY_STAT = '-';
