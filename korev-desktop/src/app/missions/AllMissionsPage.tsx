@@ -8,6 +8,7 @@ import {
   Tabs,
 } from '../../design-system';
 import { timeAgo } from '../../shared/format';
+import { costText, missionCost } from '../../shared/mission-cost';
 import { inStatusOrder, missionLine } from '../../shared/mission-labels';
 import {
   finishedAt,
@@ -122,12 +123,10 @@ function withoutGoneChoices(
   };
 }
 
-function missionCost({ workspaces }: Mission): number {
-  return workspaces.reduce((sum, { costUsd = 0 }) => sum + costUsd, 0);
-}
-
-function dollars(cost: number): string {
-  return cost ? `$${cost.toFixed(2)}` : '';
+function costOf(...missions: Mission[]): string | null {
+  return costText(
+    missionCost(missions.flatMap(({ workspaces }) => workspaces)),
+  );
 }
 
 function FilterBar({
@@ -142,9 +141,7 @@ function FilterBar({
   onChange(filter: MissionFilter): void;
 }) {
   const folders = [...new Set(folderNames(state).values())].sort();
-  const cost = dollars(
-    open.reduce((sum, mission) => sum + missionCost(mission), 0),
-  );
+  const cost = costOf(...open);
   const count = `${open.length} open ${open.length === 1 ? 'mission' : 'missions'}`;
   return (
     <div className="flex flex-none items-center gap-2 border-b border-border-1 px-5 py-2">
@@ -250,7 +247,7 @@ function MissionTable({
 }: AllMissionsProps & { label: string }) {
   if (!missions.length)
     return <p className="m-0 px-2 py-3 text-sm text-fg-2">Nothing matches.</p>;
-  const showCost = missions.some(missionCost);
+  const showCost = costOf(...missions) !== null;
   const repoNames = new Map(state.repos.map(({ id, name }) => [id, name]));
   return (
     <table
@@ -263,7 +260,7 @@ function MissionTable({
           <th className={CELL}>Status</th>
           <th className={CELL}>Repository</th>
           <th className={cn(CELL, 'w-28')}>Started</th>
-          {showCost ? <th className={cn(CELL, 'w-20')}>Cost</th> : null}
+          {showCost ? <th className={cn(CELL, 'w-32')}>Cost</th> : null}
         </tr>
       </thead>
       <tbody>
@@ -293,9 +290,7 @@ function MissionTable({
               <td className={CELL}>
                 {mission.startedAt ? timeAgo(mission.startedAt) : ''}
               </td>
-              {showCost ? (
-                <td className={CELL}>{dollars(missionCost(mission))}</td>
-              ) : null}
+              {showCost ? <td className={CELL}>{costOf(mission)}</td> : null}
             </tr>
           );
         })}

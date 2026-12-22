@@ -191,3 +191,23 @@ it('lists open missions and all of the history', () => {
   fireEvent.click(within(history).getByRole('button', { name: 'old-1' }));
   expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'old-1' });
 });
+
+it('says when the cost of a mission is not complete', () => {
+  const priced = {
+    ...state,
+    workspaces: [
+      workspace('known', { costUsd: 1.5 }),
+      workspace('partial', { costUsd: 2, costIsPartial: true }),
+    ],
+  };
+  render(
+    <AllMissionsPage
+      state={priced}
+      missions={missions(priced)}
+      layout="list"
+    />,
+  );
+  expect(screen.getByRole('cell', { name: '$1.50' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'at least $2.00' })).toBeTruthy();
+  expect(screen.getByText(/ · at least \$3\.50$/)).toBeTruthy();
+});
