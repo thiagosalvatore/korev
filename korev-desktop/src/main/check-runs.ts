@@ -5,7 +5,6 @@ import type {
   CheckRunState,
   Repo,
   RepoCheck,
-  Result,
   TriedCheck,
   Workspace,
 } from '../shared/model';
@@ -28,7 +27,6 @@ import { scriptEnv } from './workspaces';
 
 const SAVED_OUTPUT_CHARS = 200_000;
 const OUTPUT_DIR = 'check-output';
-const TRY_STOPPED = 'Korev stopped this check, because another one started';
 
 export interface FailedCheck {
   command: string;
@@ -44,11 +42,15 @@ export type ChecksResult =
 export interface CheckRuns {
   run(workspace: Workspace, checks: TeamCheck[]): Promise<ChecksResult>;
   runWithoutFix(workspace: Workspace, checks: TeamCheck[]): Promise<void>;
-  tryOut(repo: Repo, check: RepoCheck): Promise<Result<TriedCheck>>;
-  cancel(workspaceId: string): void;
+  tryOut(repo: Repo, check: RepoCheck): Promise<TriedCheck | null>;
+  cancel(owner: string): void;
   cancelAll(): void;
   output(workspaceId: string, runId: string): Promise<string | null>;
   forget(workspaceId: string): Promise<void>;
+}
+
+function notFinished(output: string): TriedCheck {
+  return { state: 'not-finished', output };
 }
 
 export function createCheckRuns(ctx: Context): CheckRuns {
@@ -220,6 +222,24 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     await saveTestWithoutFix(workspace, started, result);
   }
 
+  async function tryCheck(
+    repo: Repo,
+    { name, run }: RepoCheck,
+    signal: AbortSignal,
+  ): Promise<TriedCheck | null> {
+    const approved = await requireApproved(ctx, repo, run, { name, signal });
+    if (signal.aborted) return null;
+    if (!approved.ok) return notFinished(approved.message);
+    try {
+      const outcome = await tryOnMainBranch(ctx, repo, run, signal);
+      const output = outcome.output.slice(-SAVED_OUTPUT_CHARS);
+      if (!outcome.finished) return notFinished(output);
+      return { state: outcome.passed ? 'passed' : 'failed', output };
+    } catch (error) {
+      return signal.aborted ? null : notFinished(errorMessage(error));
+    }
+  }
+
   async function alone<T>(
     workspaceId: string,
     task: (signal: AbortSignal) => Promise<T>,
@@ -250,32 +270,17 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     async runWithoutFix(workspace, checks) {
       const commands = testChecks(checks);
       if (!commands.length) return;
+      active.get(workspace.repoId)?.abort();
       await alone(workspace.id, (signal) =>
         runWithoutFix(workspace, commands, signal),
       ).catch((error) =>
         console.warn(`[checks] ${workspace.id}: ${errorMessage(error)}`),
       );
     },
-    tryOut(repo, { name, run }) {
-      return alone(repo.id, async (signal) => {
-        const approved = await requireApproved(ctx, repo, run, {
-          name,
-          signal,
-        });
-        if (!approved.ok) return approved;
-        const { passed, output } = await tryOnMainBranch(
-          ctx,
-          repo,
-          run,
-          signal,
-        ).catch((error) => ({ passed: false, output: errorMessage(error) }));
-        if (signal.aborted) return { ok: false, message: TRY_STOPPED };
-        const end = output.slice(-SAVED_OUTPUT_CHARS);
-        return { ok: true, value: { passed, output: end } };
-      });
-    },
-    cancel(workspaceId) {
-      active.get(workspaceId)?.abort();
+    tryOut: (repo, check) =>
+      alone(repo.id, (signal) => tryCheck(repo, check, signal)),
+    cancel(owner) {
+      active.get(owner)?.abort();
     },
     cancelAll() {
       for (const controller of active.values()) controller.abort();

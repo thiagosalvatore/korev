@@ -23,7 +23,7 @@ import {
 import { api } from '../../bridge';
 import { useRepoSettingsView } from '../../settings/useRepoSettingsView';
 import { reportFailure, toast } from '../../ui/toast';
-import { CHECK_TIME_LABELS, counted, settled } from './check-times';
+import { CHECK_TIME_LABELS, counted, errorText, settled } from './check-times';
 import { FindChecks } from './FindChecks';
 import { OutputBox } from './OutputBox';
 
@@ -96,17 +96,23 @@ function CheckRow({
   onChange: (check: RepoCheck) => void;
   onRemove: () => void;
 }) {
-  const [isTrying, setIsTrying] = useState(false);
-  const [tried, setTried] = useState<TriedCheck | null>(null);
-  useEffect(() => setTried(null), [check.run]);
+  const [trying, setTrying] = useState<string | null>(null);
+  const [tried, setTried] = useState<(TriedCheck & { run: string }) | null>(
+    null,
+  );
 
   const tryIt = async () => {
-    setIsTrying(true);
+    const { run } = check;
+    setTrying(run);
     setTried(null);
-    const result = await settled(api.tryCheck(repo.id, check));
-    setIsTrying(false);
-    if (result.ok) setTried(result.value);
-    else reportFailure(result);
+    const result = await api.tryCheck(repo.id, check).catch(
+      (error): TriedCheck => ({
+        state: 'not-finished',
+        output: errorText(error),
+      }),
+    );
+    setTrying(null);
+    setTried(result && { ...result, run });
   };
 
   return (
@@ -135,8 +141,16 @@ function CheckRow({
           }
         />
         <span className="flex items-center justify-end">
-          {isTrying ? (
-            <LoadingRing size={14} className="mx-1.5 text-accent-text" />
+          {trying ? (
+            <>
+              <LoadingRing size={14} className="mx-1.5 text-accent-text" />
+              <IconButton
+                icon="circle-stop"
+                size="sm"
+                label={`Stop ${check.name}`}
+                onClick={() => void api.stopTry(repo.id)}
+              />
+            </>
           ) : (
             <IconButton
               icon="play"
@@ -145,7 +159,7 @@ function CheckRow({
               onClick={() => void tryIt()}
             />
           )}
-          {readOnly ? null : (
+          {readOnly || trying ? null : (
             <IconButton
               icon="x"
               size="sm"
@@ -155,25 +169,25 @@ function CheckRow({
           )}
         </span>
       </div>
-      {tried ? <TryResult name={check.name} tried={tried} /> : null}
+      {tried?.run === check.run ? (
+        <TryResult name={check.name} tried={tried} />
+      ) : null}
     </li>
   );
 }
 
+const TRY_RESULTS: Record<TriedCheck['state'], [string, string]> = {
+  passed: ['This command passes on the main branch.', 'text-success-text'],
+  failed: ['This command fails on the main branch.', 'text-danger-text'],
+  'not-finished': ['Korev could not finish this command.', 'text-warning-text'],
+};
+
 function TryResult({ name, tried }: { name: string; tried: TriedCheck }) {
+  const [text, color] = TRY_RESULTS[tried.state];
   return (
     <div className="px-3 pb-3" role="status">
-      <p
-        className={cn(
-          'm-0 text-xs',
-          tried.passed ? 'text-success-text' : 'text-danger-text',
-        )}
-      >
-        {tried.passed
-          ? 'This command passes on the main branch.'
-          : 'This command fails on the main branch.'}
-      </p>
-      {tried.passed || !tried.output ? null : (
+      <p className={cn('m-0 text-xs', color)}>{text}</p>
+      {tried.state === 'passed' || !tried.output ? null : (
         <OutputBox name={name} output={tried.output} />
       )}
     </div>

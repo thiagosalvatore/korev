@@ -184,7 +184,7 @@ export interface RepoCheck {
 }
 
 export interface TriedCheck {
-  passed: boolean;
+  state: 'passed' | 'failed' | 'not-finished';
   output: string;
 }
 

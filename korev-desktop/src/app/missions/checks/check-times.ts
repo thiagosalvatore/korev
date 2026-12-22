@@ -11,9 +11,13 @@ export function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function settled<T>(call: Promise<Result<T>>): Promise<Result<T>> {
   return call.catch((error: unknown) => ({
     ok: false,
-    message: error instanceof Error ? error.message : String(error),
+    message: errorText(error),
   }));
 }

@@ -101,9 +101,12 @@ describe('the checks of a repository', () => {
   });
 
   it('tries a command, shows its output, and forgets it when the command changes', async () => {
-    const value: TriedCheck = { passed: false, output: '1 failed, 38 passed' };
+    const tried: TriedCheck = {
+      state: 'failed',
+      output: '1 failed, 38 passed',
+    };
     window.korev.call = vi.fn(async (method: string) => {
-      if (method === 'tryCheck') return { ok: true, value };
+      if (method === 'tryCheck') return tried;
       return { checks: [TESTS], sources: { checks: 'app' } };
     });
     render(<RepoChecks repo={REPO} />);

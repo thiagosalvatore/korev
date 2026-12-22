@@ -10,15 +10,23 @@ import {
   addDetachedWorktree,
   checkoutDetached,
   CONTEXT_DIR,
+  isEmptyRepo,
   removeWorktree,
   slugify,
   startPoint,
   type Git,
 } from './git';
-import { copyLocalFiles, repoConfig, scriptEnv } from './workspaces';
+import { allocatePort } from './workspace-setup';
+import {
+  activeWorkspaces,
+  copyLocalFiles,
+  repoConfig,
+  scriptEnv,
+} from './workspaces';
 
 const BASE_WORKTREE_DIR = '.base';
 const SETUP_RECORD = 'setup-done.json';
+const NO_COMMITS = 'The main branch has no commits yet.';
 const STATUS_CODE_CHARS = 3;
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null'];
 
@@ -106,7 +114,8 @@ function baseWorkspace(ctx: Context, repo: Repo, from: Workspace): Workspace {
   const { workspacesRoot } = ctx.store.state.settings;
   const worktree = baseWorktreePath(workspacesRoot, repo);
   const name = `${path.basename(path.dirname(worktree))}-base`;
-  return { ...from, name, path: worktree };
+  const port = allocatePort(activeWorkspaces(ctx).map((ws) => ws.port));
+  return { ...from, name, port, path: worktree };
 }
 
 async function baseEnv(
@@ -220,11 +229,7 @@ async function undoSetup(ctx: Context, repo: Repo, base: Workspace) {
 }
 
 function withoutMission(repo: Repo): Workspace {
-  return {
-    repoId: repo.id,
-    baseBranch: repo.defaultBranch,
-    port: 0,
-  } as Workspace;
+  return { repoId: repo.id, baseBranch: repo.defaultBranch } as Workspace;
 }
 
 export async function tryOnMainBranch(
@@ -233,6 +238,7 @@ export async function tryOnMainBranch(
   command: string,
   signal: AbortSignal,
 ): Promise<CommandOutcome> {
+  if (await isEmptyRepo(ctx.git, repo.path)) throw new Error(NO_COMMITS);
   const from = await startPoint(ctx.git, repo.path, repo.defaultBranch);
   const commit = (await ctx.git.run(repo.path, ['rev-parse', from])).trim();
   return withBaseWorktree(ctx, withoutMission(repo), commit, signal, (base) =>
@@ -242,9 +248,11 @@ export async function tryOnMainBranch(
 
 export async function removeBaseWorktree(ctx: Context, repo: Repo) {
   const base = baseWorkspace(ctx, repo, withoutMission(repo));
-  if (!existsSync(base.path)) return;
-  await undoSetup(ctx, repo, base).catch((error) =>
-    console.warn(`[checks] ${repo.name}: ${error}`),
-  );
-  await removeWorktree(ctx.git, repo.path, base.path);
+  await inTurn(base.path, new AbortController().signal, async () => {
+    if (!existsSync(base.path)) return;
+    await undoSetup(ctx, repo, base).catch((error) =>
+      console.warn(`[checks] ${repo.name}: ${error}`),
+    );
+    await removeWorktree(ctx.git, repo.path, base.path);
+  });
 }

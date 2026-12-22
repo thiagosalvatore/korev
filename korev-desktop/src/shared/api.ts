@@ -130,7 +130,8 @@ export interface KorevApi {
   checkOutput(workspaceId: string, runId: string): Promise<string | null>;
   sendFailedChecks(workspaceId: string): Promise<Result>;
   findChecks(repoId: string): Promise<FoundChecks>;
-  tryCheck(repoId: string, check: RepoCheck): Promise<Result<TriedCheck>>;
+  tryCheck(repoId: string, check: RepoCheck): Promise<TriedCheck | null>;
+  stopTry(repoId: string): Promise<void>;
   queueUnattended(task: NewUnattendedTask): Promise<void>;
   removeQueuedTask(taskId: string): Promise<void>;
   moveQueuedTask(taskId: string, index: number): Promise<void>;

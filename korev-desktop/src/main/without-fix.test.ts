@@ -87,7 +87,10 @@ describe('a test without the fix', () => {
         now: () => new Date(0),
       },
       git: createGit(runProcess, process.env),
-      store: { state: { settings }, save: () => undefined },
+      store: {
+        state: { settings, workspaces: [workspace] },
+        save: () => undefined,
+      },
       emitState: () => undefined,
       repo: () => repo,
       workspace: () => workspace,
@@ -157,9 +160,12 @@ describe('a test without the fix', () => {
     await write(workspace.path, 'price', '1200');
     const check = { name: 'price', run: 'cat price; exit 1' } as RepoCheck;
     expect(await checks.tryOut(repo, check)).toEqual({
-      ok: true,
-      value: { passed: false, output: '12' },
+      state: 'failed',
+      output: '12',
     });
+    const watch = checks.tryOut(repo, { ...check, run: 'sleep 60' });
+    checks.cancel(repo.id);
+    expect(await watch).toBeNull();
   });
 
   it('does not run the hooks of the repository', async () => {
