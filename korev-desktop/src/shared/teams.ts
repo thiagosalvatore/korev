@@ -46,7 +46,7 @@ export interface Team {
   lead: TeamAgent;
   roles: TeamRole[];
   checks: TeamCheck[];
-  steps: { checks: boolean; review: boolean; merge: boolean; attempts: number };
+  steps: { checks: boolean; review: boolean; attempts: number };
   limits: { agents: number; messages: number; cost: number | null };
 }
 
@@ -268,6 +268,11 @@ function teamFrom(reader: Reader): Team {
   const steps = reader
     .section('steps')
     .only(['checks', 'review', 'merge', 'attempts']);
+  if (steps.flag('merge', false))
+    throw new TeamFileError(
+      'steps.merge',
+      'is not supported yet. You merge the work yourself',
+    );
   const limits = reader.section('limits').only(['agents', 'messages', 'cost']);
   const team: Team = {
     name: reader.text('name'),
@@ -279,7 +284,6 @@ function teamFrom(reader: Reader): Team {
     steps: {
       checks: steps.flag('checks', true),
       review: steps.flag('review', true),
-      merge: steps.flag('merge', false),
       attempts: steps.count('attempts', MAX_CHECK_ROUNDS),
     },
     limits: {
@@ -479,7 +483,6 @@ export function autoTeam(settings: Settings): Team {
     steps: {
       checks: true,
       review: true,
-      merge: false,
       attempts: MAX_CHECK_ROUNDS,
     },
     limits: {
