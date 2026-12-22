@@ -4,11 +4,14 @@ import { parseUnifiedDiff } from '../../../shared/diff';
 import {
   changedFiles,
   citedPatch,
+  findFilePatch,
+  uncoveredFiles,
   type CodeChange,
   type Explainer,
   type ExplainerContent,
   type FilePatch,
   type MissionPart,
+  type Risk,
   type TourStep,
 } from '../../../shared/explainer';
 import type { Mission } from '../../../shared/missions';
@@ -25,6 +28,7 @@ import {
   Glossary,
   Overview,
   Questions,
+  Risks,
   StatusBanner,
 } from '../../explainer/ExplainerView';
 import { RichText } from '../../explainer/RichText';
@@ -36,17 +40,17 @@ import { ReviewLayout } from './ReviewLayout';
 const OVERVIEW = -1;
 const NO_STEPS: number[] = [];
 
-function useUnderstood(sessionId: string, revision: string): number[] {
+function useUnderstood(sessionId: string, writtenAt: string): number[] {
   return useUi((ui) => {
     const saved = ui.explainers[sessionId];
-    return saved?.revision === revision ? saved.understood : NO_STEPS;
+    return saved?.writtenAt === writtenAt ? saved.understood : NO_STEPS;
   });
 }
 
-function markUnderstood(sessionId: string, revision: string, step: number) {
+function markUnderstood(sessionId: string, writtenAt: string, step: number) {
   updateExplainerUi(sessionId, (current) => {
-    const known = current.revision === revision ? current.understood : [];
-    return { revision, understood: [...new Set([...known, step])] };
+    const known = current.writtenAt === writtenAt ? current.understood : [];
+    return { writtenAt, understood: [...new Set([...known, step])] };
   });
 }
 
@@ -63,39 +67,28 @@ function changeOf(file: FilePatch, patch: string): FileChange {
   };
 }
 
-function partOf(step: TourStep, files: FilePatch[]): number | null {
-  if (step.part) return step.part;
-  const paths = step.changes.map(({ file }) => file);
-  return files.find(({ path }) => paths.includes(path))?.part ?? null;
-}
-
 interface StepFile {
   file: FilePatch;
   changes: CodeChange[];
 }
 
 function filesOfStep(step: TourStep, files: FilePatch[]): StepFile[] {
-  const part = partOf(step, files);
   return [...new Set(step.changes.map(({ file }) => file))].flatMap((path) => {
-    const file = files.find(
-      (entry) => entry.path === path && entry.part === part,
-    );
+    const file = findFilePatch(files, path, step);
     const changes = step.changes.filter((change) => change.file === path);
     return file ? [{ file, changes }] : [];
   });
 }
 
-function uncoveredCount(content: ExplainerContent, files: FilePatch[]) {
-  const keyOf = (file: FilePatch) => `${file.part}:${file.path}`;
-  const covered = new Set(
-    content.tour.flatMap((step) =>
-      filesOfStep(step, files).map(({ file }) => keyOf(file)),
-    ),
+function isRiskOf({ file, part }: Risk, files: StepFile[]): boolean {
+  return files.some(
+    (entry) =>
+      entry.file.path === file && (part ?? entry.file.part) === entry.file.part,
   );
-  const routine = new Set(content.routine.map(({ file }) => file));
-  return files.filter(
-    (file) => !covered.has(keyOf(file)) && !routine.has(file.path),
-  ).length;
+}
+
+function partOf(file: FilePatch | undefined, parts: MissionPart[]) {
+  return file?.part ? parts[file.part - 1] : undefined;
 }
 
 function StepButton({
@@ -144,6 +137,7 @@ function StepFileDiff({
   const layout = useUi((ui) => ui.diffLayout);
   const { comments } = useWorkspaceUi(workspace.id);
   const patch = useMemo(() => citedPatch(file, changes), [file, changes]);
+  const archived = Boolean(workspace.archivedAt);
   return (
     <PatchDiff
       change={changeOf(file, patch)}
@@ -152,7 +146,16 @@ function StepFileDiff({
       comments={comments}
       reviewThreads={[]}
       viewed={false}
-      onComment={(comment) => addComment(workspace.id, comment)}
+      actions={
+        archived ? (
+          <span className="text-xs text-fg-3">
+            Archived. Reopen it to comment.
+          </span>
+        ) : null
+      }
+      onComment={
+        archived ? undefined : (comment) => addComment(workspace.id, comment)
+      }
       onDeleteComment={(id) => deleteComments(workspace.id, [id])}
     />
   );
@@ -165,12 +168,7 @@ function LookClosely({
   content: ExplainerContent;
   files: StepFile[];
 }) {
-  const risks = content.risks.filter((risk) =>
-    files.some(
-      ({ file }) =>
-        file.path === risk.file && (risk.part ?? file.part) === file.part,
-    ),
-  );
+  const risks = content.risks.filter((risk) => isRiskOf(risk, files));
   return risks.map((risk) => (
     <div key={risk.title} className="flex items-start gap-2 text-sm text-fg-1">
       <Icon
@@ -206,10 +204,10 @@ function Step({
   const step = content.tour[index];
   const last = index === content.tour.length - 1;
   const shown = useMemo(() => filesOfStep(step, files), [step, files]);
-  const part = parts[(partOf(step, files) ?? 0) - 1];
-  const workspace = mission.workspaces.find(
-    ({ id }) => id === part?.workspaceId,
-  );
+  const workspaceOf = ({ file }: StepFile) =>
+    mission.workspaces.find(
+      ({ id }) => id === partOf(file, parts)?.workspaceId,
+    );
   return (
     <article aria-label={`Step ${index + 1}: ${step.title}`}>
       <div className="flex max-w-[760px] flex-col gap-3 px-5 py-4">
@@ -236,15 +234,16 @@ function Step({
         </Button>
       </div>
       <div className="border-t border-border-1">
-        {workspace
-          ? shown.map((entry) => (
-              <StepFileDiff
-                key={entry.file.path}
-                workspace={workspace}
-                {...entry}
-              />
-            ))
-          : null}
+        {shown.map((entry) => {
+          const workspace = workspaceOf(entry);
+          return workspace ? (
+            <StepFileDiff
+              key={entry.file.path}
+              workspace={workspace}
+              {...entry}
+            />
+          ) : null;
+        })}
         {shown.length ? null : (
           <p className="m-0 p-5 text-sm text-fg-3">
             This step has no lines in the changes.
@@ -256,10 +255,10 @@ function Step({
 }
 
 function stepDetail(step: TourStep, files: FilePatch[], parts: MissionPart[]) {
-  const file = step.changes[0]?.file.split('/').pop();
-  const part = parts[(partOf(step, files) ?? 0) - 1];
-  const repo = parts.length > 1 ? part?.title.split(':')[0] : null;
-  return [repo, file].filter(Boolean).join(' · ');
+  const path = step.changes[0]?.file;
+  const part = path && partOf(findFilePatch(files, path, step), parts);
+  const repo = part && parts.length > 1 ? part.title.split(':')[0] : null;
+  return [repo, path?.split('/').pop()].filter(Boolean).join(' · ');
 }
 
 export function ReviewByStep({
@@ -278,22 +277,33 @@ export function ReviewByStep({
   onShowFiles: () => void;
 }) {
   const { ref, patch } = explainer;
+  const writtenAt = explainer.writtenAt ?? ref.revision;
   const parts = ref.parts ?? [];
   const { tour, glossary } = content;
   const [chosen, setChosen] = useState(OVERVIEW);
   const at = Math.min(chosen, tour.length - 1);
   const files = useMemo(() => changedFiles(patch), [patch]);
-  const understood = useUnderstood(sessionId, ref.revision);
-  const uncovered = uncoveredCount(content, files);
+  const understood = useUnderstood(sessionId, writtenAt);
+  const uncovered = useMemo(
+    () => uncoveredFiles(content, patch).length,
+    [content, patch],
+  );
   const go = (index: number) =>
     setChosen(Math.min(Math.max(index, OVERVIEW), tour.length - 1));
   useArrowKeys((delta) => go(at + delta));
+  const openRisk = (risk: Risk) => {
+    const step = tour.findIndex((entry) =>
+      isRiskOf(risk, filesOfStep(entry, files)),
+    );
+    return step < 0 ? onShowFiles() : go(step);
+  };
 
   return (
     <ReviewLayout
       state={state}
       mission={mission}
       label="Steps"
+      shown={String(at)}
       list={
         <>
           <p className="m-0 px-2.5 py-1.5 text-xs text-fg-3">
@@ -348,6 +358,7 @@ export function ReviewByStep({
           />
           <Overview content={content} glossary={glossary} />
           <Flow flow={content.flow} glossary={glossary} />
+          <Risks risks={content.risks} glossary={glossary} onOpen={openRisk} />
           <Questions questions={content.questions} />
           <Glossary glossary={glossary} />
           <Button
@@ -368,7 +379,7 @@ export function ReviewByStep({
           index={at}
           understood={understood.includes(at)}
           onUnderstood={() => {
-            markUnderstood(sessionId, ref.revision, at);
+            markUnderstood(sessionId, writtenAt, at);
             go(at + 1);
           }}
         />

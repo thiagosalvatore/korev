@@ -43,7 +43,7 @@ export interface PatchDiffProps {
   reviewThreads: PrThread[];
   viewed: boolean;
   onViewedChange?: (viewed: boolean) => void;
-  onComment: (comment: DiffComment) => void;
+  onComment?: (comment: DiffComment) => void;
   onDeleteComment: (id: string) => void;
   onAddThreadToChat?: (thread: PrThread, code: string) => void;
   actions?: ReactNode;
@@ -69,9 +69,10 @@ function LineNumber({
   onComment,
 }: {
   line: number | null;
-  onComment: (line: number) => void;
+  onComment?: (line: number) => void;
 }) {
   if (line === null) return null;
+  if (!onComment) return line;
   return (
     <button
       type="button"
@@ -274,6 +275,7 @@ export function PatchDiff({
   const [draftLine, setDraftLine] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState(viewed);
   const lang: DiffLang = languageOf(change.path);
+  const openDraft = onComment && setDraftLine;
   const fileComments = comments.filter(
     (comment) => comment.file === change.path,
   );
@@ -281,7 +283,7 @@ export function PatchDiff({
   useEffect(() => setCollapsed(viewed), [viewed]);
 
   function addComment(row: DiffRow, body: string) {
-    onComment({
+    onComment?.({
       id: newId(),
       file: change.path,
       line: row.newLine ?? 0,
@@ -344,7 +346,7 @@ export function PatchDiff({
       <UnifiedRows
         rows={rows}
         lang={lang}
-        newLine={(line) => <LineNumber line={line} onComment={setDraftLine} />}
+        newLine={(line) => <LineNumber line={line} onComment={openDraft} />}
         notes={notesFor}
       />
     );
@@ -360,7 +362,7 @@ export function PatchDiff({
     return [
       <td key="n" className={cn('kv-diff__num', ROW_CLASS[row.type])}>
         {side === 'new' ? (
-          <LineNumber line={line} onComment={setDraftLine} />
+          <LineNumber line={line} onComment={openDraft} />
         ) : (
           (line ?? '')
         )}

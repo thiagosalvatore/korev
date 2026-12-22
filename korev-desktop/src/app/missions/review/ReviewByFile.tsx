@@ -2,7 +2,12 @@ import { useState } from 'react';
 import { FileRow, Spinner } from '../../../design-system';
 import { tasksFirst } from '../../../shared/merge-order';
 import type { Mission } from '../../../shared/missions';
-import type { AppState, FileChange, Workspace } from '../../../shared/model';
+import {
+  hasWorktree,
+  type AppState,
+  type FileChange,
+  type Workspace,
+} from '../../../shared/model';
 import { workspaceLabel } from '../../../shared/workspaces';
 import { api } from '../../bridge';
 import { usePrThreads } from '../../comments/PrComments';
@@ -19,22 +24,36 @@ interface ChangedWorkspace {
   changes: FileChange[];
 }
 
-function useMissionChanges(mission: Mission): ChangedWorkspace[] | null {
+function useMissionChanges(
+  state: AppState,
+  mission: Mission,
+): ChangedWorkspace[] | null {
   const [changes, setChanges] = useState<Record<string, FileChange[]> | null>(
     null,
   );
-  const open = tasksFirst(mission).filter(({ archivedAt }) => !archivedAt);
+  const open = tasksFirst(mission).filter(
+    ({ id, archivedAt }) => !archivedAt && hasWorktree(state.runtime[id]),
+  );
   const ids = open.map(({ id }) => id);
   usePolling(
     () => {
-      void Promise.all(
-        ids.map(async (id) => [id, await api.changes(id)] as const),
-      ).then((entries) => setChanges(Object.fromEntries(entries)));
+      void Promise.allSettled(
+        ids.map(async (id) => ({ [id]: await api.changes(id) })),
+      ).then((results) =>
+        setChanges((known) =>
+          Object.assign(
+            { ...known },
+            ...results.map((result) =>
+              result.status === 'fulfilled' ? result.value : {},
+            ),
+          ),
+        ),
+      );
     },
     REFRESH_MS,
     [ids.join(',')],
   );
-  if (!changes) return null;
+  if (!changes || (ids.length && !ids.some((id) => changes[id]))) return null;
   return open
     .map((workspace) => ({ workspace, changes: changes[workspace.id] ?? [] }))
     .filter((entry) => entry.changes.length);
@@ -96,6 +115,9 @@ function ShownFile({
       workspace={workspace}
       change={change}
       range={null}
+      agentWorks={workspace.sessions.some(({ id }) =>
+        state.runningSessions.includes(id),
+      )}
       layout={layout}
       comments={comments}
       reviewThreads={threads.filter(
@@ -113,7 +135,7 @@ export function ReviewByFile({
   state: AppState;
   mission: Mission;
 }) {
-  const changed = useMissionChanges(mission);
+  const changed = useMissionChanges(state, mission);
   const [selected, setSelected] = useState<{
     workspaceId: string;
     path: string;
@@ -131,6 +153,8 @@ export function ReviewByFile({
   const change =
     entry.changes.find(({ path }) => path === selected?.path) ??
     entry.changes[0];
+  if (!selected)
+    setSelected({ workspaceId: entry.workspace.id, path: change.path });
   const titleOf = (workspace: Workspace) => {
     if (changed.length < 2) return null;
     const repo = state.repos.find(({ id }) => id === workspace.repoId);
@@ -141,6 +165,7 @@ export function ReviewByFile({
       state={state}
       mission={mission}
       label="Changed files"
+      shown={`${entry.workspace.id}:${change.path}`}
       list={changed.map((item) => (
         <WorkspaceFiles
           key={item.workspace.id}
@@ -153,12 +178,7 @@ export function ReviewByFile({
         />
       ))}
     >
-      <ShownFile
-        key={`${entry.workspace.id}:${change.path}`}
-        state={state}
-        workspace={entry.workspace}
-        change={change}
-      />
+      <ShownFile state={state} workspace={entry.workspace} change={change} />
     </ReviewLayout>
   );
 }

@@ -7,12 +7,14 @@ export function ReviewLayout({
   state,
   mission,
   label,
+  shown,
   list,
   children,
 }: {
   state: AppState;
   mission: Mission;
   label: string;
+  shown: string;
   list: ReactNode;
   children: ReactNode;
 }) {
@@ -25,7 +27,9 @@ export function ReviewLayout({
         <div className="min-h-0 flex-1 overflow-y-auto p-2">{list}</div>
         <SendComments state={state} mission={mission} />
       </aside>
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</div>
+      <div key={shown} className="min-h-0 min-w-0 flex-1 overflow-auto">
+        {children}
+      </div>
     </div>
   );
 }

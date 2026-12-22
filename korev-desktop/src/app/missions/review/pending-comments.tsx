@@ -1,16 +1,18 @@
+import { useState } from 'react';
 import { Button } from '../../../design-system';
 import { formatComments, type DiffComment } from '../../../shared/comments';
 import type { Mission } from '../../../shared/missions';
 import type { AppState, Workspace } from '../../../shared/model';
-import { activeSessionId } from '../../actions';
-import { api } from '../../bridge';
-import { reportFailure, toast } from '../../ui/toast';
+import { workspaceLabel } from '../../../shared/workspaces';
+import { activeSessionId, sendToChat } from '../../actions';
+import { toast } from '../../ui/toast';
 import {
   EMPTY_WORKSPACE_UI,
   updateWorkspaceUi,
   useUi,
   type UiState,
 } from '../../ui-store';
+import { openMission } from '../navigation';
 
 const REQUEST = 'Look at my review of your work.';
 
@@ -63,22 +65,56 @@ function codingSession(workspace: Workspace) {
 async function sendToAgent({ workspace, comments }: Pending) {
   const session = codingSession(workspace);
   if (!session) return toast('This workspace has no chat', 'danger');
-  const { agent, model, effort, fast, claudeAccount } = session;
-  const sent = await api.send(session.id, {
-    text: REQUEST + formatComments(comments),
-    agent,
-    model,
-    effort,
-    fast,
-    claudeAccount,
-    planMode: false,
-  });
-  if (!reportFailure(sent)) return;
+  const text = REQUEST + formatComments(comments);
+  if (!(await sendToChat({ ...session, planMode: false }, text))) return;
   deleteComments(
     workspace.id,
     comments.map(({ id }) => id),
   );
   toast('The agent works on your comments');
+}
+
+function SendButton({
+  state,
+  entry,
+  to,
+}: {
+  state: AppState;
+  entry: Pending;
+  to: string;
+}) {
+  const [sending, setSending] = useState(false);
+  const session = codingSession(entry.workspace);
+  const count = entry.comments.length;
+  if (session && state.waitingSessions.includes(session.id))
+    return (
+      <Button
+        size="sm"
+        icon="message-circle-question"
+        className="w-full"
+        onClick={() => openMission(entry.workspace.id)}
+      >
+        Answer the agent before you send
+      </Button>
+    );
+  const send = async () => {
+    setSending(true);
+    await sendToAgent(entry);
+    setSending(false);
+  };
+  return (
+    <Button
+      size="sm"
+      variant="primary"
+      icon="send"
+      className="w-full"
+      disabled={sending}
+      onClick={send}
+    >
+      Send {count} {count === 1 ? 'comment' : 'comments'}
+      {to}
+    </Button>
+  );
 }
 
 export function SendComments({
@@ -90,28 +126,24 @@ export function SendComments({
 }) {
   const pending = usePendingComments(mission);
   if (!pending.length) return null;
-  const repoName = ({ repoId }: Workspace) =>
-    state.repos.find(({ id }) => id === repoId)?.name;
+  const { workspaces } = mission;
+  const receiver = (workspace: Workspace) => {
+    if (workspaces.length < 2) return '';
+    const { repoId } = workspace;
+    const sameRepo = workspaces.filter((entry) => entry.repoId === repoId);
+    if (sameRepo.length > 1) return ` to ${workspaceLabel(workspace)}`;
+    return ` to ${state.repos.find(({ id }) => id === repoId)?.name}`;
+  };
   return (
     <div className="flex flex-none flex-col gap-1.5 border-t border-border-1 p-2">
-      {pending.map((entry) => {
-        const count = entry.comments.length;
-        return (
-          <Button
-            key={entry.workspace.id}
-            size="sm"
-            variant="primary"
-            icon="send"
-            className="w-full"
-            onClick={() => sendToAgent(entry)}
-          >
-            Send {count} {count === 1 ? 'comment' : 'comments'}
-            {mission.workspaces.length > 1
-              ? ` to ${repoName(entry.workspace)}`
-              : ''}
-          </Button>
-        );
-      })}
+      {pending.map((entry) => (
+        <SendButton
+          key={entry.workspace.id}
+          state={state}
+          entry={entry}
+          to={receiver(entry.workspace)}
+        />
+      ))}
     </div>
   );
 }

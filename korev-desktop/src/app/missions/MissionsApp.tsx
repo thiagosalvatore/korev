@@ -4,6 +4,7 @@ import { findMission, missions, type Mission } from '../../shared/missions';
 import type { AppState } from '../../shared/model';
 import { api } from '../bridge';
 import { CommandPalette, type PaletteItem } from '../CommandPalette';
+import { NowPlaying } from '../explainer/NowPlaying';
 import { useFocusNowAndOnReturn } from '../hooks';
 import { setUi, useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
@@ -133,7 +134,13 @@ export function MissionsApp({ state }: { state: AppState }) {
   useFocusOnOpenMission(state, all);
   return (
     <div className="flex h-screen overflow-hidden bg-frame text-fg-1">
-      {sidebar ? <MissionSidebar missions={open} repos={state.repos} /> : null}
+      {sidebar ? (
+        <MissionSidebar missions={open} repos={state.repos}>
+          <NowPlaying state={state} placement="sidebar" />
+        </MissionSidebar>
+      ) : (
+        <NowPlaying state={state} placement="floating" />
+      )}
       <main
         className={cn(
           'my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-app ring-1 ring-border-1',

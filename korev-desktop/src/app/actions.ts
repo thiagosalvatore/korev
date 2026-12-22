@@ -16,6 +16,7 @@ import type {
   WorkspaceSource,
 } from '../shared/model';
 import { formatComments } from '../shared/comments';
+import { explainedWorkspaceIds } from '../shared/explainer';
 import { linkRepoId, type NewWorkspaceLink } from '../shared/korev-link';
 import type { Mission } from '../shared/missions';
 import { supportsClaudeShip } from '../shared/model';
@@ -526,6 +527,14 @@ export function openExplanation(state: AppState, sessionId: string) {
   );
   const review = explainerChat && reviewExplainedBy(state, explainerChat);
   if (review) return showExplanationIn(review);
+  const explained = explainerChat?.session.explainer;
+  const reviewed =
+    explained &&
+    explainedWorkspaceIds(explained).find((id) =>
+      state.workspaces.some((ws) => ws.id === id),
+    );
+  if (getUi().newUi && reviewed)
+    return openMissionPage({ kind: 'review', id: reviewed });
   updateExplainerUi(sessionId, () => ({ mode: 'explainer' }));
   const workspace = state.workspaces.find((ws) =>
     ws.sessions.some((session) => session.id === sessionId),

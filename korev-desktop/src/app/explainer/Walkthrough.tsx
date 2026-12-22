@@ -251,7 +251,7 @@ export function Walkthrough({
           <CodeExcerpt
             key={`${active}:${index}`}
             change={change}
-            file={findFilePatch(files, change.file, step.pr)}
+            file={findFilePatch(files, change.file, step)}
             onOpenInDiff={onOpenInDiff}
           />
         ))}

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { cn, Icon, IconButton, Kbd, type IconName } from '../../design-system';
 import { findMission, type Mission } from '../../shared/missions';
 import type { Repo } from '../../shared/model';
@@ -92,9 +93,11 @@ function MissionRow({ mission, repos }: { mission: Mission; repos: Repo[] }) {
 export function MissionSidebar({
   missions,
   repos,
+  children,
 }: {
   missions: Mission[];
   repos: Repo[];
+  children?: ReactNode;
 }) {
   const needsYou = missions.filter(
     ({ status }) => status === 'needs-you',
@@ -156,6 +159,7 @@ export function MissionSidebar({
           );
         })}
       </nav>
+      {children}
       <div className="p-2">
         <NavRow {...SETTINGS} />
       </div>

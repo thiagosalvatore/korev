@@ -223,17 +223,40 @@ describe('the parts of a mission', () => {
     ]);
   });
 
-  it('reads the part of a step and of a risk', () => {
+  it('finds and counts a file only in the part that names it', () => {
+    const patch = missionPatch([
+      { title: 'acme-api: Endpoint', patch: PATCH },
+      { title: 'acme-web: Menu', patch: PATCH },
+    ]);
+    expect(
+      findFilePatch(changedFiles(patch), 'src/tax.ts', { part: 1 })?.part,
+    ).toBe(1);
+    const inPartOne = {
+      ...CONTENT,
+      tour: CONTENT.tour.map((step) => ({ ...step, part: 1 })),
+      routine: CONTENT.routine.map((entry) => ({ ...entry, part: 1 })),
+    };
+    expect(uncoveredFiles(inPartOne, patch)).toEqual([
+      'src/legacy.ts (part 1)',
+      'src/tax.ts (part 2)',
+      'src/legacy.ts (part 2)',
+      'package-lock.json (part 2)',
+    ]);
+  });
+
+  it('reads the part of a step, of a risk and of a routine file', () => {
     const parsed = parseExplainer(
       reply({
         ...CONTENT,
         tour: [{ ...CONTENT.tour[0], part: 2 }],
         risks: [{ level: 'low', title: 'Tax', explanation: 'Check', part: 1 }],
+        routine: [{ ...CONTENT.routine[0], part: 2 }],
       }),
     );
     if (!parsed.ok) throw new Error(parsed.message);
     expect(parsed.value.tour[0].part).toBe(2);
     expect(parsed.value.risks[0].part).toBe(1);
+    expect(parsed.value.routine[0].part).toBe(2);
   });
 });
 
@@ -278,7 +301,7 @@ describe('stacks', () => {
 
   it('finds a file in the pull request a step names, else the top one', () => {
     const files = changedFiles(STACK);
-    expect(findFilePatch(files, 'src/tax.ts', 1)?.patch).toContain(
+    expect(findFilePatch(files, 'src/tax.ts', { pr: 1 })?.patch).toContain(
       '+export const tax',
     );
     expect(findFilePatch(files, 'src/tax.ts')?.patch).toContain('Math.round');

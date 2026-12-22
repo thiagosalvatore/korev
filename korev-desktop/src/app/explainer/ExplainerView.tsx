@@ -19,6 +19,7 @@ import {
   type ExplainerRef,
   type FilePatch,
   type LayerSummary,
+  type Risk,
   type RiskLevel,
   type StackLayer,
   type TourStep,
@@ -435,7 +436,7 @@ export function Risks({
 }: {
   risks: ExplainerContent['risks'];
   glossary: GlossaryEntry[];
-  onOpen: (file: string) => void;
+  onOpen: (risk: Risk) => void;
 }) {
   if (!risks.length) return null;
   return (
@@ -466,7 +467,7 @@ export function Risks({
                 <button
                   type="button"
                   className="w-fit cursor-pointer border-0 bg-transparent p-0 font-mono text-xs text-accent-text hover:underline"
-                  onClick={() => onOpen(risk.file ?? '')}
+                  onClick={() => onOpen(risk)}
                 >
                   {risk.file}
                 </button>
@@ -544,11 +545,8 @@ function Files({
       ) : null}
       {content.routine.length ? (
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {content.routine.map((entry) => (
-            <li
-              key={entry.file}
-              className="flex items-baseline gap-3 px-2 text-sm"
-            >
+          {content.routine.map((entry, index) => (
+            <li key={index} className="flex items-baseline gap-3 px-2 text-sm">
               <span className="font-mono text-xs text-fg-1">{entry.file}</span>
               <span className="text-fg-3">{entry.reason}</span>
             </li>
@@ -575,7 +573,7 @@ export function Glossary({ glossary }: { glossary: GlossaryEntry[] }) {
   );
 }
 
-function stepOfFile(tour: TourStep[], file: string): number {
+function stepOfFile(tour: TourStep[], file?: string): number {
   return tour.findIndex((step) =>
     step.changes.some((change) => change.file === file),
   );
@@ -659,7 +657,7 @@ function Explanation({
       <Risks
         risks={content.risks}
         glossary={content.glossary}
-        onOpen={(file) => openStep(stepOfFile(content.tour, file))}
+        onOpen={({ file }) => openStep(stepOfFile(content.tour, file))}
       />
       <Questions questions={content.questions} />
       <Files content={content} patch={explainer.patch} />

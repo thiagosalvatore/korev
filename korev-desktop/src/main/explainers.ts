@@ -2,6 +2,7 @@ import { patchSignature } from '../shared/diff';
 import {
   DEFAULT_BRIEFING_FOCUS,
   EXPLAINER_FENCE,
+  explainedWorkspaceIds,
   missionPatch,
   parseExplainer,
   stackPatch,
@@ -15,11 +16,12 @@ import {
 } from '../shared/explainer';
 import { tasksFirst } from '../shared/merge-order';
 import type { Mission } from '../shared/missions';
-import type {
-  AskChat,
-  ChatSession,
-  Result,
-  SendOptions,
+import {
+  hasWorktree,
+  type AskChat,
+  type ChatSession,
+  type Result,
+  type SendOptions,
 } from '../shared/model';
 import { workspaceLabel } from '../shared/workspaces';
 import type { TurnOutcome } from './chats';
@@ -52,7 +54,7 @@ const SHAPE = `{
   "layers": [{ "pr": 123, "summary": "What this pull request adds on top of the one below it." }],
   "risks": [{ "level": "high | medium | low", "title": "Short title", "explanation": "What to check and why.", "file": "path/in/the/diff.ts", "part": 1 }],
   "questions": ["A question the reviewer could ask the author."],
-  "routine": [{ "file": "package-lock.json", "reason": "Why a reviewer can skim it." }],
+  "routine": [{ "file": "package-lock.json", "reason": "Why a reviewer can skim it.", "part": 1 }],
   "glossary": [{ "term": "A technical word you used", "meaning": "What it means, in one sentence." }],
   "briefing": {
     "overview": "30 to 45 seconds, spoken: what the product or system did before, what it does now, and who notices. For a listener who has never seen this code.",
@@ -429,6 +431,14 @@ export function createExplainers(
     };
   }
 
+  // A mission takes the id of its oldest workspace, which can be deleted.
+  function currentTarget(ref: ExplainerRef): ExplainerTarget {
+    const mission = explainedWorkspaceIds(ref)
+      .map((id) => host.findMission(id))
+      .find((found) => found !== null);
+    return mission ? { kind: 'mission', missionId: mission.id } : ref.target;
+  }
+
   function missionOf(missionId: string): Mission {
     const mission = host.findMission(missionId);
     if (!mission) throw new Error('This mission is gone.');
@@ -436,7 +446,9 @@ export function createExplainers(
   }
 
   async function missionPatches(mission: Mission) {
-    const open = tasksFirst(mission).filter(({ archivedAt }) => !archivedAt);
+    const open = tasksFirst(mission).filter(
+      ({ id, archivedAt }) => !archivedAt && hasWorktree(ctx.runtime(id)),
+    );
     const parts = await Promise.all(
       open.map(async (workspace) => ({
         workspaceId: workspace.id,
@@ -520,7 +532,7 @@ export function createExplainers(
       ({ session }) =>
         session.explainer?.status !== 'failed' &&
         session.explainer?.revision === revision &&
-        sameTarget(session.explainer.target, target),
+        sameTarget(currentTarget(session.explainer), target),
     );
     return ask ? { session: ask.session, askChatId: ask.id } : null;
   }
@@ -603,11 +615,20 @@ export function createExplainers(
   async function get(sessionId: string): Promise<Explainer | null> {
     const ref = host.findSession(sessionId)?.session.explainer;
     if (!ref) return null;
-    const [stored, latest] = await Promise.all([
+    const [{ content, patch }, latest] = await Promise.all([
       ctx.store.loadExplainer(sessionId),
-      latestRevision(ref.target),
+      latestRevision(currentTarget(ref)),
     ]);
-    return { ref, ...stored, latestRevision: latest };
+    if (!content?.explained)
+      return { ref, content, patch, latestRevision: latest };
+    const { explained, ...shown } = content;
+    return {
+      ref: { ...ref, parts: explained.parts },
+      content: shown,
+      patch: explained.patch,
+      writtenAt: explained.writtenAt,
+      latestRevision: latest,
+    };
   }
 
   async function update(sessionId: string): Promise<Result> {
@@ -615,16 +636,17 @@ export function createExplainers(
     const ref = session?.explainer;
     if (!session || !ref) return { ok: false, message: 'No explanation here.' };
     if (host.isRunning(sessionId)) return { ok: false, message: STILL_WRITING };
+    const target = currentTarget(ref);
     let found: Subject;
     try {
-      found = await subject(ref.target);
+      found = await subject(target);
     } catch (error) {
       return { ok: false, message: errorMessage(error) };
     }
     if (!found.patch.trim()) return { ok: false, message: NO_CHANGES };
     await ctx.store.saveExplainerPatch(sessionId, found.patch);
     const guidePath = await ctx.store.saveExplainerGuide(GUIDE);
-    session.explainer = refFor(ref.target, found);
+    session.explainer = refFor(target, found);
     ctx.store.save();
     ctx.emitState();
     return sendTo(
@@ -645,6 +667,22 @@ export function createExplainers(
     };
   }
 
+  async function saveContent(
+    session: ChatSession,
+    ref: ExplainerRef,
+    content: ExplainerContent,
+  ) {
+    const { patch } = await ctx.store.loadExplainer(session.id);
+    await ctx.store.saveExplainerContent(session.id, {
+      ...withLanguage(content),
+      explained: {
+        patch,
+        parts: ref.parts,
+        writtenAt: ctx.deps.now().toISOString(),
+      },
+    });
+  }
+
   function settle(session: ChatSession, ref: ExplainerRef, error?: string) {
     session.explainer = error
       ? { ...ref, status: 'failed', error }
@@ -660,9 +698,9 @@ export function createExplainers(
     if (parsed.ok) {
       repairing.delete(session.id);
       ctx.background(
-        ctx.store
-          .saveExplainerContent(session.id, withLanguage(parsed.value))
-          .then(() => settle(session, ref)),
+        saveContent(session, ref, parsed.value).then(() =>
+          settle(session, ref),
+        ),
       );
       return;
     }

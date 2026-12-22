@@ -13,7 +13,7 @@ import {
 } from '../../../shared/explainer';
 import { missions } from '../../../shared/missions';
 import type { AppState } from '../../../shared/model';
-import { getUi, resetUiForTests } from '../../ui-store';
+import { getUi, resetUiForTests, setUi } from '../../ui-store';
 import { ReviewPage } from './ReviewPage';
 
 const patchOf = (line: string) =>
@@ -54,6 +54,7 @@ const EXPLAINER = {
         file: 'index.ts',
         part: 1,
       },
+      { level: 'low', title: 'Old exports', explanation: 'They stay.' },
     ],
     tour: [
       {
@@ -127,8 +128,8 @@ function app(explained: boolean): AppState {
   } as unknown as AppState;
 }
 
-function open(explained: boolean) {
-  const state = app(explained);
+function open(explained: boolean, patch: Partial<AppState> = {}) {
+  const state = { ...app(explained), ...patch };
   render(<ReviewPage state={state} mission={missions(state)[0]} />);
 }
 
@@ -177,6 +178,7 @@ it('sends the comments on a step to the agent of its repository', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /The menu/ }));
   comment('Close it on Escape');
   click('Send 1 comment to acme-web');
+  click('Send 1 comment to acme-web');
 
   await waitFor(() => expect(sent()).toHaveLength(1));
   const [, [sessionId, options]] = sent()[0] as unknown as [
@@ -201,9 +203,48 @@ it('keeps the comments when the agent does not get them', async () => {
   expect(getUi().workspaces['api-lane'].comments).toHaveLength(1);
 });
 
+it('does not answer a question of the agent with the comments', async () => {
+  open(true, { waitingSessions: ['web-lane-chat'] });
+  fireEvent.click(await screen.findByRole('button', { name: /The menu/ }));
+  comment('Close it on Escape');
+  click('Answer the agent before you send');
+  expect(sent()).toHaveLength(0);
+  expect(getUi().missionPage).toMatchObject({
+    kind: 'mission',
+    id: 'web-lane',
+  });
+});
+
+it('opens the chat when the agent that explains waits for an answer', async () => {
+  setUi({ newUi: true });
+  open(true, { waitingSessions: ['explain'] });
+  click('Open the chat');
+  expect(getUi().missionPage).toMatchObject({ kind: 'mission', id: 'ask' });
+});
+
+it('takes no comments on the files of an archived workspace', async () => {
+  const [api, web] = app(true).workspaces;
+  open(true, {
+    workspaces: [api, { ...web, archivedAt: '2026-01-03' }],
+  });
+  fireEvent.click(await screen.findByRole('button', { name: /The menu/ }));
+  await screen.findByText('Archived. Reopen it to comment.');
+  expect(screen.queryByTitle('Comment on this line')).toBeNull();
+});
+
+it('shows the files that Korev can read when one repository fails', async () => {
+  call.mockImplementationOnce(async () => {
+    throw new Error('no worktree');
+  });
+  open(false);
+  const files = await screen.findAllByRole('button', { name: 'index.ts' });
+  expect(files).toHaveLength(1);
+});
+
 it('walks through every step, and shows what to look at closely in its step', async () => {
   open(true);
   await screen.findByText('Invoices can be exported.');
+  expect(screen.getByText('Old exports')).toBeTruthy();
   click('Start with step 1');
   expect(screen.getByText('Look closely: Only admins')).toBeTruthy();
   expect(screen.getByText('0 of 2 understood')).toBeTruthy();

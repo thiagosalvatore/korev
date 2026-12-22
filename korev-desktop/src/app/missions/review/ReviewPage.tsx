@@ -3,18 +3,24 @@ import {
   Button,
   Dialog,
   ErrorState,
+  Icon,
   IconButton,
   Spinner,
   Tabs,
 } from '../../../design-system';
-import type { ExplainerRef } from '../../../shared/explainer';
+import {
+  explainedWorkspaceIds,
+  type ExplainerRef,
+} from '../../../shared/explainer';
 import type { Mission } from '../../../shared/missions';
 import type { AppState, AskChat } from '../../../shared/model';
+import { openAsk } from '../../actions';
 import { api } from '../../bridge';
 import { updateExplainer, useExplainer } from '../../explainer/ExplainerView';
 import { NO_DRAG } from '../../layout';
 import { SettingRow } from '../../settings/controls';
 import { BriefingLanguageRow } from '../../settings/pull-request-rows';
+import { Banner } from '../../ui/Banner';
 import { reportFailure } from '../../ui/toast';
 import { openMission } from '../navigation';
 import { Page } from '../Page';
@@ -38,8 +44,9 @@ type Explained = AskChat & { session: { explainer: ExplainerRef } };
 
 function explanationOf(state: AppState, mission: Mission) {
   return state.askChats.findLast((ask): ask is Explained => {
-    const target = ask.session.explainer?.target;
-    return target?.kind === 'mission' && target.missionId === mission.id;
+    const { explainer } = ask.session;
+    const explained = explainer ? explainedWorkspaceIds(explainer) : [];
+    return mission.workspaces.some(({ id }) => explained.includes(id));
   });
 }
 
@@ -97,6 +104,23 @@ function NotExplained({ mission }: { mission: Mission }) {
   );
 }
 
+function AgentWaits({ ask }: { ask: Explained }) {
+  return (
+    <Banner
+      tone="warning"
+      icon={<Icon name="message-circle-question" size={14} />}
+      className="m-3 mb-0"
+      action={
+        <Button size="sm" variant="secondary" onClick={() => openAsk(ask.id)}>
+          Open the chat
+        </Button>
+      }
+    >
+      The agent that explains this change waits for your answer.
+    </Banner>
+  );
+}
+
 function Explanation({
   state,
   mission,
@@ -104,10 +128,11 @@ function Explanation({
   onShowFiles,
 }: ReviewPageProps & { ask: Explained; onShowFiles: () => void }) {
   const { id, explainer: ref } = ask.session;
-  const stats = mission.workspaces.map(
-    (workspace) => state.runtime[workspace.id]?.stats,
-  );
-  const explainer = useExplainer(id, ref, JSON.stringify(stats));
+  const progress = mission.workspaces.map(({ id: workspaceId, sessions }) => [
+    state.runtime[workspaceId]?.stats,
+    sessions.filter((chat) => state.runningSessions.includes(chat.id)).length,
+  ]);
+  const explainer = useExplainer(id, ref, JSON.stringify(progress));
   if (!explainer) return <Spinner />;
   if (explainer.content)
     return (
@@ -139,9 +164,19 @@ function Explanation({
       <p className="m-0 text-sm text-fg-3">
         This takes a few minutes. You can already read it file by file.
       </p>
-      <Button size="sm" onClick={onShowFiles}>
-        Review by file
-      </Button>
+      <div className="flex gap-2">
+        <Button size="sm" onClick={onShowFiles}>
+          Review by file
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="message-square"
+          onClick={() => openAsk(ask.id)}
+        >
+          Watch the agent
+        </Button>
+      </div>
     </div>
   );
 }
@@ -176,6 +211,9 @@ export function ReviewPage({ state, mission }: ReviewPageProps) {
         </>
       }
     >
+      {byStep && ask && state.waitingSessions.includes(ask.session.id) ? (
+        <AgentWaits ask={ask} />
+      ) : null}
       {byStep && ask ? (
         <Explanation
           state={state}

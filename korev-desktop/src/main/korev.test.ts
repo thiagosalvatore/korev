@@ -2411,6 +2411,25 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await writeFile(path.join(worker.path, 'NOTES.md'), 'another menu\n');
     const later = await explainerOf(started.value.sessionId);
     expect(later.latestRevision).not.toBe(ready.ref.revision);
+
+    await korev.api.updateSettings({ briefingFocus: 'hold-turn' });
+    await korev.api.updateExplainer(started.value.sessionId);
+    await korev.api.stop(started.value.sessionId);
+    const failed = await waitForExplainer(started.value.sessionId, 'failed');
+    expect(failed.patch).toBe(ready.patch);
+    expect(failed.writtenAt).toBe(ready.writtenAt);
+
+    await korev.api.archiveWorkspace(lead.id);
+    await waitFor(async () =>
+      Boolean((await korev.api.getState()).workspaces[0].archivedAt),
+    );
+    await korev.api.deleteWorkspace(lead.id);
+    await korev.api.updateSettings({ briefingFocus: 'Tests' });
+    const updated = await korev.api.updateExplainer(started.value.sessionId);
+    expect(updated.ok).toBe(true);
+    const rest = await waitForExplainer(started.value.sessionId, 'ready');
+    expect(rest.ref.parts).toHaveLength(1);
+    expect(rest.patch).toContain('+another menu');
   });
 
   it('asks for the audio briefing in the chosen language and focus areas', async () => {

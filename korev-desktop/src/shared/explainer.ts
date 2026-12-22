@@ -96,6 +96,12 @@ export interface BriefingTrack {
   file?: string;
 }
 
+export interface RoutineFile {
+  file: string;
+  reason: string;
+  part?: number;
+}
+
 export interface ExplainerContent {
   headline: string;
   summary: string;
@@ -105,7 +111,7 @@ export interface ExplainerContent {
   tour: TourStep[];
   risks: Risk[];
   questions: string[];
-  routine: { file: string; reason: string }[];
+  routine: RoutineFile[];
   glossary: { term: string; meaning: string }[];
   layers?: LayerSummary[];
   briefing?: Briefing;
@@ -115,6 +121,7 @@ export interface Explainer {
   ref: ExplainerRef;
   content: ExplainerContent | null;
   patch: string;
+  writtenAt?: string;
   latestRevision: string | null;
 }
 
@@ -236,6 +243,17 @@ function risk(value: unknown, at: string): Risk {
   return parsed;
 }
 
+function routineFile(value: unknown, at: string): RoutineFile {
+  const entry = record(value, at);
+  const parsed: RoutineFile = {
+    file: text(entry.file, `${at}.file`),
+    reason: text(entry.reason, `${at}.reason`),
+  };
+  const part = optionalNumber(entry.part, `${at}.part`, PART_NUMBER);
+  if (part !== undefined) parsed.part = part;
+  return parsed;
+}
+
 function spoken(value: unknown, at: string): string {
   const said = text(value, at);
   if (said.trim()) return said;
@@ -287,7 +305,7 @@ function content(value: unknown): ExplainerContent {
     tour,
     risks: list(root.risks, 'risks', risk),
     questions: list(root.questions, 'questions', text),
-    routine: list(root.routine, 'routine', pair('file', 'reason')),
+    routine: list(root.routine, 'routine', routineFile),
     glossary: list(root.glossary, 'glossary', pair('term', 'meaning')),
     briefing: briefing(root.briefing),
   };
@@ -400,34 +418,52 @@ export function changedFiles(patch: string): FilePatch[] {
   return files;
 }
 
+export interface PatchSection {
+  pr?: number;
+  part?: number;
+}
+
 export function findFilePatch(
   files: FilePatch[],
   path: string,
-  pr?: number,
+  { pr, part }: PatchSection = {},
 ): FilePatch | undefined {
   const inFile = (file: FilePatch) => file.path === path;
+  const inSection = (file: FilePatch) =>
+    part === undefined ? file.pr === pr : file.part === part;
   return (
-    files.findLast((file) => inFile(file) && file.pr === pr) ??
+    files.findLast((file) => inFile(file) && inSection(file)) ??
     files.findLast(inFile)
   );
 }
 
-export function explainedFiles(content: ExplainerContent): Set<string> {
-  return new Set([
-    ...content.tour.flatMap((step) =>
-      step.changes.map((change) => change.file),
-    ),
-    ...content.routine.map((entry) => entry.file),
-  ]);
+function fileLabel({ path, part }: FilePatch): string {
+  return part === null ? path : `${path} (part ${part})`;
 }
 
 export function uncoveredFiles(
   content: ExplainerContent,
   patch: string,
 ): string[] {
-  const explained = explainedFiles(content);
-  const changed = new Set(changedFiles(patch).map((file) => file.path));
-  return [...changed].filter((path) => !explained.has(path));
+  const files = changedFiles(patch);
+  const named = [
+    ...content.tour.flatMap((step) =>
+      step.changes.map(({ file }) => findFilePatch(files, file, step)),
+    ),
+    ...content.routine.map((entry) => findFilePatch(files, entry.file, entry)),
+  ];
+  const explained = new Set(named.flatMap((file) => file ?? []).map(fileLabel));
+  return [...new Set(files.map(fileLabel))].filter(
+    (label) => !explained.has(label),
+  );
+}
+
+export function explainedWorkspaceIds({
+  target,
+  parts = [],
+}: Pick<ExplainerRef, 'target' | 'parts'>): string[] {
+  if (target.kind !== 'mission') return [];
+  return [target.missionId, ...parts.map(({ workspaceId }) => workspaceId)];
 }
 
 function hunks(rows: DiffRow[]): DiffRow[][] {

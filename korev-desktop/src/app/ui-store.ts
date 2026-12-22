@@ -126,7 +126,7 @@ export interface ExplainerUi {
   mode: ExplainerMode;
   step: number;
   understood: number[];
-  revision?: string;
+  writtenAt?: string;
 }
 
 export interface UiState {
