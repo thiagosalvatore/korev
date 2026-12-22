@@ -8,7 +8,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { planProblem } from '../../../../korev-desktop/src/shared/mission-plan';
+import {
+  planProblem,
+  tasksRemain,
+  tasksToStart,
+} from '../../../../korev-desktop/src/shared/mission-plan';
 import type {
   AppState,
   MissionPlan,
@@ -19,7 +23,6 @@ import { attempt } from '../../attempt';
 import { succeeded } from '../../haptics';
 import { useAppState, usePendingAction } from '../../hooks';
 import { useConnection } from '../../korev';
-import { tasksRemain, tasksToStart } from '../../missionPlan';
 import { Loading } from '../../Offline';
 import { TYPE, useTheme, type Theme } from '../../theme';
 import { Button } from '../../ui';
@@ -125,7 +128,9 @@ function PlanForm({
     planRun !== undefined &&
     state.runningSessions.includes(planRun.coordinatorSessionId);
   const othersRemain = tasksRemain(planRun?.tasks ?? [], plan.tasks);
-  const toStart = tasksToStart(tasks, leftOut);
+  const toStart = tasksToStart(
+    tasks.map((task) => ({ ...task, leftOut: leftOut.has(task.id) })),
+  );
   const problem = startProblem(toStart, leadWorks);
 
   function include(id: string, included: boolean) {

@@ -6,7 +6,7 @@ import {
   type Workspace,
 } from '../shared/model';
 import {
-  BUILDER_ROLE,
+  builderOf,
   REVIEWER_ROLE,
   type Team,
   type TeamRole,
@@ -18,18 +18,6 @@ interface Mission {
   team: Team;
   lead: Workspace;
   runs: OrchestrationRun[];
-}
-
-function builds(role: TeamRole): boolean {
-  return role.canEdit && role.joins !== 'planning' && role.id !== REVIEWER_ROLE;
-}
-
-export function builderOf(team: Team): TeamRole | null {
-  return (
-    team.roles.find((role) => role.id === BUILDER_ROLE) ??
-    team.roles.find(builds) ??
-    null
-  );
 }
 
 export function roleOfTask(

@@ -66,7 +66,12 @@ import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
 import { missionTeam } from '../shared/missions';
-import { loadout, REVIEWER_ROLE, type TeamAgent } from '../shared/teams';
+import {
+  builderOf,
+  loadout,
+  REVIEWER_ROLE,
+  type TeamAgent,
+} from '../shared/teams';
 import { createCheckRuns } from './check-runs';
 import {
   coordinatesLanes,
@@ -176,7 +181,6 @@ import {
   type MissionChoices,
 } from './mission-team';
 import { listTeams } from './team-files';
-import { builderOf } from './team-workers';
 import { createTerminals, type SpawnPty } from './terminals';
 import { isNewer, type Release } from './updates';
 import {
