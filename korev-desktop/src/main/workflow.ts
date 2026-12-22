@@ -123,12 +123,11 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     return missionTeam(ctx.store.state, workspace.id);
   }
 
-  // ponytail: a team's own checks stay off until requireApproved really asks.
   function stepsOf(workspace: Workspace, config: RepoConfig): TeamSteps | null {
     const team = teamOf(workspace);
     const unattended = Boolean(workspace.unattended);
     const steps = team
-      ? stepsFor({ ...team, checks: [] }, config)
+      ? stepsFor(team, config)
       : {
           checks: config.checks,
           attempts: MAX_CHECK_ROUNDS,

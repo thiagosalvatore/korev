@@ -8,7 +8,7 @@ import { attempt } from '../../attempt';
 import { Chat } from '../../chat/Chat';
 import { Capsule, ChatAccessory } from '../../chat/ChatHeader';
 import { succeeded } from '../../haptics';
-import { useAppState, usePendingAction } from '../../hooks';
+import { useAppState, useMarkRead, usePendingAction } from '../../hooks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
 import { startFromAskProbe, useMacAnswers } from '../../newerMac';
@@ -29,8 +29,10 @@ export default function AskScreen() {
   const canStart = useMacAnswers(startFromAskProbe);
   const { pending, run } = usePendingAction({ holdOnSuccess: true });
 
+  const ask = state?.askChats.find((entry) => entry.id === id);
+  useMarkRead(id, Boolean(ask?.unread));
+
   if (!state) return <Loading />;
-  const ask = state.askChats.find((entry) => entry.id === id);
   if (!ask) return <Text style={styles.empty}>This Ask chat was deleted.</Text>;
 
   const confirmDelete = () =>

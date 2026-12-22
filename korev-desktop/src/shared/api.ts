@@ -70,6 +70,11 @@ export interface KorevApi {
     target: RepoSettingsTarget,
   ): Promise<Result>;
   convertKorevJson(repoId: string): Promise<Result>;
+  answerCommands(
+    repoId: string,
+    commandIds: string[],
+    allow: boolean,
+  ): Promise<void>;
   openRepoSettingsFile(repoId: string, layer: RepoLayer): Promise<void>;
   toggleSpotlight(workspaceId: string): Promise<Result>;
   createFolder(name: string): Promise<RepoFolder>;
@@ -144,9 +149,11 @@ export interface KorevApi {
   deleteWorkspace(workspaceId: string): Promise<void>;
   focusWorkspaces(workspaceIds: string[]): Promise<void>;
   focusAsk(askChatId: string | null): Promise<void>;
+  markRead(id: string): Promise<void>;
   createAskChat(repoIds: string[]): Promise<AskChat>;
   openKorevChat(): Promise<AskChat>;
   deleteAskChat(askChatId: string): Promise<void>;
+  archiveAskChat(askChatId: string): Promise<void>;
   restoreAskChat(askChatId: string): Promise<void>;
   createAutomation(draft: AutomationDraft): Promise<Automation>;
   updateAutomation(
@@ -335,6 +342,9 @@ export const REMOTE_METHODS = [
   'registerPushToken',
   'unregisterPushToken',
   'deleteAskChat',
+  'archiveAskChat',
+  'restoreAskChat',
+  'markRead',
   'createAutomation',
   'updateAutomation',
   'deleteAutomation',
@@ -349,6 +359,7 @@ export const REMOTE_METHODS = [
   'answerQuestion',
   'resolveGate',
   'startScript',
+  'answerCommands',
   'stopScript',
   'scriptOutput',
 ] as const satisfies readonly (keyof KorevApi)[];

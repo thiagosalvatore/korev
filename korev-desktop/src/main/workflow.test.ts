@@ -454,11 +454,15 @@ describe('a mission with a team', () => {
     });
   });
 
-  it('runs only the checks for after each task', async () => {
-    const t = setupTeam();
+  it('runs the checks for after each task, also those of the team', async () => {
+    const size = { ...UNIT_TESTS, name: 'size', run: 'npm run size' };
+    const t = setupTeam((team) => ({ ...team, checks: [size] }));
     t.config.checks = [UNIT_TESTS, { ...UNIT_TESTS, when: 'before-pr' }];
     await t.finishTurn('builder', turn());
-    expect(t.host.checks.run).toHaveBeenCalledWith(t.workspace, [UNIT_TESTS]);
+    expect(t.host.checks.run).toHaveBeenCalledWith(t.workspace, [
+      UNIT_TESTS,
+      size,
+    ]);
   });
 
   it('reviews on the reviewer of the team', async () => {

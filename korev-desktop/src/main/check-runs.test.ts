@@ -7,8 +7,15 @@ import type { RepoCheckTime, Workspace } from '../shared/model';
 import { defaultSettings } from '../shared/settings-registry';
 import { runProcess } from './command-runner';
 import { createCheckRuns } from './check-runs';
+import { requireApproved } from './command-approval';
 import type { Context } from './context';
 import { createGit } from './git';
+
+vi.mock(import('./command-approval'), async (original) => ({
+  ...(await original()),
+  requireApproved: vi.fn(async () => ({ ok: true as const, value: undefined })),
+  approvedEnvironment: vi.fn(async () => ({})),
+}));
 
 let dir: string;
 
@@ -80,6 +87,19 @@ describe('check runs', () => {
     ]);
     await checks.run(workspace, [check('tests', 'true')]);
     expect(workspace.checkRuns).toMatchObject([{ name: 'tests' }]);
+  });
+
+  it('runs nothing when you refuse one of the commands', async () => {
+    const { workspace, checks } = setup();
+    vi.mocked(requireApproved)
+      .mockResolvedValueOnce({ ok: true, value: undefined })
+      .mockResolvedValueOnce({ ok: false, message: 'Not allowed' });
+    const result = await checks.run(workspace, [
+      check('types', 'true'),
+      check('tests', 'true'),
+    ]);
+    expect(result).toEqual({ kind: 'blocked', message: 'Not allowed' });
+    expect(workspace.checkRuns).toBeUndefined();
   });
 
   it('stops a cancelled check together with the processes it started', async () => {

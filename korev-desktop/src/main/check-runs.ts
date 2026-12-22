@@ -35,20 +35,6 @@ interface CommandOutcome {
   output: string;
 }
 
-function untilAborted<T>(
-  task: Promise<T>,
-  signal: AbortSignal,
-): Promise<T | null> {
-  return new Promise((resolve, reject) => {
-    const giveUp = () => resolve(null);
-    if (signal.aborted) giveUp();
-    signal.addEventListener('abort', giveUp, { once: true });
-    task
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener('abort', giveUp));
-  });
-}
-
 export function createCheckRuns(ctx: Context): CheckRuns {
   const active = new Map<string, AbortController>();
 
@@ -65,10 +51,16 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     return path.join(outputDir(workspaceId), `${runId}.txt`);
   }
 
-  async function firstRefusal(workspace: Workspace, checks: TeamCheck[]) {
+  async function firstRefusal(
+    workspace: Workspace,
+    checks: TeamCheck[],
+    signal: AbortSignal,
+  ) {
     const repo = ctx.repo(workspace.repoId);
-    for (const { run } of checks) {
-      const approved = await requireApproved(ctx, repo, run);
+    const workspaceId = workspace.id;
+    for (const { name, run } of checks) {
+      const owner = { workspaceId, name, signal };
+      const approved = await requireApproved(ctx, repo, run, owner);
       if (!approved.ok) return approved.message;
     }
     return null;
@@ -158,15 +150,13 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     checks: TeamCheck[],
     signal: AbortSignal,
   ): Promise<ChecksResult> {
-    const refused = await untilAborted(firstRefusal(workspace, checks), signal);
+    const refused = await firstRefusal(workspace, checks, signal);
     if (signal.aborted) return { kind: 'cancelled' };
     if (refused !== null) return { kind: 'blocked', message: refused };
-    const env = await untilAborted(
-      scriptEnv(ctx, ctx.repo(workspace.repoId), workspace),
-      signal,
-    );
+    const repo = ctx.repo(workspace.repoId);
+    const env = await scriptEnv(ctx, repo, workspace, signal);
     const commit = await headCommit(workspace);
-    if (signal.aborted || !env) return { kind: 'cancelled' };
+    if (signal.aborted) return { kind: 'cancelled' };
     await dropRunsOf(workspace, checks);
     const failures: FailedCheck[] = [];
     for (const check of checks) {

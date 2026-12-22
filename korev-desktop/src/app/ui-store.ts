@@ -152,6 +152,7 @@ export interface UiState {
   wideChat: boolean;
   updateOpen: boolean;
   quit: QuitPrompt;
+  approvalsLater: string[];
   handsFree: boolean;
   prFilter: InboxFilter;
   prView: InboxViewId;
@@ -194,6 +195,7 @@ const INITIAL: UiState = {
   wideChat: false,
   updateOpen: false,
   quit: 'closed',
+  approvalsLater: [],
   handsFree: false,
   prFilter: EMPTY_INBOX_FILTER,
   prView: 'all',
@@ -232,6 +234,7 @@ function load(): UiState {
       prPicker: null,
       updateOpen: false,
       quit: 'closed',
+      approvalsLater: [],
       handsFree: false,
       prFilter: EMPTY_INBOX_FILTER,
       prView: 'all',
