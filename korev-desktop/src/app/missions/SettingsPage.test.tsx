@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -145,6 +146,26 @@ describe('Settings in the new UI', () => {
 
     expect(title()).toBe('Search results');
     expect(screen.getByText('Branch prefix')).toBeTruthy();
-    expect(screen.queryByText('Keep this Mac awake')).toBeNull();
+    expect(
+      screen.queryByText('Keep this Mac awake while agents work'),
+    ).toBeNull();
+
+    act(() => openSettings('repo:notes'));
+    expect(title()).toBe('notes');
+  });
+
+  it('closes with Escape, but not while you type or a dialog is open', () => {
+    renderSettings('general');
+    const escape = (target: Element) =>
+      fireEvent.keyDown(target, { key: 'Escape' });
+
+    escape(screen.getByRole('searchbox', { name: 'Search settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit snippets' }));
+    escape(document.body);
+    expect(title()).toBe('General');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    escape(screen.getAllByRole('switch')[0]);
+    expect(getUi().missionPage.kind).toBe('home');
   });
 });

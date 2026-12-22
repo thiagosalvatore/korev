@@ -24,6 +24,7 @@ import {
   SettingsSectionBody,
   type SectionLook,
 } from '../settings/SettingsSections';
+import { useUi } from '../ui-store';
 import { closeSettings } from './navigation';
 import { TeamsSettings } from './teams/TeamsSettings';
 
@@ -33,6 +34,7 @@ export interface SettingsPageProps {
 }
 
 const REPO_SECTION = 'repo:';
+const TEXT_FIELD = 'textarea, input:not([type=checkbox], [type=color])';
 
 const LOOK: SectionLook = {
   titleClass: 'm-0 mb-1 text-md font-semibold text-fg-1',
@@ -85,10 +87,7 @@ function SettingsNav({
           type="button"
           aria-current={page.id === current ? 'page' : undefined}
           className={NAV_ROW}
-          onClick={() => {
-            onQuery('');
-            openSettings(page.id);
-          }}
+          onClick={() => openSettings(page.id)}
         >
           {page.label}
         </button>
@@ -186,8 +185,7 @@ function useCloseOnEscape() {
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
       const typing =
-        event.target instanceof HTMLElement &&
-        event.target.matches('input, textarea, select');
+        event.target instanceof HTMLElement && event.target.matches(TEXT_FIELD);
       if (event.key === 'Escape' && !event.defaultPrevented && !typing)
         closeSettings();
     };
@@ -199,6 +197,8 @@ function useCloseOnEscape() {
 export function SettingsPage({ state, section }: SettingsPageProps) {
   const [query, setQuery] = useState('');
   const searching = query.trim() !== '';
+  const route = useUi((ui) => ui.missionPage);
+  useEffect(() => setQuery(''), [route]);
   useCloseOnEscape();
   return (
     <RowTextContext value={pageRowText}>
