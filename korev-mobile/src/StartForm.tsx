@@ -39,6 +39,12 @@ function firstRepos(state: AppState, repoId: string | undefined): string[] {
   return state.repos.length === 1 ? [state.repos[0].id] : [];
 }
 
+function askPlaceholder(hasRepo: boolean): string {
+  return hasRepo
+    ? 'Ask a question. The agent reads the code and changes nothing.'
+    : 'Ask a question. Choose a repository if the agent must read code.';
+}
+
 export function StartForm({
   state,
   repoId,
@@ -48,7 +54,10 @@ export function StartForm({
 }) {
   const { api } = useConnection();
   const [mode, setMode] = useState<StartMode>('build');
-  const [repoIds, setRepoIds] = useState(() => firstRepos(state, repoId));
+  const [chosenRepoIds, setRepoIds] = useState(() => firstRepos(state, repoId));
+  const repoIds = chosenRepoIds.filter((id) =>
+    state.repos.some((repo) => repo.id === id),
+  );
   const [draft, setDraft] = useState('');
   const [chosenPlanMode, setPlanMode] = useState(
     state.settings.defaultPlanMode,
@@ -101,7 +110,9 @@ export function StartForm({
       router.replace({ pathname: '/ask/[id]', params: { id: askChatId } });
   }
 
-  const complete = asking ? Boolean(task.text) : repoIds.length > 0;
+  const needsText = asking || acrossRepos;
+  const complete =
+    (asking || repoIds.length > 0) && (!needsText || Boolean(task.text));
   const buildLabel = task.text ? 'Start' : 'Create';
   return (
     <TaskSheet
@@ -119,7 +130,7 @@ export function StartForm({
       text={draft}
       placeholder={
         asking
-          ? 'Ask a question. The agent reads the code and changes nothing.'
+          ? askPlaceholder(repoIds.length > 0)
           : `Describe a task for ${AGENT_LABELS[agent]}, or paste an error`
       }
       planMode={planMode}
