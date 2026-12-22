@@ -4,6 +4,7 @@ import {
   MAX_WAKES_PER_RUN,
   REPO_CHECK_TIMES,
   type AgentKind,
+  type RepoConfig,
   type Result,
   type Settings,
 } from './model';
@@ -306,5 +307,22 @@ export function soloTeam(settings: Settings): Team {
     addAgents: 'never',
     roles: [],
     steps: { ...auto.steps, review: false },
+  };
+}
+
+export interface TeamSteps {
+  checks: TeamCheck[];
+  attempts: number;
+  review: boolean;
+  reviewer: TeamAgent | null;
+}
+
+export function stepsFor(team: Team, config: RepoConfig): TeamSteps {
+  const repoDecidesReview = config.sources.agentReview !== 'default';
+  return {
+    checks: team.steps.checks ? [...config.checks, ...team.checks] : [],
+    attempts: team.steps.attempts,
+    review: repoDecidesReview ? config.agentReview : team.steps.review,
+    reviewer: team.roles.find((role) => role.id === REVIEWER_ROLE) ?? null,
   };
 }

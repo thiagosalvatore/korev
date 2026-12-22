@@ -3,7 +3,7 @@ import type { Mission } from '../../shared/missions';
 import type { Repo } from '../../shared/model';
 import { DRAG_REGION, NO_DRAG } from '../layout';
 import { setUi, useUi, type MissionRoute } from '../ui-store';
-import { MISSION_GROUPS, missionLine } from './labels';
+import { MISSION_GROUPS, missionLine } from '../../shared/mission-labels';
 import { MissionIcon } from './MissionIcon';
 import { MissionRepos } from './MissionRepos';
 import { openMission, openMissionPage } from './navigation';

@@ -25,6 +25,7 @@ const STATE_LABELS: Record<TaskState, string> = {
   pending: 'Waiting',
   ready: 'Ready',
   dispatched: 'Working',
+  checking: 'Running checks',
   completed: 'Done',
   failed: 'Failed',
   interrupted: 'Interrupted',
@@ -36,7 +37,7 @@ const UNTITLED_RUN = 'Untitled run';
 function stateColor(theme: Theme, state: TaskState): string {
   if (state === 'completed') return theme.successText;
   if (state === 'failed' || state === 'blocked') return theme.dangerText;
-  if (state === 'dispatched' || state === 'interrupted')
+  if (['dispatched', 'checking', 'interrupted'].includes(state))
     return theme.warningText;
   if (state === 'ready') return theme.accentText;
   return theme.fg3;

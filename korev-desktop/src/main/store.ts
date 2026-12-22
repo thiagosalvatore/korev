@@ -3,6 +3,7 @@ import {
   EMPTY_SCRIPTS,
   loadoutKey,
   runScriptsFromText,
+  taskIsRunning,
   type AgentKind,
   type AskChat,
   type Automation,
@@ -76,7 +77,7 @@ function interruptedAfterRestart(run: OrchestrationRun): OrchestrationRun {
     questions: run.questions ?? [],
     gates: run.gates ?? [],
     tasks: run.tasks.map((task) =>
-      task.status === 'dispatched' ? { ...task, status: 'interrupted' } : task,
+      taskIsRunning(task) ? { ...task, status: 'interrupted' } : task,
     ),
   };
 }

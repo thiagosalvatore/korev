@@ -1,4 +1,4 @@
-import type { Mission, MissionStatus } from '../../shared/missions';
+import type { Mission, MissionStatus } from './missions';
 
 export const MISSION_GROUPS: { label: string; status: MissionStatus }[] = [
   { label: 'Needs you', status: 'needs-you' },

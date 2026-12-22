@@ -1,5 +1,6 @@
 import type { ExplainerRef } from './explainer';
 import type { RepoLayer, RepoSettingKey } from './repo-settings';
+import type { Team, TeamCheckTime } from './teams';
 
 export type AgentKind = 'claude' | 'codex' | 'opencode' | 'antigravity';
 
@@ -576,8 +577,44 @@ export interface Workspace {
   team?: string;
   costLimit?: number | null;
   plan?: MissionPlan;
+  teamCopy?: Team;
+  costUsd?: number;
+  checkRuns?: CheckRun[];
+  merge?: MissionMerge;
   sessions: ChatSession[];
   prs: TrackedPr[];
+}
+
+export type CheckRunState =
+  | 'running'
+  | 'passed'
+  | 'warned'
+  | 'failed'
+  | 'cancelled';
+
+export interface CheckRun {
+  id: string;
+  name: string;
+  command: string;
+  when: TeamCheckTime;
+  state: CheckRunState;
+  commit: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface MergingPr {
+  repoId: string;
+  number: number;
+  url: string;
+  title: string;
+  headRefOid: string;
+}
+
+export interface MissionMerge {
+  prs: MergingPr[];
+  stoppedAt: string | null;
+  error: string | null;
 }
 
 export interface PlannedTask {
@@ -663,6 +700,7 @@ export const MAX_GOAL_TURNS = 20;
 export type TaskStatus =
   | 'pending'
   | 'dispatched'
+  | 'checking'
   | 'completed'
   | 'failed'
   | 'interrupted';
@@ -735,6 +773,10 @@ export function taskState(
   const completed = (id: string) =>
     run.tasks.some((other) => other.id === id && other.status === 'completed');
   return task.deps.every(completed) ? 'ready' : 'pending';
+}
+
+export function taskIsRunning(task: OrchestrationTask): boolean {
+  return task.status === 'dispatched' || task.status === 'checking';
 }
 
 export function runIsActive(run: OrchestrationRun): boolean {

@@ -1,6 +1,7 @@
 import {
   nextPrStep,
   primaryPr,
+  taskIsRunning,
   type AppState,
   type AskChat,
   type OrchestrationRun,
@@ -9,6 +10,7 @@ import {
   type UnattendedTask,
   type Workspace,
 } from './model';
+import type { Team } from './teams';
 import {
   prNeedsYou,
   prProblemLabels,
@@ -47,6 +49,10 @@ export interface MissionNeed {
   kind: MissionNeedKind;
   workspaceId: string | null;
   text: string;
+  sessionId?: string;
+  runId?: string;
+  gateId?: string;
+  taskId?: string;
 }
 
 export interface MissionTask {
@@ -56,6 +62,8 @@ export interface MissionTask {
   workspaceId: string | null;
   status: MissionTaskStatus;
   after: string[];
+  runId?: string;
+  taskId?: string;
 }
 
 export interface Mission {
@@ -88,7 +96,7 @@ export type MissionState = Pick<
   | 'waitingSessions'
 >;
 
-interface Team {
+interface WorkspaceGroup {
   workspaces: Workspace[];
   runs: OrchestrationRun[];
 }
@@ -113,16 +121,18 @@ const STATUS_BY_PR_STEP: Partial<Record<PrStep, MissionTaskStatus>> = {
   'merge-stack': 'ready-to-merge',
 };
 
-function teams(state: MissionState): Team[] {
-  const teamOf = new Map<string, Team>();
-  const join = (first: Team, second: Team) => {
+function workspaceGroups(
+  state: Pick<MissionState, 'workspaces' | 'runs'>,
+): WorkspaceGroup[] {
+  const teamOf = new Map<string, WorkspaceGroup>();
+  const join = (first: WorkspaceGroup, second: WorkspaceGroup) => {
     if (first === second) return;
     first.workspaces.push(...second.workspaces);
     for (const workspace of second.workspaces) teamOf.set(workspace.id, first);
   };
-  const groups = new Map<string, Team>();
+  const groups = new Map<string, WorkspaceGroup>();
   for (const workspace of state.workspaces) {
-    const team: Team = { workspaces: [workspace], runs: [] };
+    const team: WorkspaceGroup = { workspaces: [workspace], runs: [] };
     teamOf.set(workspace.id, team);
     if (!workspace.groupId) continue;
     const group = groups.get(workspace.groupId);
@@ -159,7 +169,12 @@ function workspaceNeed(
     text,
   });
   if (runtime?.status === 'waiting')
-    return need('answer', 'Waits for your answer');
+    return {
+      ...need('answer', 'Waits for your answer'),
+      sessionId: workspace.sessions.find(({ id }) =>
+        state.waitingSessions.includes(id),
+      )?.id,
+    };
   if (runtime?.status === 'failed')
     return need('failed', runtime.message ?? 'The workspace failed');
   const reason = workspace.workflow?.reason;
@@ -206,14 +221,14 @@ function runTaskStatus(
   if (task.status === 'pending') return 'waiting';
   const status = workspace ? workspaceStatus(state, workspace) : 'idle';
   if (status !== 'idle') return status;
-  return task.status === 'dispatched' ? 'working' : 'done';
+  return taskIsRunning(task) ? 'working' : 'done';
 }
 
 function openGates(run: OrchestrationRun) {
   return run.gates.filter((gate) => gate.resolution === null);
 }
 
-function runTasks(state: MissionState, team: Team): MissionTask[] {
+function runTasks(state: MissionState, team: WorkspaceGroup): MissionTask[] {
   return team.runs.flatMap((run) =>
     run.tasks.map((task) => {
       const workspace = team.workspaces.find(
@@ -226,12 +241,14 @@ function runTasks(state: MissionState, team: Team): MissionTask[] {
         workspaceId: task.workspaceId,
         status: runTaskStatus(state, run, task, workspace),
         after: task.deps.map((dep) => `${run.id}:${dep}`),
+        runId: run.id,
+        taskId: task.id,
       };
     }),
   );
 }
 
-function laneTasks(state: MissionState, team: Team): MissionTask[] {
+function laneTasks(state: MissionState, team: WorkspaceGroup): MissionTask[] {
   if (team.workspaces.length < 2) return [];
   const inARun = new Set(
     team.runs.flatMap((run) => [
@@ -258,6 +275,8 @@ function runNeeds(run: OrchestrationRun): MissionNeed[] {
     kind: 'decision' as const,
     workspaceId: workspaceOf(gate.taskId),
     text: gate.question,
+    runId: run.id,
+    gateId: gate.id,
   }));
   if (!run.paused) return decisions;
   return [
@@ -266,6 +285,7 @@ function runNeeds(run: OrchestrationRun): MissionNeed[] {
       kind: 'paused',
       workspaceId: run.coordinatorWorkspaceId,
       text: 'The agents sent each other too many messages',
+      runId: run.id,
     },
   ];
 }
@@ -277,16 +297,19 @@ function interruptedNeeds(tasks: MissionTask[]): MissionNeed[] {
       kind: 'stuck',
       workspaceId: task.workspaceId,
       text: `${task.title} was interrupted`,
+      runId: task.runId,
+      taskId: task.taskId,
     }));
 }
 
-function finishedNeeds(state: MissionState, team: Team): MissionNeed[] {
+function finishedNeeds(
+  state: MissionState,
+  team: WorkspaceGroup,
+): MissionNeed[] {
   const reportsToTheLead = new Set(
     team.runs.flatMap((run) => [
       ...run.tasks.map((task) => task.workspaceId),
-      ...(run.tasks.some((task) => task.status === 'dispatched')
-        ? [run.coordinatorWorkspaceId]
-        : []),
+      ...(run.tasks.some(taskIsRunning) ? [run.coordinatorWorkspaceId] : []),
     ]),
   );
   return team.workspaces
@@ -305,7 +328,7 @@ function finishedNeeds(state: MissionState, team: Team): MissionNeed[] {
 
 function teamNeeds(
   state: MissionState,
-  team: Team,
+  team: WorkspaceGroup,
   tasks: MissionTask[],
   working: boolean,
 ): MissionNeed[] {
@@ -330,10 +353,22 @@ function progressStatus(statuses: MissionTaskStatus[]): MissionStatus {
   return 'idle';
 }
 
-function buildMission(state: MissionState, team: Team): Mission {
-  const workspaces = team.workspaces.sort((a, b) =>
-    a.createdAt.localeCompare(b.createdAt),
+function oldestFirst(workspaces: Workspace[]): Workspace[] {
+  return [...workspaces].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function missionTeam(
+  state: Pick<MissionState, 'workspaces' | 'runs'>,
+  workspaceId: string,
+): Team | null {
+  const group = workspaceGroups(state).find(({ workspaces }) =>
+    workspaces.some(({ id }) => id === workspaceId),
   );
+  return (group && oldestFirst(group.workspaces)[0].teamCopy) ?? null;
+}
+
+function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
+  const workspaces = oldestFirst(team.workspaces);
   const [first] = workspaces;
   const lead = workspaces.find((workspace) => !workspace.archivedAt);
   const tasks = [...runTasks(state, team), ...laneTasks(state, team)];
@@ -411,7 +446,14 @@ function questionMission(state: MissionState, ask: AskChat): Mission {
     status,
     needs:
       status === 'needs-you'
-        ? [{ kind: 'answer', workspaceId: null, text: 'Waits for your answer' }]
+        ? [
+            {
+              kind: 'answer',
+              workspaceId: null,
+              text: 'Waits for your answer',
+              sessionId: ask.session.id,
+            },
+          ]
         : [],
     worksAlone: false,
   };
@@ -434,10 +476,10 @@ function queuedMission(task: UnattendedTask): Mission {
 
 export function missions(state: MissionState): Mission[] {
   return [
-    ...teams(state).map((team) => buildMission(state, team)),
+    ...workspaceGroups(state).map((team) => buildMission(state, team)),
     ...state.askChats
       .filter(isQuestion)
       .map((ask) => questionMission(state, ask)),
-    ...state.unattendedQueue.map(queuedMission),
+    ...(state.unattendedQueue ?? []).map(queuedMission),
   ];
 }
