@@ -97,7 +97,7 @@ const EDITOR_ICONS: Record<string, IconName> = {
   warp: 'square-terminal',
 };
 
-function TargetBranch({ workspace }: { workspace: Workspace }) {
+export function TargetBranch({ workspace }: { workspace: Workspace }) {
   const [branches, setBranches] = useState<string[]>([]);
   return (
     <Menu

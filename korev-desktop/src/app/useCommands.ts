@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { findMission, missions } from '../shared/missions';
 import {
   primaryPr,
   type AppCommand,
   type AppState,
   type Workspace,
 } from '../shared/model';
+import { canMergeMission } from '../shared/merge-order';
+import { findMission, missions } from '../shared/missions';
 import { activeWorkspaces } from '../shared/workspaces';
 import {
   activeSessionId,
@@ -47,6 +48,7 @@ import {
   TERMINAL_TAB,
 } from './missions/navigation';
 import { workspaceOnScreen } from './missions/shown-workspace';
+import { openMergeDialog } from './missions/review/MergeDialog';
 import { toast } from './ui/toast';
 import { EMPTY_WORKSPACE_UI, getUi, setUi, tabKey } from './ui-store';
 
@@ -64,6 +66,8 @@ function runMissionCommand(state: AppState, command: AppCommand) {
       return setUi({ palette: getUi().palette ? false : 'all' });
     case 'toggle-sidebar':
       return setUi({ sidebar: !getUi().sidebar });
+    case 'merge-pr':
+      return mergeOpenMission(state);
     case 'toggle-panel':
       return isWorkOnScreen() ? hideWork() : showWork();
     case 'toggle-zen': {
@@ -129,6 +133,14 @@ function closeShownTab(workspace: Workspace) {
   );
   if (openTab) return void closeTab(workspace, tabKey(openTab));
   hideWork();
+}
+
+function mergeOpenMission(state: AppState) {
+  const { missionPage } = getUi();
+  if (missionPage.kind !== 'mission' && missionPage.kind !== 'review') return;
+  const mission = findMission(missions(state), missionPage.id);
+  if (mission && canMergeMission(mission)) return openMergeDialog(mission.id);
+  toast('Nothing is ready to merge');
 }
 
 function runAppCommand(state: AppState, command: AppCommand) {

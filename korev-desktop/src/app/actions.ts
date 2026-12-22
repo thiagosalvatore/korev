@@ -1,4 +1,6 @@
 import type {
+  QuestionPicks,
+  ChatSession,
   AgentKind,
   AskChat,
   AppState,
@@ -13,6 +15,7 @@ import type {
   Workspace,
   WorkspaceSource,
 } from '../shared/model';
+import { formatComments } from '../shared/comments';
 import { linkRepoId, type NewWorkspaceLink } from '../shared/korev-link';
 import type { Mission } from '../shared/missions';
 import { supportsClaudeShip } from '../shared/model';
@@ -41,7 +44,7 @@ import {
   openWork,
 } from './missions/navigation';
 import { isWorker } from './missions/shown-workspace';
-import { reportFailure, toast } from './ui/toast';
+import { reportFailure, reportSendError, toast } from './ui/toast';
 import {
   EMPTY_WORKSPACE_UI,
   getUi,
@@ -315,6 +318,44 @@ export async function newChatInMission(state: AppState, workspace: Workspace) {
   showChat(state, workspace.id, session.id);
 }
 
+export async function reviewChanges(state: AppState, workspace: Workspace) {
+  const started = await api.startReview(workspace.id);
+  if (reportFailure(started)) showChat(state, workspace.id, started.value);
+}
+
+export async function sendToChat(
+  session: ChatSession,
+  text: string,
+  answers?: QuestionPicks,
+): Promise<boolean> {
+  const { agent, model, effort, planMode, fast } = session;
+  return reportFailure(
+    await api.send(session.id, {
+      text,
+      agent,
+      model,
+      effort,
+      planMode,
+      fast,
+      answers,
+    }),
+  );
+}
+
+export async function sendDiffComments(state: AppState, workspace: Workspace) {
+  const { comments } = getUi().workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI;
+  const sessionId = activeSessionId(workspace);
+  const session = workspace.sessions.find((entry) => entry.id === sessionId)!;
+  showChat(state, workspace.id, sessionId);
+  if (state.waitingSessions.includes(sessionId)) return;
+  updateWorkspaceUi(workspace.id, () => ({ comments: [] }));
+  const text = formatComments(comments).trim();
+  if (await sendToChat(session, text).catch(reportSendError)) return;
+  updateWorkspaceUi(workspace.id, (current) => ({
+    comments: [...comments, ...current.comments],
+  }));
+}
+
 export async function handoffPlan(workspace: Workspace, sessionId: string) {
   const result = await api.handoffPlan(sessionId);
   if (!reportFailure(result)) return;
@@ -459,14 +500,15 @@ export async function openPrAsWorkspace(workspace: Workspace, pr: PrStatus) {
   if (reportFailure(opened)) selectWorkspace(opened.value.id);
 }
 
-export async function explainWorkspace(workspace: Workspace) {
+export async function explainWorkspace(state: AppState, workspace: Workspace) {
   const started = await api.startExplainer({
     kind: 'workspace',
     workspaceId: workspace.id,
   });
   if (!reportFailure(started)) return;
-  if (getUi().page.kind !== 'workspace') selectWorkspace(workspace.id);
-  activateTab(workspace.id, `chat:${started.value.sessionId}`);
+  const { newUi, page } = getUi();
+  if (!newUi && page.kind !== 'workspace') selectWorkspace(workspace.id);
+  showChat(state, workspace.id, started.value.sessionId);
 }
 
 export function openPrPicker(purpose: PrPickerPurpose) {
@@ -490,8 +532,7 @@ export function openExplanation(state: AppState, sessionId: string) {
   );
   if (workspace) {
     selectWorkspace(workspace.id);
-    activateTab(workspace.id, tabKey({ kind: 'chat', sessionId }));
-    return;
+    return showChat(state, workspace.id, sessionId);
   }
   const ask = state.askChats.find((entry) => entry.session.id === sessionId);
   if (ask) openAsk(ask.id);
@@ -519,7 +560,12 @@ export async function reviewPullRequest(repoId: string, number: number) {
 
 export async function mergePr(workspace: Workspace, pr: PrStatus) {
   const result = await api.mergePr(workspace.id, pr.number);
-  if (reportFailure(result)) toast('Pull request merged', 'success');
+  if (!reportFailure(result)) return;
+  if (result.value === 'merged') return toast('Pull request merged', 'success');
+  toast(
+    `GitHub accepted the merge of #${pr.number}, but has not merged it yet`,
+    'neutral',
+  );
 }
 
 export async function toggleRunScript(state: AppState, workspace: Workspace) {
@@ -541,6 +587,10 @@ export async function startRunScript(workspace: Workspace, scriptId: string) {
   }));
   setUi({ terminal: true, panel: true });
   reportFailure(await api.startScript(workspace.id, 'run', scriptId));
+}
+
+export function focusComposerIn(chat: ParentNode | null) {
+  chat?.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus();
 }
 
 export function focusComposer() {

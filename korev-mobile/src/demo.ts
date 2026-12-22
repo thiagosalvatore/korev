@@ -830,8 +830,13 @@ export function createDemoConnection(): Connection {
           ),
         })),
       );
+      return { ok: true, value: 'merged' };
+    },
+    async mergeMission(_missionId, confirmed) {
+      for (const pr of confirmed) await api.mergePr(pr.workspaceId, pr.number);
       return ok();
     },
+    async stopMissionMerge() {},
     async repoIcon() {
       return null;
     },

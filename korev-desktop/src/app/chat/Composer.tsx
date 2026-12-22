@@ -29,7 +29,7 @@ import { api } from '../bridge';
 import { FILE_DRAG_TYPE } from '../dnd';
 import { insertDictation } from '../../shared/dictation';
 import { fileName } from '../../shared/format';
-import { reportFailure, toast } from '../ui/toast';
+import { reportFailure, reportSendError, toast } from '../ui/toast';
 import { formatComments, type DiffComment } from '../../shared/comments';
 import { readAsBase64 } from './attachments';
 import { ComposerToolbar } from './ComposerToolbar';
@@ -88,12 +88,6 @@ export function saveDraft(key: string, text: string) {
 function formatTabContext(contexts: TabContext[]): string {
   if (!contexts.length) return '';
   return `\n\n${TAB_CONTEXT_HEADER}\n\n${contexts.map((context) => context.prompt).join('\n\n')}`;
-}
-
-function reportSendError(error: unknown): false {
-  const reason = error instanceof Error ? error.message : String(error);
-  toast(`Could not send: ${reason}`, 'danger');
-  return false;
 }
 
 function nextEffort(props: ComposerProps): string {

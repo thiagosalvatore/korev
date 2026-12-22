@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   type ChatSession,
+  type OrchestrationTask,
   type OrchestrationRun,
   type RepoConfig,
   type Result,
@@ -104,6 +105,18 @@ function setup() {
       ),
       cancel: vi.fn(),
     },
+    hasChanges: vi.fn(async () => true),
+    taskChecked: vi.fn(
+      async (_workspace: Workspace, problem: string | null) => {
+        for (const task of state.runs.flatMap((run) => run.tasks))
+          Object.assign(
+            task,
+            problem === null
+              ? { status: 'completed' }
+              : { status: 'failed', checkProblem: problem },
+          );
+      },
+    ),
   } satisfies WorkflowHost;
   const workflow = createWorkflow(ctx, host);
   const settled = async () => {
@@ -553,6 +566,126 @@ describe('a mission with a team', () => {
     expect(t.workspace.workflow?.reason).toMatchObject({
       code: 'check-blocked',
       detail: 'You did not allow it',
+    });
+  });
+
+  describe('with a task of a run', () => {
+    function setupTask(change?: (team: Team) => Team) {
+      const t = setupTeam(change);
+      const task = {
+        id: 't1',
+        workspaceId: 'ws',
+        sessionId: 'builder',
+        status: 'checking',
+        result: { outcome: 'succeeded', summary: 'done', files: [] },
+      } as unknown as OrchestrationTask;
+      const waiting = { id: 't2', status: 'pending' } as OrchestrationTask;
+      t.state.runs.push({
+        coordinatorWorkspaceId: 'lead',
+        tasks: [task, waiting],
+      } as unknown as OrchestrationRun);
+      t.workspace.workflow = undefined;
+      const verdicts = () =>
+        t.host.taskChecked.mock.calls.map(([, problem]) => problem);
+      return { ...t, task, verdicts };
+    }
+
+    it('reports the task once, after the fix passes', async () => {
+      const t = setupTask();
+      t.checkResults.push(failing());
+      await t.finishTurn('builder', turn());
+      expect(t.verdicts()).toEqual([]);
+      await t.finishTurn('builder', turn());
+      expect(t.verdicts()).toEqual([null]);
+      expect(t.host.alert).not.toHaveBeenCalled();
+    });
+
+    it('skips the checks when the task changed nothing', async () => {
+      const t = setupTask();
+      t.host.hasChanges.mockResolvedValue(false);
+      await t.finishTurn('builder', turn({ files: [] }));
+      expect(t.host.checks.run).not.toHaveBeenCalled();
+      expect(t.verdicts()).toEqual([null]);
+    });
+
+    it('reports a problem after the last attempt, and checks again after a message', async () => {
+      const t = setupTask((team) => ({
+        ...team,
+        steps: { ...team.steps, attempts: 0 },
+      }));
+      t.checkResults.push(failing());
+      await t.finishTurn('builder', turn());
+      expect(t.verdicts()).toEqual([
+        expect.stringContaining('`npm test` still fails'),
+      ]);
+      t.workflow.agentSent('builder');
+      expect(t.task.status).toBe('checking');
+      await t.finishTurn('builder', turn());
+      expect(t.verdicts().at(-1)).toBeNull();
+    });
+
+    it('waits while you paused it, and goes on after the pause', async () => {
+      const t = setupTask();
+      t.workflow.setPaused('ws', true);
+      await t.finishTurn('builder', turn());
+      expect(t.host.checks.run).not.toHaveBeenCalled();
+      t.workflow.setPaused('ws', false);
+      await t.finishTurn('other', turn());
+      expect(t.verdicts()).toEqual([null]);
+    });
+
+    it('leaves a task alone that its worker reported as failed', async () => {
+      const t = setupTask();
+      t.task.status = 'failed';
+      t.workflow.agentSent('builder');
+      expect(t.task.status).toBe('failed');
+    });
+
+    it('reports a task whose reviewer chat you close', async () => {
+      const t = setupTask(() => autoTeam(defaultSettings('/home')));
+      await t.finishTurn('builder', turn());
+      t.workflow.chatClosed(t.reviewId());
+      await t.finishTurn('other', turn());
+      expect(t.verdicts()).toEqual([
+        expect.stringContaining('review chat closed'),
+      ]);
+    });
+
+    it('reports a task whose worker chat you close', async () => {
+      const t = setupTask();
+      t.workflow.chatClosed('builder');
+      await t.finishTurn('other', turn());
+      expect(t.verdicts()).toEqual([
+        expect.stringContaining('builder chat closed'),
+      ]);
+    });
+
+    it('does not blame the worker for a review that stops after a message', async () => {
+      const t = setupTask(() => autoTeam(defaultSettings('/home')));
+      await t.finishTurn('builder', turn());
+      t.workflow.agentSent('builder');
+      t.running.add('builder');
+      await t.finishTurn(t.reviewId(), turn({ stopped: true }));
+      expect(t.verdicts()).toEqual([]);
+      expect(t.task.status).toBe('checking');
+    });
+
+    it('reports a turn that you stopped, but not one that a queued message ends', async () => {
+      const t = setupTask();
+      t.host.hasQueued.mockResolvedValueOnce(true);
+      await t.finishTurn('builder', turn({ stopped: true }));
+      expect(t.verdicts()).toEqual([]);
+      await t.finishTurn('builder', turn({ stopped: true }));
+      expect(t.verdicts()).toEqual([expect.stringContaining('You stopped')]);
+      expect(t.host.checks.run).not.toHaveBeenCalled();
+    });
+
+    it('never opens a pull request for a task', async () => {
+      const t = setupTask();
+      t.workspace.unattended = true;
+      await t.finishTurn('builder', turn());
+      expect(t.sent).toEqual([]);
+      expect(t.verdicts()).toEqual([null]);
     });
   });
 });

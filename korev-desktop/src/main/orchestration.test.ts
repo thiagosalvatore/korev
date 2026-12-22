@@ -11,6 +11,7 @@ import { createOrchestration, MAX_RUN_DEPTH } from './orchestration';
 import { defaultSettings } from '../shared/settings-registry';
 import { autoTeam, type Team } from '../shared/teams';
 
+const TURN_ENDED = { kind: 'result', ok: true } as ChatItem;
 const OK: Result = { ok: true, value: undefined };
 
 function workspace(name: string, groupId: string | null): Workspace {
@@ -76,6 +77,14 @@ function setup() {
   const transcript: ChatItem[] = [];
   const firstMessages: string[] = [];
   const startedOn: string[][] = [];
+  const taskChecks = {
+    required: vi.fn(async () => false),
+    start: vi.fn(),
+    stop: vi.fn(),
+    wereInterrupted: vi.fn(() => true),
+    messaged: vi.fn(),
+    accept: vi.fn(),
+  };
   const orchestration = createOrchestration({
     ctx,
     send: async () => OK,
@@ -98,6 +107,7 @@ function setup() {
     stopWorkspace: () => undefined,
     archive: async () => OK,
     transcript: async () => transcript,
+    taskChecks,
   });
   const cli = (sessionId: string, ...argv: string[]) =>
     orchestration.runCli({ sessionId, argv });
@@ -137,6 +147,8 @@ function setup() {
     orchestration,
     delivered,
     notify,
+    taskChecks,
+    transcript,
     startWorker,
     firstMessages,
     startedOn,
@@ -322,6 +334,135 @@ describe('orchestration', () => {
 
     expect(run.tasks[0].status).toBe('dispatched');
     expect(delivered).toEqual([expect.objectContaining({ sessionId: worker })]);
+  });
+
+  it('lets the coordinator close a task whose worker is idle', async () => {
+    const { ctx, cli, state, transcript, startWorker } = setup();
+    const worker = await startWorker('lead-chat', 'docs');
+    const close = () =>
+      cli('lead-chat', 'task', 'update', '--id', 't1', '--status', 'completed');
+
+    expect(await close()).toMatchObject({ ok: false });
+    transcript.push(TURN_ENDED);
+    ctx.runningSessions.add(worker);
+    expect(await close()).toMatchObject({ ok: false });
+    ctx.runningSessions.delete(worker);
+    expect(await close()).toMatchObject({ ok: true });
+    expect(state.runs[0].tasks[0].status).toBe('completed');
+  });
+
+  describe('with checks', () => {
+    async function setupChecked() {
+      const t = setup();
+      t.taskChecks.required.mockResolvedValue(true);
+      const worker = await t.startWorker('lead-chat', 'docs');
+      const [task] = t.state.runs[0].tasks;
+      t.transcript.push(TURN_ENDED);
+      const report = () =>
+        t.cli(worker, 'done', '--outcome', 'succeeded', '--summary', 'written');
+      return { ...t, worker, task, report };
+    }
+
+    it('wakes the coordinator once, after the checks pass', async () => {
+      const t = await setupChecked();
+      await t.report();
+      await t.orchestration.turnFinished(t.worker);
+      expect(t.task.status).toBe('checking');
+      expect(t.delivered).toEqual([]);
+
+      await t.orchestration.taskChecked('docs-ws', null);
+      expect(t.task.status).toBe('completed');
+      expect(t.delivered).toEqual([
+        expect.objectContaining({
+          sessionId: 'lead-chat',
+          text: expect.stringContaining('written'),
+        }),
+      ]);
+    });
+
+    it('tells the coordinator what failed, and lets it accept the work', async () => {
+      const t = await setupChecked();
+      await t.report();
+      await t.orchestration.taskChecked('docs-ws', '`npm test` still fails');
+      expect(t.task.status).toBe('failed');
+      expect(t.delivered[0].text).toContain('`npm test` still fails');
+      expect(t.task.result?.summary).toBe('written');
+
+      await t.cli(
+        'lead-chat',
+        'task',
+        'update',
+        '--id',
+        't1',
+        '--status',
+        'completed',
+      );
+      expect(t.task).toMatchObject({
+        status: 'completed',
+        result: { outcome: 'succeeded' },
+      });
+      expect(t.taskChecks.accept).toHaveBeenCalledWith('docs-ws');
+    });
+
+    it('does not resume a task whose workspace is archived', async () => {
+      const t = await setupChecked();
+      await t.report();
+      t.task.status = 'interrupted';
+      t.state.workspaces[1].archivedAt = '2026-01-01';
+      const resumed = await t.orchestration.resumeTask(
+        t.state.runs[0].id,
+        't1',
+      );
+      expect(resumed.ok).toBe(false);
+      expect(t.task.status).toBe('interrupted');
+    });
+
+    it.each(['dispatched', 'interrupted'] as const)(
+      'checks a %s task that the coordinator closes',
+      async (status) => {
+        const t = await setupChecked();
+        t.task.status = status;
+        await t.cli(
+          'lead-chat',
+          'task',
+          'update',
+          '--id',
+          't1',
+          '--status',
+          'completed',
+        );
+        expect(t.task.status).toBe('checking');
+        expect(t.taskChecks.start).toHaveBeenCalledWith('docs-ws');
+      },
+    );
+
+    it('takes the task back when its worker asks a question', async () => {
+      const t = await setupChecked();
+      await t.report();
+      await t.cli(t.worker, 'ask', '--question', 'Which API?');
+      expect(t.task).toMatchObject({ status: 'dispatched', result: null });
+      expect(t.taskChecks.stop).toHaveBeenCalledWith('docs-ws');
+    });
+
+    it('continues the checks, not the agent, after a restart', async () => {
+      const t = await setupChecked();
+      await t.report();
+      t.task.status = 'interrupted';
+      await t.orchestration.resumeTask(t.state.runs[0].id, 't1');
+      expect(t.task.status).toBe('checking');
+      expect(t.taskChecks.start).toHaveBeenCalledWith('docs-ws');
+      expect(t.delivered).toEqual([]);
+    });
+
+    it('sends the worker on after a restart when it was still at work', async () => {
+      const t = await setupChecked();
+      await t.report();
+      t.task.status = 'interrupted';
+      t.taskChecks.wereInterrupted.mockReturnValue(false);
+      await t.orchestration.resumeTask(t.state.runs[0].id, 't1');
+      expect(t.task).toMatchObject({ status: 'dispatched', result: null });
+      expect(t.delivered).toHaveLength(1);
+    });
   });
 
   it('interrupts the running tasks of a mission without waking its lead', async () => {

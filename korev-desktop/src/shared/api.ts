@@ -17,6 +17,8 @@ import type {
   InboxPullRequest,
   IssueSummary,
   ListeningState,
+  MergeOutcome,
+  MergingPr,
   NewUnattendedTask,
   PermissionResponse,
   PlanLane,
@@ -64,7 +66,7 @@ export interface KorevApi {
   cloneRepo(url: string): Promise<Result<Repo>>;
   importFromConductor(): Promise<{ repos: number; settings: number }>;
   chooseNotificationSound(): Promise<boolean>;
-  removeRepo(repoId: string): Promise<void>;
+  removeRepo(repoId: string): Promise<Result>;
   updateRepo(repoId: string, patch: { defaultBranch?: string }): Promise<void>;
   saveRepoSettings(
     repoId: string,
@@ -251,7 +253,9 @@ export interface KorevApi {
   readWorkspaceImage(workspaceId: string, path: string): Promise<string | null>;
   prStatuses(workspaceId: string): Promise<PrStatus[]>;
   prChecks(workspaceId: string, prUrl: string): Promise<PrCheck[]>;
-  mergePr(workspaceId: string, prNumber: number): Promise<Result>;
+  mergePr(workspaceId: string, prNumber: number): Promise<Result<MergeOutcome>>;
+  mergeMission(missionId: string, confirmed: MergingPr[]): Promise<Result>;
+  stopMissionMerge(missionId: string): Promise<void>;
   openIn(workspaceId: string, editor: EditorId): Promise<Result>;
   openExternal(url: string): Promise<void>;
   updateSettings(patch: Partial<Settings>): Promise<void>;
@@ -345,6 +349,8 @@ export const REMOTE_METHODS = [
   'fixChecks',
   'resolveConflicts',
   'mergePr',
+  'mergeMission',
+  'stopMissionMerge',
   'repoIcon',
   'repoGithubUrl',
   'createAskChat',
