@@ -52,6 +52,10 @@ const RESULT_SEPARATOR = ';';
 const PLAN_TITLE = 'Plan to approve';
 const PLAN_SHOWN =
   'Korev shows your tasks to the user, who can change them and has to approve them. No worker started. Tell the user in one or two sentences why the work splits this way, then end your turn. The answer arrives as a message.';
+const NO_MORE_TASKS =
+  'The user does not want these tasks. Do not add them again. Go on with the other tasks of the run.';
+const PLAN_CHANGED =
+  'The plan changed after you opened it. Look at the new plan, then answer again.';
 const WORK_ALONE =
   'The user wants one agent for this. Do all of the work yourself, in this workspace.';
 const RUN_PAUSED_TITLE = 'Orchestration paused';
@@ -153,7 +157,11 @@ export interface Orchestration {
     answer: string,
   ): Promise<Result>;
   resolveGate(runId: string, gateId: string, choice: string): Promise<Result>;
-  approvePlan(workspaceId: string, tasks: PlannedTask[]): Promise<Result>;
+  approvePlan(
+    workspaceId: string,
+    tasks: PlannedTask[],
+    planId: string,
+  ): Promise<Result>;
 }
 
 export type Command = (call: CliCall, args: string[]) => Promise<CliReply>;
@@ -518,7 +526,12 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       lead.plan.runId === run.id &&
       JSON.stringify(lead.plan.tasks) === JSON.stringify(tasks);
     if (!isShown) {
-      lead.plan = { runId: run.id, tasks, approvedAt: null };
+      lead.plan = {
+        id: ctx.deps.newId(),
+        runId: run.id,
+        tasks,
+        approvedAt: null,
+      };
       saveAndEmit();
       ctx.deps.notify({
         title: PLAN_TITLE,
@@ -588,7 +601,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         ...planned,
         after: planned.after.filter((id) => id !== task.id),
       }));
-    if (tasks.length) lead.plan = { ...lead.plan, tasks };
+    if (tasks.length) lead.plan = { ...lead.plan, id: ctx.deps.newId(), tasks };
     else delete lead.plan;
   }
 
@@ -1263,12 +1276,13 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       const results = await Promise.all([wake(run, text), toWorker]);
       return results.find((result) => result && !result.ok) ?? ok();
     },
-    async approvePlan(workspaceId, tasks) {
+    async approvePlan(workspaceId, tasks, planId) {
       const lead = ctx.workspace(workspaceId);
       const { plan } = lead;
       const run = findRun(plan?.runId ?? '');
       if (!plan || plan.approvedAt !== null || !run)
         return { ok: false, message: 'There is no plan to approve' };
+      if (plan.id !== planId) return { ok: false, message: PLAN_CHANGED };
       const problem = planProblem(tasks) ?? unknownPlace(lead, tasks);
       if (problem) return { ok: false, message: problem };
       approvePlannedTasks(run, plan.tasks, tasks);
@@ -1286,7 +1300,9 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
             ...approved.map((task) => `${taskLine(run, task)}\n${task.spec}`),
             'Start the ready ones with `korev worker start`.',
           ].join('\n\n')
-        : WORK_ALONE;
+        : run.tasks.length
+          ? NO_MORE_TASKS
+          : WORK_ALONE;
       return wake(run, korevMessage(USER, 'decision', text));
     },
     async resumeTask(runId, taskId) {

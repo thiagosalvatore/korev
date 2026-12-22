@@ -635,6 +635,7 @@ export interface PlannedTask {
 export interface MissionPlan {
   tasks: PlannedTask[];
   approvedAt: string | null;
+  id?: string;
   runId?: string;
 }
 

@@ -445,9 +445,11 @@ describe('a mission with a team', () => {
       ['t2', ['t1']],
     ]);
 
-    const approved = await orchestration.approvePlan(lead.id, [
-      { ...tasks[0], title: 'endpoint' },
-    ]);
+    const approved = await orchestration.approvePlan(
+      lead.id,
+      [{ ...tasks[0], title: 'endpoint' }],
+      lead.plan!.id!,
+    );
     const started = await start('t1');
 
     expect(approved.ok && started.ok).toBe(true);
@@ -462,7 +464,7 @@ describe('a mission with a team', () => {
     const { lead, create, start, orchestration, state } = teamSetup();
     await create('api');
     await start('t1');
-    await orchestration.approvePlan(lead.id, lead.plan!.tasks);
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks, lead.plan!.id!);
     await create('extra');
 
     await start('t2');
@@ -472,6 +474,42 @@ describe('a mission with a team', () => {
       approvedAt: null,
       tasks: [{ id: 't2' }],
     });
+  });
+
+  it('refuses an answer to a plan that the lead changed since', async () => {
+    const { lead, create, start, cli, orchestration } = teamSetup();
+    await create('api');
+    await start('t1');
+    const shown = lead.plan!;
+    await cli('lead-chat', 'task', 'update', '--id', 't1', '--spec', 'other');
+    await start('t1');
+
+    const answered = await orchestration.approvePlan(
+      lead.id,
+      shown.tasks,
+      shown.id!,
+    );
+
+    expect(answered.ok).toBe(false);
+    expect(lead.plan).toMatchObject({
+      approvedAt: null,
+      tasks: [{ spec: 'other' }],
+    });
+  });
+
+  it('refuses more tasks without stopping the tasks that already run', async () => {
+    const { lead, create, start, orchestration, delivered } = teamSetup();
+    await create('api');
+    await start('t1');
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks, lead.plan!.id!);
+    await start('t1');
+    await create('extra');
+    await start('t2');
+
+    await orchestration.approvePlan(lead.id, [], lead.plan!.id!);
+
+    expect(delivered.at(-1)!.text).toContain('Go on with the other tasks');
+    expect((await start('t2')).ok).toBe(false);
   });
 
   it('starts without asking when the mission works alone', async () => {
@@ -514,7 +552,7 @@ describe('a mission with a team', () => {
     const { lead, create, start, cli, orchestration, state } = teamSetup();
     await create('api');
     await start('t1');
-    await orchestration.approvePlan(lead.id, lead.plan!.tasks);
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks, lead.plan!.id!);
     await cli('lead-chat', 'task', 'update', '--id', 't1', '--spec', 'other');
 
     await start('t1');
@@ -540,14 +578,14 @@ describe('a mission with a team', () => {
     });
     await create('api');
     await start('t1');
-    await orchestration.approvePlan(lead.id, lead.plan!.tasks);
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks, lead.plan!.id!);
     await start('t1');
     await cli('api-chat', 'done', '--outcome', 'failed', '--summary', 'no');
     await cli('lead-chat', 'task', 'update', '--id', 't1', '--role', 'expert');
 
     await start('t1');
     expect(lead.plan!.tasks).toMatchObject([{ id: 't1', role: 'expert' }]);
-    await orchestration.approvePlan(lead.id, lead.plan!.tasks);
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks, lead.plan!.id!);
     await start('t1');
 
     expect(state.workspaces.at(-1)?.sessions[0]).toMatchObject({

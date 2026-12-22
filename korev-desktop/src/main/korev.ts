@@ -2313,8 +2313,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       );
     },
     approvePlan,
-    approveMissionPlan: (workspaceId, tasks) =>
-      orchestration.approvePlan(workspaceId, tasks),
+    approveMissionPlan: (workspaceId, tasks, planId) =>
+      orchestration.approvePlan(workspaceId, tasks, planId),
     handoffPlan,
     revert: (sessionId, itemId) => chats.revert(sessionId, itemId),
     async changes(workspaceId) {

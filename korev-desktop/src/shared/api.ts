@@ -76,6 +76,7 @@ export interface KorevApi {
   approveMissionPlan(
     workspaceId: string,
     tasks: PlannedTask[],
+    planId: string,
   ): Promise<Result>;
   answerCommands(
     repoId: string,
