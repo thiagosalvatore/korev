@@ -623,7 +623,7 @@ export function createExplainers(
       return { ref, content, patch, latestRevision: latest };
     const { explained, ...shown } = content;
     return {
-      ref: { ...ref, parts: explained.parts },
+      ref: { ...ref, parts: explained.parts, revision: explained.revision },
       content: shown,
       patch: explained.patch,
       writtenAt: explained.writtenAt,
@@ -677,6 +677,7 @@ export function createExplainers(
       ...withLanguage(content),
       explained: {
         patch,
+        revision: ref.revision,
         parts: ref.parts,
         writtenAt: ctx.deps.now().toISOString(),
       },

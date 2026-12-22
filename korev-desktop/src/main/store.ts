@@ -225,7 +225,12 @@ export interface Store {
 }
 
 export interface StoredContent extends ExplainerContent {
-  explained?: { patch: string; parts?: MissionPart[]; writtenAt: string };
+  explained?: {
+    patch: string;
+    revision: string;
+    parts?: MissionPart[];
+    writtenAt: string;
+  };
 }
 
 export interface StoredExplainer {

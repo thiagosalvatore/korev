@@ -65,7 +65,13 @@ function CurrentPage({ state, all }: { state: AppState; all: Mission[] }) {
     case 'review': {
       const mission = findMission(all, page.id);
       if (!mission) return <MissionGone />;
-      return <ReviewPage key={mission.id} state={state} mission={mission} />;
+      return (
+        <ReviewPage
+          key={`${mission.id}:${page.briefingAt}`}
+          state={state}
+          mission={mission}
+        />
+      );
     }
     case 'pull-request':
       return (

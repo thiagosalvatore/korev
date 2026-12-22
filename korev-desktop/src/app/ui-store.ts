@@ -63,7 +63,7 @@ export type MissionRoute =
       worksAlone?: boolean;
     }
   | { kind: 'mission'; id: string; focus?: boolean }
-  | { kind: 'review'; id: string }
+  | { kind: 'review'; id: string; briefingAt?: number }
   | { kind: 'pull-request'; repoId: string; number: number }
   | { kind: 'missions'; layout: MissionsLayout }
   | { kind: 'pull-requests' }

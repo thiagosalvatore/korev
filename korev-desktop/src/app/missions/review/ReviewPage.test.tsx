@@ -13,7 +13,12 @@ import {
 } from '../../../shared/explainer';
 import { missions } from '../../../shared/missions';
 import type { AppState } from '../../../shared/model';
-import { getUi, resetUiForTests, setUi } from '../../ui-store';
+import {
+  getUi,
+  resetUiForTests,
+  setUi,
+  updateWorkspaceUi,
+} from '../../ui-store';
 import { ReviewPage } from './ReviewPage';
 
 const patchOf = (line: string) =>
@@ -81,7 +86,7 @@ const answers: Record<string, (...args: string[]) => unknown> = {
   ],
   fileDiff: (workspaceId) =>
     changedFiles(PATCH)[workspaceId === 'api-lane' ? 0 : 1].patch,
-  explainer: () => EXPLAINER,
+  explainer: () => explainer,
   startExplainer: () => ({ ok: true, value: {} }),
   send: () => ({ ok: true, value: undefined }),
 };
@@ -128,6 +133,8 @@ function app(explained: boolean): AppState {
   } as unknown as AppState;
 }
 
+let explainer = EXPLAINER;
+
 function open(explained: boolean, patch: Partial<AppState> = {}) {
   const state = { ...app(explained), ...patch };
   render(<ReviewPage state={state} mission={missions(state)[0]} />);
@@ -153,6 +160,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   call.mockClear();
+  explainer = EXPLAINER;
   resetUiForTests();
 });
 
@@ -220,6 +228,7 @@ it('opens the chat when the agent that explains waits for an answer', async () =
   open(true, { waitingSessions: ['explain'] });
   click('Open the chat');
   expect(getUi().missionPage).toMatchObject({ kind: 'mission', id: 'ask' });
+  expect(getUi().explainers.explain.mode).toBe('chat');
 });
 
 it('takes no comments on the files of an archived workspace', async () => {
@@ -239,6 +248,30 @@ it('shows the files that Korev can read when one repository fails', async () => 
   open(false);
   const files = await screen.findAllByRole('button', { name: 'index.ts' });
   expect(files).toHaveLength(1);
+  expect(screen.getByRole('alert').textContent).toContain('acme-api');
+});
+
+it('sends comments to the agent that writes, not to the one that reviews', async () => {
+  const [api, web] = app(true).workspaces;
+  const [chat] = web.sessions;
+  const reviewer = { ...chat, id: 'review-chat', role: 'reviewer' };
+  updateWorkspaceUi('web-lane', () => ({ activeKey: 'chat:review-chat' }));
+  open(true, {
+    workspaces: [api, { ...web, sessions: [chat, reviewer] }],
+  });
+  fireEvent.click(await screen.findByRole('button', { name: /The menu/ }));
+  comment('Close it on Escape');
+  click('Send 1 comment to acme-web');
+  await waitFor(() => expect(sent()).toHaveLength(1));
+  expect(sent()[0][1][0]).toBe('web-lane-chat');
+});
+
+it('takes no comments on lines that moved since the explanation', async () => {
+  explainer = { ...EXPLAINER, latestRevision: 'two' };
+  open(true);
+  fireEvent.click(await screen.findByRole('button', { name: /The menu/ }));
+  await screen.findByText('The code changed. Comment by file instead.');
+  expect(screen.queryByTitle('Comment on this line')).toBeNull();
 });
 
 it('walks through every step, and shows what to look at closely in its step', async () => {

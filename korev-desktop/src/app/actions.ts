@@ -521,6 +521,11 @@ function showExplanationIn(review: AskChat) {
   openAsk(review.id);
 }
 
+export function openExplainerChat(ask: AskChat) {
+  updateExplainerUi(ask.session.id, () => ({ mode: 'chat' }));
+  openAsk(ask.id);
+}
+
 export function openExplanation(state: AppState, sessionId: string) {
   const explainerChat = state.askChats.find(
     (entry) => entry.session.id === sessionId,
@@ -534,7 +539,11 @@ export function openExplanation(state: AppState, sessionId: string) {
       state.workspaces.some((ws) => ws.id === id),
     );
   if (getUi().newUi && reviewed)
-    return openMissionPage({ kind: 'review', id: reviewed });
+    return openMissionPage({
+      kind: 'review',
+      id: reviewed,
+      briefingAt: Date.now(),
+    });
   updateExplainerUi(sessionId, () => ({ mode: 'explainer' }));
   const workspace = state.workspaces.find((ws) =>
     ws.sessions.some((session) => session.id === sessionId),

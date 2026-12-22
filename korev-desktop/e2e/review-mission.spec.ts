@@ -39,7 +39,10 @@ test('reviews a mission by file and by step, and sends comments to the right age
       .getByRole('button')
       .first()
       .click();
-    await window.getByRole('button', { name: 'Review', exact: true }).click();
+    await window
+      .locator('header')
+      .getByRole('button', { name: 'Review', exact: true })
+      .click();
 
     const files = window.getByRole('complementary', { name: 'Changed files' });
     await expect(files.getByRole('button', { name: 'README.md' })).toBeVisible({

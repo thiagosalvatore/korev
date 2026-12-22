@@ -14,14 +14,14 @@ import {
 } from '../../../shared/explainer';
 import type { Mission } from '../../../shared/missions';
 import type { AppState, AskChat } from '../../../shared/model';
-import { openAsk } from '../../actions';
+import { openExplainerChat } from '../../actions';
 import { api } from '../../bridge';
 import { updateExplainer, useExplainer } from '../../explainer/ExplainerView';
 import { NO_DRAG } from '../../layout';
 import { SettingRow } from '../../settings/controls';
 import { BriefingLanguageRow } from '../../settings/pull-request-rows';
 import { Banner } from '../../ui/Banner';
-import { reportFailure } from '../../ui/toast';
+import { reportFailure, reportSendError } from '../../ui/toast';
 import { openMission } from '../navigation';
 import { Page } from '../Page';
 import { MissionActions } from './MissionActions';
@@ -78,12 +78,10 @@ function NotExplained({ mission }: { mission: Mission }) {
   const [starting, setStarting] = useState(false);
   const explain = async () => {
     setStarting(true);
-    const started = await api.startExplainer({
-      kind: 'mission',
-      missionId: mission.id,
-    });
+    await api
+      .startExplainer({ kind: 'mission', missionId: mission.id })
+      .then(reportFailure, reportSendError);
     setStarting(false);
-    reportFailure(started);
   };
   return (
     <div className="flex max-w-md flex-col items-start gap-3 p-6">
@@ -111,7 +109,11 @@ function AgentWaits({ ask }: { ask: Explained }) {
       icon={<Icon name="message-circle-question" size={14} />}
       className="m-3 mb-0"
       action={
-        <Button size="sm" variant="secondary" onClick={() => openAsk(ask.id)}>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => openExplainerChat(ask)}
+        >
           Open the chat
         </Button>
       }
@@ -172,7 +174,7 @@ function Explanation({
           size="sm"
           variant="ghost"
           icon="message-square"
-          onClick={() => openAsk(ask.id)}
+          onClick={() => openExplainerChat(ask)}
         >
           Watch the agent
         </Button>

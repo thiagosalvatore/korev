@@ -3,9 +3,10 @@ import { Button } from '../../../design-system';
 import { formatComments, type DiffComment } from '../../../shared/comments';
 import type { Mission } from '../../../shared/missions';
 import type { AppState, Workspace } from '../../../shared/model';
+import { REVIEWER_ROLE } from '../../../shared/teams';
 import { workspaceLabel } from '../../../shared/workspaces';
 import { activeSessionId, sendToChat } from '../../actions';
-import { toast } from '../../ui/toast';
+import { reportSendError, toast } from '../../ui/toast';
 import {
   EMPTY_WORKSPACE_UI,
   updateWorkspaceUi,
@@ -58,15 +59,21 @@ export function deleteComments(workspaceId: string, ids: string[]) {
 
 function codingSession(workspace: Workspace) {
   const active = activeSessionId(workspace);
-  const coding = workspace.sessions.filter((session) => !session.explainer);
-  return coding.find(({ id }) => id === active) ?? coding.at(-1);
+  const coding = workspace.sessions.filter(
+    ({ id, explainer, role }) =>
+      !explainer &&
+      role !== REVIEWER_ROLE &&
+      id !== workspace.workflow?.reviewSessionId,
+  );
+  return coding.find(({ id }) => id === active) ?? coding[0];
 }
 
 async function sendToAgent({ workspace, comments }: Pending) {
   const session = codingSession(workspace);
   if (!session) return toast('This workspace has no chat', 'danger');
   const text = REQUEST + formatComments(comments);
-  if (!(await sendToChat({ ...session, planMode: false }, text))) return;
+  const chat = { ...session, planMode: false };
+  if (!(await sendToChat(chat, text).catch(reportSendError))) return;
   deleteComments(
     workspace.id,
     comments.map(({ id }) => id),

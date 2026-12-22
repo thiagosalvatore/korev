@@ -24,13 +24,19 @@ interface ChangedWorkspace {
   changes: FileChange[];
 }
 
+interface MissionChanges {
+  changed: ChangedWorkspace[];
+  unread: Workspace[];
+}
+
 function useMissionChanges(
   state: AppState,
   mission: Mission,
-): ChangedWorkspace[] | null {
-  const [changes, setChanges] = useState<Record<string, FileChange[]> | null>(
-    null,
-  );
+): MissionChanges | null {
+  const [changes, setChanges] = useState<Record<
+    string,
+    FileChange[] | undefined
+  > | null>(null);
   const open = tasksFirst(mission).filter(
     ({ id, archivedAt }) => !archivedAt && hasWorktree(state.runtime[id]),
   );
@@ -53,10 +59,13 @@ function useMissionChanges(
     REFRESH_MS,
     [ids.join(',')],
   );
-  if (!changes || (ids.length && !ids.some((id) => changes[id]))) return null;
-  return open
-    .map((workspace) => ({ workspace, changes: changes[workspace.id] ?? [] }))
-    .filter((entry) => entry.changes.length);
+  if (!changes) return null;
+  return {
+    changed: open
+      .map((workspace) => ({ workspace, changes: changes[workspace.id] ?? [] }))
+      .filter((entry) => entry.changes.length),
+    unread: open.filter(({ id }) => !changes[id]),
+  };
 }
 
 function WorkspaceFiles({
@@ -135,17 +144,36 @@ export function ReviewByFile({
   state: AppState;
   mission: Mission;
 }) {
-  const changed = useMissionChanges(state, mission);
+  const loaded = useMissionChanges(state, mission);
   const [selected, setSelected] = useState<{
     workspaceId: string;
     path: string;
   } | null>(null);
-  if (!changed) return <Spinner />;
+  if (!loaded) return <Spinner />;
+  const { changed, unread } = loaded;
+  const repoName = ({ repoId }: Workspace) =>
+    state.repos.find(({ id }) => id === repoId)?.name;
+  const notRead = unread.map((workspace) => (
+    <p
+      key={workspace.id}
+      role="alert"
+      className="m-0 px-2.5 py-1.5 text-sm text-danger-text"
+    >
+      Korev cannot read the changes in {repoName(workspace)} ·{' '}
+      {workspaceLabel(workspace)}.
+    </p>
+  ));
   if (!changed.length)
     return (
-      <p className="m-0 p-5 text-sm text-fg-3">
-        This mission has no changes yet.
-      </p>
+      <div className="p-3">
+        {unread.length ? (
+          notRead
+        ) : (
+          <p className="m-0 px-2.5 py-1.5 text-sm text-fg-3">
+            This mission has no changes yet.
+          </p>
+        )}
+      </div>
     );
   const entry =
     changed.find(({ workspace }) => workspace.id === selected?.workspaceId) ??
@@ -157,8 +185,7 @@ export function ReviewByFile({
     setSelected({ workspaceId: entry.workspace.id, path: change.path });
   const titleOf = (workspace: Workspace) => {
     if (changed.length < 2) return null;
-    const repo = state.repos.find(({ id }) => id === workspace.repoId);
-    return `${repo?.name} · ${workspaceLabel(workspace)}`;
+    return `${repoName(workspace)} · ${workspaceLabel(workspace)}`;
   };
   return (
     <ReviewLayout
@@ -166,17 +193,22 @@ export function ReviewByFile({
       mission={mission}
       label="Changed files"
       shown={`${entry.workspace.id}:${change.path}`}
-      list={changed.map((item) => (
-        <WorkspaceFiles
-          key={item.workspace.id}
-          entry={item}
-          title={titleOf(item.workspace)}
-          shown={change}
-          onSelect={({ path }) =>
-            setSelected({ workspaceId: item.workspace.id, path })
-          }
-        />
-      ))}
+      list={
+        <>
+          {notRead}
+          {changed.map((item) => (
+            <WorkspaceFiles
+              key={item.workspace.id}
+              entry={item}
+              title={titleOf(item.workspace)}
+              shown={change}
+              onSelect={({ path }) =>
+                setSelected({ workspaceId: item.workspace.id, path })
+              }
+            />
+          ))}
+        </>
+      }
     >
       <ShownFile state={state} workspace={entry.workspace} change={change} />
     </ReviewLayout>

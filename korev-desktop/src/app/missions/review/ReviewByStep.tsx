@@ -129,15 +129,24 @@ function StepButton({
   );
 }
 
+function whyNoComments(workspace: Workspace | undefined, outdated: boolean) {
+  if (!workspace) return 'The workspace of this file is deleted.';
+  if (workspace.archivedAt) return 'Archived. Reopen it to comment.';
+  if (outdated) return 'The code changed. Comment by file instead.';
+  return null;
+}
+
 function StepFileDiff({
   workspace,
+  outdated,
   file,
   changes,
-}: StepFile & { workspace: Workspace }) {
+}: StepFile & { workspace: Workspace | undefined; outdated: boolean }) {
   const layout = useUi((ui) => ui.diffLayout);
-  const { comments } = useWorkspaceUi(workspace.id);
+  const workspaceId = workspace?.id ?? '';
+  const { comments } = useWorkspaceUi(workspaceId);
   const patch = useMemo(() => citedPatch(file, changes), [file, changes]);
-  const archived = Boolean(workspace.archivedAt);
+  const closed = whyNoComments(workspace, outdated);
   return (
     <PatchDiff
       change={changeOf(file, patch)}
@@ -147,16 +156,12 @@ function StepFileDiff({
       reviewThreads={[]}
       viewed={false}
       actions={
-        archived ? (
-          <span className="text-xs text-fg-3">
-            Archived. Reopen it to comment.
-          </span>
-        ) : null
+        closed ? <span className="text-xs text-fg-3">{closed}</span> : null
       }
       onComment={
-        archived ? undefined : (comment) => addComment(workspace.id, comment)
+        closed ? undefined : (comment) => addComment(workspaceId, comment)
       }
-      onDeleteComment={(id) => deleteComments(workspace.id, [id])}
+      onDeleteComment={(id) => deleteComments(workspaceId, [id])}
     />
   );
 }
@@ -190,6 +195,7 @@ function Step({
   content,
   files,
   index,
+  outdated,
   understood,
   onUnderstood,
 }: {
@@ -198,6 +204,7 @@ function Step({
   content: ExplainerContent;
   files: FilePatch[];
   index: number;
+  outdated: boolean;
   understood: boolean;
   onUnderstood: () => void;
 }) {
@@ -234,16 +241,14 @@ function Step({
         </Button>
       </div>
       <div className="border-t border-border-1">
-        {shown.map((entry) => {
-          const workspace = workspaceOf(entry);
-          return workspace ? (
-            <StepFileDiff
-              key={entry.file.path}
-              workspace={workspace}
-              {...entry}
-            />
-          ) : null;
-        })}
+        {shown.map((entry) => (
+          <StepFileDiff
+            key={entry.file.path}
+            workspace={workspaceOf(entry)}
+            outdated={outdated}
+            {...entry}
+          />
+        ))}
         {shown.length ? null : (
           <p className="m-0 p-5 text-sm text-fg-3">
             This step has no lines in the changes.
@@ -276,7 +281,8 @@ export function ReviewByStep({
   content: ExplainerContent;
   onShowFiles: () => void;
 }) {
-  const { ref, patch } = explainer;
+  const { ref, patch, latestRevision } = explainer;
+  const outdated = Boolean(latestRevision && latestRevision !== ref.revision);
   const writtenAt = explainer.writtenAt ?? ref.revision;
   const parts = ref.parts ?? [];
   const { tour, glossary } = content;
@@ -377,6 +383,7 @@ export function ReviewByStep({
           content={content}
           files={files}
           index={at}
+          outdated={outdated}
           understood={understood.includes(at)}
           onUnderstood={() => {
             markUnderstood(sessionId, writtenAt, at);
