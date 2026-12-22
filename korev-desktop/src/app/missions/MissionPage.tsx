@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { Badge, Button, IconButton, type BadgeTone } from '../../design-system';
 import { askRepoNames, timeAgo } from '../../shared/format';
 import { MISSION_GROUPS } from '../../shared/mission-labels';
-import type { Mission, MissionStatus } from '../../shared/missions';
+import {
+  isQuestion,
+  type Mission,
+  type MissionStatus,
+} from '../../shared/missions';
 import type { AppState, AskChat, Workspace } from '../../shared/model';
 import { explainerOfReview } from '../../shared/workspaces';
 import {
@@ -174,7 +178,7 @@ function StartedMission({
         chat={
           <MissionChat
             state={state}
-            workspace={lead}
+            workspace={archived ? (focused ?? lead) : lead}
             placeholder={leadPlaceholder(mission)}
             closed={
               archived ? (
@@ -211,13 +215,15 @@ function WaitingMission({ state, mission }: MissionPageProps) {
     <Page
       title={mission.title}
       beside={<MissionFacts state={state} mission={mission} />}
+      actions={<FolderMenu state={state} mission={mission} />}
     >
       <div className="flex max-w-[720px] flex-col items-start gap-3 p-6">
         <p className="m-0 text-sm whitespace-pre-wrap text-fg-1 select-text">
           {queued?.prompt}
         </p>
         <p className="m-0 text-sm text-fg-3">
-          It starts when another mission that works alone stops.
+          {mission.needs[0]?.text ??
+            'It starts when another mission that works alone stops.'}
         </p>
         <Button
           size="sm"
@@ -286,6 +292,12 @@ export function QuestionPage({
             <StartBuildingButton state={state} ask={ask} />
           ) : null}
           {showsFiles ? <ShowWorkButton /> : null}
+          {isQuestion(ask) ? (
+            <FolderMenu
+              state={state}
+              mission={{ id: ask.id, folderId: ask.folderId ?? null }}
+            />
+          ) : null}
           <ShareChatButton
             session={ask.session}
             context={{ repo: askRepoNames(state, ask), branch: null }}

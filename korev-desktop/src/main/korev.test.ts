@@ -31,7 +31,7 @@ import {
   type Workspace,
   type WorkspaceSource,
 } from '../shared/model';
-import { autoTeam, DEFAULT_AUTO_TEAM, soloTeam } from '../shared/teams';
+import { autoTeam, DEFAULT_AUTO_TEAM } from '../shared/teams';
 import { AUTOMATION_TICK_MS } from './automations';
 import {
   createKorev,
@@ -41,6 +41,7 @@ import {
 } from './korev';
 import { mergePlan } from '../shared/merge-order';
 import { missions } from '../shared/missions';
+import { soloTeam, type TeamCheck } from '../shared/teams';
 import { askSections } from '../shared/workspaces';
 import type { RemoteSettings } from './remote-access';
 import type { Release } from './updates';
@@ -3294,10 +3295,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toBe(`${TEAM_TOKEN}\n`);
   });
 
-  it('keeps the Claude account of an Ask when it moves to a workspace', async () => {
+  it('keeps the Claude account and the folder of an Ask when it moves to a workspace', async () => {
     const team = await addTeamAccount();
     const repo = await addRepo();
     const ask = await korev.api.createAskChat([repo.id]);
+    const folder = await korev.api.createWorkspaceFolder(null, 'Launch');
+    await korev.api.moveMission(ask.id, folder.id);
     await korev.api.updateSession(ask.session.id, { claudeAccount: team.id });
     await sendAndWait(ask.session.id, 'Where is the README?');
 
@@ -3310,6 +3313,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await waitForTurn(sessionId);
     const state = await korev.api.getState();
     expect(state.workspaces[0].sessions[0].claudeAccount).toBe(team.id);
+    expect(state.workspaces[0].folderId).toBe(folder.id);
   });
 
   it('titles a chat on the Claude account picked for it', async () => {
@@ -5257,7 +5261,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
     let state = await korev.api.getState();
     expect(state.workspaceFolders).toEqual([
-      { id: folder.id, repoId: workspace.repoId, name: 'Wave 2' },
+      {
+        id: folder.id,
+        repoId: workspace.repoId,
+        name: 'Wave 2',
+        forLanes: false,
+      },
     ]);
     expect(state.workspaces[0].folderId).toBe(folder.id);
 
@@ -5276,6 +5285,55 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await expect(
       korev.api.moveWorkspace(workspace.id, folder.id),
     ).rejects.toThrow('A workspace can only go in a folder of its repository');
+  });
+
+  it('moves a whole mission into a folder of no repository, and out when the folder goes', async () => {
+    const repos = await addRepos('api');
+    const created = await korev.api.createWorkspaces(
+      repos.map(({ id }) => id),
+      task('Add a CSV import'),
+    );
+    if (!created.ok) throw new Error(created.message);
+    const [lead] = created.value;
+    const question = await korev.api.createAskChat([repos[0].id]);
+    await korev.api.updateSettings({ maxUnattended: 0 });
+    await korev.api.queueUnattended({
+      repoId: repos[0].id,
+      prompt: 'Update the packages',
+      goal: false,
+      source: 'new-workspace',
+    });
+    const [waiting] = (await korev.api.getState()).unattendedQueue;
+    const folder = await korev.api.createWorkspaceFolder(null, 'Launch');
+    const folderIds = async () =>
+      missions(await korev.api.getState()).map(({ folderId }) => folderId);
+
+    for (const { id } of [lead, question, waiting])
+      await korev.api.moveMission(id, folder.id);
+
+    expect(await folderIds()).toEqual([folder.id, folder.id, folder.id]);
+    const { workspaces } = await korev.api.getState();
+    expect(workspaces.map(({ folderId }) => folderId)).toEqual([
+      folder.id,
+      folder.id,
+    ]);
+
+    await korev.api.deleteWorkspaceFolder(folder.id);
+
+    expect(await folderIds()).toEqual([null, null, null]);
+  });
+
+  it('keeps a folder when its repository goes and a mission of another one is in it', async () => {
+    const [acme, api] = await addRepos('api');
+    const folder = await korev.api.createWorkspaceFolder(acme.id, 'Launch');
+    const question = await korev.api.createAskChat([api.id]);
+    await korev.api.moveMission(question.id, folder.id);
+
+    await korev.api.removeRepo(acme.id);
+
+    expect((await korev.api.getState()).workspaceFolders).toEqual([
+      { id: folder.id, repoId: null, name: 'Launch', forLanes: false },
+    ]);
   });
 
   it('keeps folders and repository order after a restart', async () => {
@@ -5464,6 +5522,116 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
         await waitUntilCreated(id);
         await waitForTurn(sessions[0].id);
       }
+    });
+
+    async function approvedNames(repoId: string): Promise<string[]> {
+      await korev.shutdown();
+      const { approvedCommands } = JSON.parse(
+        await readFile(
+          path.join(home, 'user-data', 'korev-state.json'),
+          'utf8',
+        ),
+      );
+      korev = await openKorev();
+      return approvedCommands[repoId]?.names ?? [];
+    }
+
+    async function repoWithATeam() {
+      const repo = await addRepo();
+      await writeTeam(
+        repoPath,
+        'squad.toml',
+        'name = "Squad"\n[lead]\nagent = "claude"\n[[checks]]\nname = "old"\nrun = "./old.sh"\n',
+      );
+      return repo;
+    }
+
+    async function missionWith({ id }: { id: string }, team: string) {
+      const created = await korev.api.createWorkspaces(
+        [id],
+        task('Add a CSV import'),
+        undefined,
+        team,
+      );
+      if (!created.ok) throw new Error(created.message);
+      const { workspace } = await waitUntilCreated(created.value[0].id);
+      await waitForTurn(workspace.sessions[0].id);
+      return workspace;
+    }
+
+    it('asks for the commands of a repository team that has the name of yours', async () => {
+      const repo = await repoWithATeam();
+      await writeTeam(
+        home,
+        'mine.toml',
+        'name = "Squad"\n[lead]\nagent = "claude"\n',
+      );
+
+      const mission = await missionWith(repo, 'personal:mine.toml');
+
+      expect(mission.team).toBe(`repo:${repo.id}:squad.toml`);
+      expect(await approvedNames(repo.id)).toEqual([]);
+    });
+
+    it('asks for the commands that came into your team from a repository', async () => {
+      const repo = await repoWithATeam();
+      const copiedFrom = `repo:${repo.id}:squad.toml`;
+      const theirs = (await korev.api.teams()).find(
+        ({ id }) => id === copiedFrom,
+      )!;
+      const typed: TeamCheck = {
+        name: 'mine',
+        run: 'npm t ',
+        when: 'each-task',
+      };
+      const checks = [...theirs.team!.checks, typed];
+
+      const saved = await korev.api.saveTeam({
+        id: null,
+        team: { ...theirs.team!, name: 'Copy', checks },
+        prompts: {},
+        seen: null,
+        copiedFrom,
+      });
+
+      if (!saved.ok) throw new Error(saved.message);
+      const mission = await missionWith(repo, saved.value);
+      expect(mission.teamCopy?.checks.at(-1)?.run).toBe('npm t');
+      expect(await approvedNames(repo.id)).not.toContain('old');
+    });
+
+    it('goes back to Auto when you delete the default team', async () => {
+      await writeTeam(
+        home,
+        'mine.toml',
+        'name = "Mine"\n[lead]\nagent = "claude"\n',
+      );
+      await korev.api.updateSettings({ defaultTeam: 'personal:mine.toml' });
+
+      await korev.api.deleteTeam('personal:mine.toml');
+
+      expect((await korev.api.getState()).settings.defaultTeam).toBeNull();
+    });
+
+    it('allows a command that you type into a team of a repository, but not one that was in its file', async () => {
+      const repo = await repoWithATeam();
+      const id = `repo:${repo.id}:squad.toml`;
+      const seen = (await korev.api.teams()).find((entry) => entry.id === id)!;
+      const typed: TeamCheck = {
+        name: 'size',
+        run: 'npm run size',
+        when: 'before-pr',
+      };
+
+      const saved = await korev.api.saveTeam({
+        id,
+        team: { ...seen.team!, checks: [...seen.team!.checks, typed] },
+        prompts: {},
+        seen,
+      });
+
+      expect(saved).toEqual({ ok: true, value: id });
+      expect(await approvedNames(repo.id)).toEqual(['size']);
     });
 
     it('starts nothing with a team that is gone', async () => {
