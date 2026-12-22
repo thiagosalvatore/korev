@@ -100,10 +100,29 @@ test('lists pull requests, and reviews the change of a teammate without a worksp
     });
     const row = teammates.getByRole('button', {
       name: '#231 Return rate limit headers',
+      exact: true,
     });
     await expect(row).toBeVisible({ timeout: CALL_TIMEOUT_MS });
-    await expect(window.getByText('Export menu')).toBeVisible();
+    await expect(window.getByText('Export menu')).toBeHidden();
     await snapEverySize(window, '65-pull-requests');
+
+    await teammates
+      .getByRole('button', { name: 'Review', exact: true })
+      .click();
+    await expect(
+      teammates.getByRole('button', { name: 'Open review' }),
+    ).toBeVisible({ timeout: CALL_TIMEOUT_MS });
+    await teammates
+      .getByRole('button', { name: 'Explain', exact: true })
+      .click();
+    await expect(
+      teammates.getByRole('button', {
+        name: /^(Explaining|Open explanation)$/,
+      }),
+    ).toBeVisible({ timeout: CALL_TIMEOUT_MS });
+    await window.getByRole('tab', { name: /^All/ }).click();
+    await expect(window.getByText('Export menu')).toBeVisible();
+    await snapEverySize(window, '65-pull-requests-all');
 
     const before = (await appState(window)).workspaces.length;
     await row.click();

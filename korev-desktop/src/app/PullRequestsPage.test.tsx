@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, InboxPullRequest } from '../shared/model';
 import { openPullRequests } from './actions';
 import { PullRequestsPage } from './PullRequestsPage';
-import { getUi, resetUiForTests } from './ui-store';
+import { getUi, resetUiForTests, setUi } from './ui-store';
 
 const REVIEW_URL = 'https://github.com/acme/web/pull/42';
 const MINE_URL = 'https://github.com/acme/web/pull/7';
@@ -72,6 +72,7 @@ beforeEach(() => {
   });
   window.korev = { call, on: () => () => {} } as unknown as Window['korev'];
   localStorage.clear();
+  setUi({ prView: 'all' });
 });
 
 afterEach(() => {

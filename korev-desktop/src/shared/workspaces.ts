@@ -174,14 +174,18 @@ export function reviewExplainedBy(
   return url ? reviewChatOf(state, url) : undefined;
 }
 
+export function explainerOfPr(
+  state: Pick<AppState, 'askChats'>,
+  prUrl: string,
+): AskChat | undefined {
+  return state.askChats.findLast((ask) => ask.session.explainer?.url === prUrl);
+}
+
 export function explainerOfReview(
   state: Pick<AppState, 'askChats'>,
   review: AskChat,
 ): AskChat | undefined {
-  if (!review.reviewOf) return undefined;
-  return state.askChats.findLast(
-    (ask) => ask.session.explainer?.url === review.reviewOf,
-  );
+  return review.reviewOf ? explainerOfPr(state, review.reviewOf) : undefined;
 }
 
 export function reviewOfPullRequest(
@@ -237,12 +241,14 @@ export function reviewChatOf(
   return state.askChats.find((ask) => ask.reviewOf === prUrl);
 }
 
-export function workspaceOfPr(
+export function liveWorkspaceOfPr(
   state: Pick<AppState, 'workspaces'>,
   prUrl: string,
 ): Workspace | undefined {
-  return state.workspaces.find((workspace) =>
-    workspace.prs.some((tracked) => tracked.url === prUrl),
+  return state.workspaces.find(
+    (workspace) =>
+      !workspace.archivedAt &&
+      workspace.prs.some((tracked) => tracked.url === prUrl),
   );
 }
 

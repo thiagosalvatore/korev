@@ -20,7 +20,7 @@ import type {
   Result,
 } from '../../../shared/model';
 import type { PlacedDrafts } from '../../../shared/pr-review';
-import { reviewChatOf, workspaceOfPr } from '../../../shared/workspaces';
+import { liveWorkspaceOfPr, reviewChatOf } from '../../../shared/workspaces';
 import {
   checkOutPullRequest,
   explainPullRequest,
@@ -93,8 +93,8 @@ function AgentReview({
 }
 
 function CheckOut({ state, pr }: { state: AppState; pr: PullRequestDetails }) {
-  const workspace = workspaceOfPr(state, pr.url);
-  if (workspace && !workspace.archivedAt)
+  const workspace = liveWorkspaceOfPr(state, pr.url);
+  if (workspace)
     return (
       <Button
         size="sm"

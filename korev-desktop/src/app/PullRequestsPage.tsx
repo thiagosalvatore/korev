@@ -37,12 +37,17 @@ import {
   type InboxViewId,
   type Result,
 } from '../shared/model';
-import { reviewChatOf, workspaceOfPr } from '../shared/workspaces';
+import {
+  explainerOfPr,
+  liveWorkspaceOfPr,
+  reviewChatOf,
+} from '../shared/workspaces';
 import {
   checkOutPullRequest,
-  explainPullRequest,
+  explainInboxPullRequest,
   keepPullRequestReady,
   openAsk,
+  openExplanation,
   reviewInboxPullRequest,
   selectWorkspace,
 } from './actions';
@@ -174,104 +179,129 @@ function rowDetails(pr: InboxPullRequest, repoName: string | undefined) {
     .join(' · ');
 }
 
-const START_REVIEW = {
-  icon: 'sparkles',
-  label: 'Review',
-  title: 'Start a chat that reviews this pull request',
-} as const;
-
-const RUNNING_REVIEW = {
-  icon: LOADING_ICON,
-  label: 'Reviewing',
-  title: 'Open the running review of this pull request',
-} as const;
-
-const FINISHED_REVIEW = {
-  icon: 'message-square-text',
-  label: 'Open review',
-  title: 'Open the review chat for this pull request',
-} as const;
-
-function ReviewButton({
-  state,
-  pr,
-}: {
-  state: AppState;
-  pr: InboxPullRequest;
-}) {
-  const review = reviewChatOf(state, pr.url);
-  const look = !review
-    ? START_REVIEW
-    : state.runningSessions.includes(review.session.id)
-      ? RUNNING_REVIEW
-      : FINISHED_REVIEW;
-  return (
-    <IconButton
-      size="sm"
-      className={ROW_ACTION}
-      {...look}
-      onClick={() => (review ? openAsk(review.id) : reviewInboxPullRequest(pr))}
-    />
-  );
+export interface PrAction {
+  icon: IconName;
+  label: string;
+  title: string;
+  active?: boolean;
+  onClick: () => unknown;
 }
 
-function RowActions({ state, pr }: { state: AppState; pr: InboxPullRequest }) {
-  const workspace = workspaceOfPr(state, pr.url);
+export function reviewAction(state: AppState, pr: InboxPullRequest): PrAction {
+  const review = reviewChatOf(state, pr.url);
+  if (!review)
+    return {
+      icon: 'sparkles',
+      label: 'Review',
+      title: 'Start a chat that reviews this pull request',
+      onClick: () => reviewInboxPullRequest(pr),
+    };
+  const onClick = () => openAsk(review.id);
+  if (state.runningSessions.includes(review.session.id))
+    return {
+      icon: LOADING_ICON,
+      label: 'Reviewing',
+      title: 'Open the running review of this pull request',
+      onClick,
+    };
+  return {
+    icon: 'message-square-text',
+    label: 'Open review',
+    title: 'Open the review chat for this pull request',
+    onClick,
+  };
+}
+
+export function explainAction(state: AppState, pr: InboxPullRequest): PrAction {
+  const session = explainerOfPr(state, pr.url)?.session;
+  const status = session?.explainer?.status;
+  if (!session || status === 'failed')
+    return {
+      icon: 'book-open',
+      label: 'Explain',
+      title:
+        'Start an explainer that walks through what this pull request changes',
+      onClick: () => explainInboxPullRequest(pr),
+    };
+  const onClick = () => openExplanation(state, session.id);
+  if (status === 'writing' && state.runningSessions.includes(session.id))
+    return {
+      icon: LOADING_ICON,
+      label: 'Explaining',
+      title: 'Open the explainer that an agent is writing',
+      onClick,
+    };
+  return {
+    icon: 'book-open',
+    label: 'Open explanation',
+    title: 'Open the explainer of this pull request',
+    onClick,
+  };
+}
+
+export function otherActions(
+  state: AppState,
+  pr: InboxPullRequest,
+  openLabel: string,
+): PrAction[] {
+  const workspace = liveWorkspaceOfPr(state, pr.url);
   const keepsReady = workspace
     ? keepsPrReady(workspace, state.settings)
     : false;
+  return [
+    {
+      icon: workspace ? 'folder-open' : 'git-branch',
+      label: workspace ? openLabel : 'Check out',
+      title: workspace
+        ? 'Open the workspace that has this pull request'
+        : "Create a workspace on this pull request's branch",
+      onClick: () =>
+        workspace ? selectWorkspace(workspace.id) : checkOutPullRequest(pr),
+    },
+    {
+      icon: 'shield-check',
+      label: 'Keep ready',
+      active: keepsReady,
+      title: keepsReady
+        ? 'Stop the agent from fixing conflicts, failing checks and review comments on this pull request'
+        : workspace
+          ? "Let the workspace's agent fix conflicts, failing checks and review comments on this pull request"
+          : 'Check out this pull request in a workspace whose agent fixes its conflicts, failing checks and review comments',
+      onClick: () =>
+        workspace
+          ? api.setKeepPrReady(workspace.id, !keepsReady)
+          : keepPullRequestReady(pr),
+    },
+    {
+      icon: 'external-link',
+      label: 'Open on GitHub',
+      title: 'Open this pull request on GitHub',
+      onClick: () => api.openExternal(pr.url),
+    },
+  ];
+}
+
+function RowActions({ state, pr }: { state: AppState; pr: InboxPullRequest }) {
   return (
     <div className="flex items-center justify-end gap-0.5">
-      <ReviewButton state={state} pr={pr} />
       <IconButton
         size="sm"
         className={ROW_ACTION}
-        icon="book-open"
-        label="Explain"
-        title="Open an explainer that walks through what this pull request changes"
-        onClick={() => explainPullRequest(state, pr.repoId, pr.number)}
+        {...reviewAction(state, pr)}
       />
       <IconButton
         size="sm"
         className={ROW_ACTION}
-        icon={workspace ? 'folder-open' : 'git-branch'}
-        label={workspace ? 'Open workspace' : 'Check out'}
-        title={
-          workspace
-            ? 'Open the workspace that has this pull request'
-            : "Create a workspace on this pull request's branch"
-        }
-        onClick={() =>
-          workspace ? selectWorkspace(workspace.id) : checkOutPullRequest(pr)
-        }
+        {...explainAction(state, pr)}
       />
-      <IconButton
-        size="sm"
-        className={ROW_ACTION}
-        icon="shield-check"
-        label="Keep ready"
-        active={keepsReady}
-        title={
-          keepsReady
-            ? 'Stop the agent from fixing conflicts, failing checks and review comments on this pull request'
-            : workspace
-              ? "Let the workspace's agent fix conflicts, failing checks and review comments on this pull request"
-              : 'Check out this pull request in a workspace whose agent fixes its conflicts, failing checks and review comments'
-        }
-        onClick={() =>
-          workspace
-            ? api.setKeepPrReady(workspace.id, !keepsReady)
-            : keepPullRequestReady(pr)
-        }
-      />
-      <IconButton
-        size="sm"
-        className={ROW_ACTION}
-        icon="external-link"
-        label="Open on GitHub"
-        title="Open this pull request on GitHub"
-        onClick={() => api.openExternal(pr.url)}
-      />
+      {otherActions(state, pr, 'Open workspace').map((action) => (
+        <IconButton
+          key={action.icon}
+          size="sm"
+          className={ROW_ACTION}
+          {...action}
+        />
+      ))}
     </div>
   );
 }
@@ -350,6 +380,10 @@ export function isFiltering(filter: InboxFilter) {
 
 function viewOf(id: InboxViewId) {
   return INBOX_VIEWS.find((view) => view.id === id) ?? ALL_VIEW;
+}
+
+export function useInboxView() {
+  return viewOf(useUi((ui) => ui.prView));
 }
 
 export function useMatchingInbox(
@@ -465,6 +499,21 @@ export function InboxFilters({
   );
 }
 
+export function InboxViews({ matching }: { matching: InboxPullRequest[] }) {
+  return (
+    <Tabs
+      variant="pill"
+      value={useInboxView().id}
+      onChange={(id) => setUi({ prView: viewOf(id as InboxViewId).id })}
+      tabs={INBOX_VIEWS.map((entry) => ({
+        id: entry.id,
+        label: entry.label,
+        count: matching.filter(entry.matches).length,
+      }))}
+    />
+  );
+}
+
 function Toolbar({
   state,
   prs,
@@ -474,19 +523,9 @@ function Toolbar({
   prs: InboxPullRequest[];
   matching: InboxPullRequest[];
 }) {
-  const view = useUi((ui) => ui.prView);
   return (
     <div className="flex flex-none flex-wrap items-center gap-2 px-6 pt-5 pb-3">
-      <Tabs
-        variant="pill"
-        value={view}
-        onChange={(id) => setUi({ prView: viewOf(id as InboxViewId).id })}
-        tabs={INBOX_VIEWS.map((entry) => ({
-          id: entry.id,
-          label: entry.label,
-          count: matching.filter(entry.matches).length,
-        }))}
-      />
+      <InboxViews matching={matching} />
       <InboxFilters state={state} prs={prs} />
     </div>
   );
@@ -555,7 +594,7 @@ function InboxTable({
   onRetry: () => Promise<void>;
 }) {
   const filter = useUi((ui) => ui.prFilter);
-  const view = viewOf(useUi((ui) => ui.prView));
+  const view = useInboxView();
   const rows = useMemo(
     () => stackRows(matching.filter(view.matches)),
     [matching, view],
