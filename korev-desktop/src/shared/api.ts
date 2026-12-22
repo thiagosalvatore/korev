@@ -54,6 +54,7 @@ import type {
   RepoSettingsTarget,
   RepoSettingsView,
 } from './repo-settings';
+import type { TeamEntry } from './teams';
 
 export interface KorevApi {
   getState(): Promise<AppState>;
@@ -70,6 +71,7 @@ export interface KorevApi {
     target: RepoSettingsTarget,
   ): Promise<Result>;
   convertKorevJson(repoId: string): Promise<Result>;
+  teams(): Promise<TeamEntry[]>;
   answerCommands(
     repoId: string,
     commandIds: string[],
@@ -359,6 +361,7 @@ export const REMOTE_METHODS = [
   'resolveGate',
   'startScript',
   'answerCommands',
+  'teams',
   'stopScript',
   'scriptOutput',
 ] as const satisfies readonly (keyof KorevApi)[];
