@@ -13,6 +13,7 @@ import {
   type Result,
   type SendOptions,
   type TaskOutcome,
+  type TaskStatus,
   type Workspace,
 } from '../shared/model';
 import { korevMessage } from '../shared/message';
@@ -28,6 +29,7 @@ const RUN_TARGET_PREFIX = '@';
 const COORDINATOR = `${RUN_TARGET_PREFIX}coordinator`;
 const MESSAGE_TYPES = ['status', 'escalation', 'handoff', 'merge_ready'];
 const OUTCOMES: TaskOutcome[] = ['succeeded', 'failed'];
+const UNCHECKED_STATUSES: TaskStatus[] = ['dispatched', 'interrupted'];
 const SETTABLE_STATUSES = ['pending', 'completed', 'failed'] as const;
 const LIST_SEPARATOR = ',';
 const RUN_PAUSED_TITLE = 'Orchestration paused';
@@ -38,6 +40,7 @@ const DECISION_NEEDED_TITLE = 'Decision needed';
 const QUESTION_ID_PREFIX = 'q';
 const GATE_ID_PREFIX = 'g';
 const USER = 'user';
+const CLOSED_BY_LEAD = 'The coordinator closed this task.';
 
 export const GUIDE = `korev: coordinate other agents from inside a Korev workspace.
 
@@ -73,7 +76,8 @@ Worker
   korev done --outcome succeeded|failed --summary "<what you did and what is left>"
              [--files a.ts,b.ts]
       Run exactly once, when the task is finished or you cannot finish it.
-      Then end your turn.
+      Then end your turn. In a mission with a team, Korev runs the checks and
+      the review before the task counts as completed. You get what fails.
   korev ask --question "<question>" [--options a,b]
       Ask the coordinator instead of asking the user. Then end your turn:
       the answer arrives as your next message.
@@ -92,6 +96,8 @@ Everyone
 
 Rules
   - Korev tells the coordinator when a worker's turn ends without korev done.
+  - In a mission with a team, a task is completed only after its checks and its
+    review pass. The coordinator gets one message, at the end.
   - A run stops delivering messages after ${MAX_WAKES_PER_RUN} of them. The user then decides
     whether to resume it.
   - A worker can create its own run for sub-tasks, up to ${MAX_RUN_DEPTH} levels below the
@@ -106,11 +112,22 @@ export interface OrchestrationDeps {
   stopWorkspace(workspace: Workspace): void;
   archive(workspaceId: string): Promise<Result>;
   transcript(sessionId: string): Promise<ChatItem[]>;
+  taskChecks: TaskChecks;
+}
+
+export interface TaskChecks {
+  required(workspaceId: string): Promise<boolean>;
+  start(workspaceId: string): void;
+  stop(workspaceId: string): void;
+  wereInterrupted(workspaceId: string): boolean;
+  messaged(sessionId: string): void;
+  accept(workspaceId: string): void;
 }
 
 export interface Orchestration {
   runCli(call: CliCall): Promise<CliReply>;
   turnFinished(sessionId: string): Promise<void>;
+  taskChecked(workspaceId: string, problem: string | null): Promise<void>;
   workspaceArchived(workspaceId: string): Promise<void>;
   interruptTasks(workspaceIds: string[]): void;
   resumeRun(runId: string): Promise<Result>;
@@ -207,7 +224,8 @@ export async function runCommand(
 
 function taskLine(run: OrchestrationRun, task: OrchestrationTask): string {
   const deps = task.deps.length ? ` (after ${task.deps.join(', ')})` : '';
-  const result = task.result ? ` - ${task.result.summary}` : '';
+  const summary = task.checkProblem ?? task.result?.summary;
+  const result = summary ? ` - ${summary}` : '';
   return `${task.id} [${taskState(run, task)}] ${task.title}${deps}${result}`;
 }
 
@@ -282,6 +300,23 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
   function activeTask(sessionId: string) {
     const found = workerTask(sessionId);
     return found?.task.status === 'dispatched' ? found : null;
+  }
+
+  function runningTask(sessionId: string) {
+    const found = workerTask(sessionId);
+    return found && taskIsRunning(found.task) ? found : null;
+  }
+
+  function reopen(task: OrchestrationTask) {
+    if (task.status !== 'checking' || !task.workspaceId) return;
+    Object.assign(task, { status: 'dispatched', result: null });
+    deps.taskChecks.stop(task.workspaceId);
+  }
+
+  function needsChecks(task: OrchestrationTask): Promise<boolean> {
+    return task.workspaceId
+      ? deps.taskChecks.required(task.workspaceId)
+      : Promise.resolve(false);
   }
 
   function requireRun(sessionId: string) {
@@ -377,7 +412,13 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         ok: false,
         message: RUN_PAUSED,
       });
-    return deps.continueChat(sessionId, text);
+    return message(sessionId, text);
+  }
+
+  async function message(sessionId: string, text: string): Promise<Result> {
+    const sent = await deps.continueChat(sessionId, text);
+    if (sent.ok) deps.taskChecks.messaged(sessionId);
+    return sent;
   }
 
   function senderName(sessionId: string): string {
@@ -462,7 +503,17 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     allowStale: boolean,
   ) {
     const workspace = linkedWorkspace(origin, name);
-    if (workspace.sessions.some((s) => ctx.runningSessions.has(s.id)))
+    const isInUse = runs().some((run) =>
+      run.tasks.some(
+        (task) => task.workspaceId === workspace.id && taskIsRunning(task),
+      ),
+    );
+    const { stage = 'idle' } = workspace.workflow ?? {};
+    if (
+      isInUse ||
+      stage !== 'idle' ||
+      workspace.sessions.some((s) => ctx.runningSessions.has(s.id))
+    )
       throw new CliError(`${workspace.name} is still running.`);
     const behind = await commitsBehind(
       ctx.git,
@@ -564,11 +615,16 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
           run.tasks.indexOf(task),
         );
       if (values.status) {
-        if (taskIsRunning(task))
-          throw new CliError(
-            `${task.id} has a running worker. Stop it with \`korev worker stop\` first.`,
-          );
-        task.status = oneOf(values.status, SETTABLE_STATUSES, 'status');
+        const status = oneOf(values.status, SETTABLE_STATUSES, 'status');
+        await refuseWhileBusy(task);
+        const mustPass =
+          status === 'completed' &&
+          UNCHECKED_STATUSES.includes(task.status) &&
+          (await needsChecks(task));
+        if (mustPass) return closeAfterChecks(task);
+        if (status === 'completed' && task.checkProblem) acceptWork(task);
+        task.status = status;
+        delete task.checkProblem;
       }
       saveAndEmit();
       return done(taskLine(run, task));
@@ -616,9 +672,12 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
             },
             options,
           );
+      for (const earlier of runs().flatMap((entry) => entry.tasks))
+        if (earlier.workspaceId === workspace.id) delete earlier.checkProblem;
       Object.assign(task, {
         status: 'dispatched',
         result: null,
+        checkProblem: undefined,
         workspaceId: workspace.id,
         sessionId: workspace.sessions[0].id,
       });
@@ -698,13 +757,22 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         summary: 'string',
         files: 'string',
       });
-      const found = activeTask(call.sessionId);
+      const found = runningTask(call.sessionId);
       if (!found) throw new CliError('You have no running task to report on.');
       const { run, task } = found;
       const outcome = oneOf(values.outcome, OUTCOMES, 'outcome');
       const summary = required(values.summary, 'summary');
+      const result = { outcome, summary, files: list(values.files) };
+      if (outcome === 'succeeded' && (await needsChecks(task))) {
+        Object.assign(task, { status: 'checking', result });
+        saveAndEmit();
+        return done(
+          'Korev checks your work after this turn. You get a message if something fails. End your turn now.',
+        );
+      }
+      deps.taskChecks.stop(task.workspaceId!);
       task.status = outcome === 'succeeded' ? 'completed' : 'failed';
-      task.result = { outcome, summary, files: list(values.files) };
+      task.result = result;
       const sent = await wake(run, doneMessage(run, task));
       if (!sent.ok) return failed(`Recorded, but ${sent.message}.`);
       return done('Reported to the coordinator. End your turn now.');
@@ -712,9 +780,10 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
 
     ask: async (call, args) => {
       const values = flags(args, { question: 'string', options: 'string' });
-      const found = activeTask(call.sessionId);
+      const found = runningTask(call.sessionId);
       if (!found) throw new CliError('Only a running worker can ask.');
       const { run, task } = found;
+      reopen(task);
       const question = {
         id: `${QUESTION_ID_PREFIX}${run.questions.length + 1}`,
         taskId: task.id,
@@ -771,6 +840,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         options,
         resolution: null,
       };
+      reopen(task);
       run.gates.push(gate);
       saveAndEmit();
       ctx.deps.notify({
@@ -825,9 +895,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       );
       const results = await Promise.all(
         sessionIds.map((sessionId) =>
-          run
-            ? deliver(run, sessionId, text)
-            : deps.continueChat(sessionId, text),
+          run ? deliver(run, sessionId, text) : message(sessionId, text),
         ),
       );
       const problems = results.flatMap((result) =>
@@ -850,22 +918,72 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       'worker_done',
       [
         `${task.id} (${task.title}) ${result.outcome}.`,
-        result.summary,
+        task.checkProblem ?? null,
+        task.checkProblem
+          ? `The worker reported: ${result.summary}`
+          : result.summary,
         result.files.length ? `Files: ${result.files.join(', ')}` : null,
         ready.length
           ? `Now ready: ${ready.map((entry) => entry.id).join(', ')}.`
           : null,
         allDone ? 'Every task in the run is completed.' : null,
+        task.checkProblem ? afterFailedChecks(task.id) : null,
       ]
         .filter(Boolean)
         .join('\n\n'),
     );
   }
 
+  async function hasFinishedATurn(task: OrchestrationTask) {
+    const items = task.sessionId ? await deps.transcript(task.sessionId) : [];
+    return items.some((item) => item.kind === 'result');
+  }
+
+  async function refuseWhileBusy(task: OrchestrationTask) {
+    if (task.status === 'checking')
+      throw new CliError(
+        `Korev is checking ${task.id}. The result arrives as a message.`,
+      );
+    if (!taskIsRunning(task)) return;
+    if (isRunning(task) || !(await hasFinishedATurn(task)))
+      throw new CliError(
+        `${task.id} has a running worker. Stop it with \`korev worker stop\` first.`,
+      );
+  }
+
+  function closeAfterChecks(task: OrchestrationTask): CliReply {
+    Object.assign(task, {
+      status: 'checking',
+      result: { outcome: 'succeeded', summary: CLOSED_BY_LEAD, files: [] },
+    });
+    saveAndEmit();
+    deps.taskChecks.start(task.workspaceId!);
+    return done(
+      `Korev checks ${task.id} before it is completed. The result arrives as a message in this chat. End your turn.`,
+    );
+  }
+
+  function acceptWork(task: OrchestrationTask) {
+    task.result = { ...task.result!, outcome: 'succeeded' };
+    deps.taskChecks.accept(task.workspaceId!);
+  }
+
+  function failChecks(task: OrchestrationTask, problem: string) {
+    Object.assign(task, {
+      status: 'failed',
+      checkProblem: problem,
+      result: { ...task.result!, outcome: 'failed' },
+    });
+  }
+
+  function afterFailedChecks(taskId: string): string {
+    return `To continue, tell the worker what to do with \`korev send --to ${taskId} --body "..."\`. Korev then checks the work again. To accept the work as it is, run \`korev task update --id ${taskId} --status completed\`.`;
+  }
+
   function gateRun(sessionId: string, taskId: string) {
     const own = coordinatedRun(sessionId);
     if (own?.tasks.some((task) => task.id === taskId)) return own;
-    const worker = activeTask(sessionId);
+    const worker = runningTask(sessionId);
     if (worker?.task.id === taskId) return worker.run;
     throw new CliError(
       `Only the coordinator or the worker of ${taskId} can gate it.`,
@@ -992,6 +1110,17 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         await deps.transcript(sessionId),
       );
     },
+    async taskChecked(workspaceId, problem) {
+      for (const run of runs()) {
+        for (const task of run.tasks) {
+          if (task.workspaceId !== workspaceId || task.status !== 'checking')
+            continue;
+          if (problem === null) task.status = 'completed';
+          else failChecks(task, problem);
+          await wake(run, doneMessage(run, task));
+        }
+      }
+    },
     async workspaceArchived(workspaceId) {
       for (const run of runs()) {
         for (const task of run.tasks) {
@@ -1047,12 +1176,22 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       const task = run?.tasks.find((entry) => entry.id === taskId);
       if (!run || task?.status !== 'interrupted' || !task.sessionId)
         return { ok: false, message: 'This task is not interrupted' };
-      const worksIn = ctx.store.state.workspaces.find(
-        (workspace) => workspace.id === task.workspaceId,
+      const workspace = ctx.store.state.workspaces.find(
+        (entry) => entry.id === task.workspaceId,
       );
-      if (worksIn?.archivedAt)
-        return { ok: false, message: 'Its workspace is archived' };
-      task.status = 'dispatched';
+      if (!workspace || workspace.archivedAt)
+        return { ok: false, message: 'The workspace of this task is archived' };
+      if (
+        task.result &&
+        task.workspaceId &&
+        deps.taskChecks.wereInterrupted(task.workspaceId)
+      ) {
+        task.status = 'checking';
+        saveAndEmit();
+        deps.taskChecks.start(task.workspaceId);
+        return ok();
+      }
+      Object.assign(task, { status: 'dispatched', result: null });
       return deliver(
         run,
         task.sessionId,

@@ -35,11 +35,16 @@ case "$message" in
   *'type=\"worker_idle\"'*)
     echo "$message" > .context/coordinator-idle
     ;;
+  *korev-draft-task*)
+    echo "draft" > agent-note.txt
+    korev done --outcome succeeded --summary "note written"
+    ;;
   *korev-worker-task*)
     korev done --outcome succeeded --summary "notes written"
     ;;
   *orchestrate-*)
     case "$message" in
+      *orchestrate-checked*) spec="korev-draft-task: write a note" ;;
       *orchestrate-quiet*) spec="write notes and stop" ;;
       *) spec="korev-worker-task: write notes" ;;
     esac

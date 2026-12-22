@@ -542,6 +542,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
           .then(() => refreshPrs(workspaceId))
           .catch(() => null),
       );
+      if (shuttingDown) return;
       ctx.background(
         orchestration.turnFinished(links.sessionId).catch(() => undefined),
       );
@@ -551,7 +552,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       automations.turnFinished(session, outcome);
       reviewTurnFinished(session, outcome);
       questionTurnFinished(session, outcome);
-      workflow.turnFinished(session, outcome);
+      if (!shuttingDown) workflow.turnFinished(session, outcome);
     },
     (workspace, attention) => voice.announce(workspace, attention),
     {
@@ -604,7 +605,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   }
 
   function stopWorkspace(workspace: Workspace) {
-    workflow.stopChecks(workspace.id);
+    workflow.stopLoop(workspace.id);
     chats.stopWorkspace(workspace);
   }
 
@@ -614,7 +615,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   ) {
     await spotlight.disableForWorkspace(workspaceId);
     const archived = await archiveWorkspace(ctx, workspaceId, stopWork);
-    if (!archived.ok) return archived;
+    if (!archived.ok) {
+      workflow.checkTask(workspaceId);
+      return archived;
+    }
     await orchestration.workspaceArchived(workspaceId);
     await archiveFinishedCoordinator(ctx.workspace(workspaceId));
     return archived;
@@ -1413,6 +1417,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     alert: (workspace, sessionId, body, attention) =>
       chats.alert(workspace, sessionId, body, attention),
     checks: checkRuns,
+    hasChanges: (workspace) =>
+      changedFiles(git, workspace.path, workspace.baseBranch).then(
+        (files) => files.length > 0,
+        () => true,
+      ),
+    taskChecked: (workspace, problem) =>
+      orchestration.taskChecked(workspace.id, problem),
   });
   workflow.interruptAll();
 
@@ -1423,6 +1434,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     startWorker: (origin, lane, task) =>
       addLinkedWorkspace(ctx, origin, lane, task, null, chats.send),
     stopWorkspace,
+    taskChecks: {
+      required: (workspaceId) => workflow.checksTasks(workspaceId),
+      start: (workspaceId) => workflow.checkTask(workspaceId),
+      stop: (workspaceId) => workflow.stopLoop(workspaceId),
+      wereInterrupted: (workspaceId) => workflow.wasInterrupted(workspaceId),
+      messaged: (sessionId) => workflow.agentSent(sessionId),
+      accept: (workspaceId) => workflow.markSeen([workspaceId]),
+    },
     archive,
     transcript: (sessionId) => chats.transcript(sessionId),
   });
@@ -2251,6 +2270,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async closeSession(workspaceId, sessionId) {
       const workspace = ctx.workspace(workspaceId);
       if (workspace.sessions.length <= 1) return;
+      workflow.chatClosed(sessionId);
       workspace.sessions = workspace.sessions.filter(
         (entry) => entry.id !== sessionId,
       );
