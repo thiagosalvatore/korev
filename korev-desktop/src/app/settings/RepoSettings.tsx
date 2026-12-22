@@ -28,13 +28,13 @@ import {
 } from '../../shared/model';
 import {
   FILE_LAYERS,
+  isCheckList,
   repoSettingValue,
   type RepoLayer,
   type RepoSettingKey,
   type RepoSettingValues,
   type RepoSettingsPatch,
   type RepoSettingsTarget,
-  type RepoSettingsView,
 } from '../../shared/repo-settings';
 import { openSettings } from '../actions';
 import { api } from '../bridge';
@@ -53,6 +53,7 @@ import {
   type RepoRowId,
   type RepoRowText,
 } from './repo-layout';
+import { useRepoSettingsView } from './useRepoSettingsView';
 
 const SETTINGS_FILE = '.korev/settings.toml';
 
@@ -103,17 +104,6 @@ function runScriptsFromPairs(pairs: Pair[]): RunScript[] {
     cwd: null,
     isDefault: index === 0,
   }));
-}
-
-function useRepoSettingsView(repo: Repo) {
-  const [view, setView] = useState<RepoSettingsView | null>(null);
-  const reload = useCallback(
-    () => void api.repoConfig(repo.id).then(setView),
-    [repo.id],
-  );
-  const savedJson = JSON.stringify(repo);
-  useEffect(reload, [reload, savedJson]);
-  return [view, reload] as const;
 }
 
 function SourceBadge({
@@ -755,10 +745,33 @@ function BranchPrefixControl({ form }: RepoControlProps) {
   return <BranchPrefixInput field={form.field('branchPrefix')} />;
 }
 
+function CheckControl({ form, text }: RepoControlProps) {
+  const check = form.field('check');
+  const checks = form.field('checks').value;
+  if (!isCheckList(checks))
+    return <TextArea label={text.title} field={check} />;
+  return (
+    <>
+      <TextArea
+        label={text.title}
+        field={{
+          ...check,
+          value: checks.map(({ run }) => run).join('\n'),
+          readOnly: true,
+        }}
+      />
+      <p className="m-0 text-xs text-fg-4">
+        This repository has a list of checks. Change it in the settings of the
+        new Korev, or under [[workflow.checks]] in {SETTINGS_FILE}.
+      </p>
+    </>
+  );
+}
+
 const CONTROLS: Record<RepoFieldKey, RepoControl> = {
   spotlightTesting: switchFor('spotlightTesting'),
   agentReview: switchFor('agentReview'),
-  check: textFor('check'),
+  check: CheckControl,
   fileIncludeGlobs: FilesToCopyControl,
   worktreePoolSize: PoolSizeControl,
   setup: textFor('setup'),
@@ -825,7 +838,7 @@ function RepoRowView({
 }) {
   const { state, repo } = form;
   const text = repoRowText(layout, id);
-  if (id === 'repoChecks') return <RepoChecks state={state} repo={repo} />;
+  if (id === 'repoChecks') return <RepoChecks repo={repo} />;
   if (id === 'path') return <PathRow repo={repo} title={text.title} />;
   if (id === 'remove')
     return <RemoveRepository state={state} repo={repo} title={text.title} />;

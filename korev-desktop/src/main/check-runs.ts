@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import type { CheckRun, CheckRunState, Workspace } from '../shared/model';
 import type { TeamCheck } from '../shared/teams';
 import { requireApproved } from './command-approval';
@@ -86,7 +87,9 @@ export function createCheckRuns(ctx: Context): CheckRuns {
       );
       return {
         passed: result.exitCode === 0,
-        output: `${result.stdout}\n${result.stderr}`.trim(),
+        output: stripVTControlCharacters(
+          `${result.stdout}\n${result.stderr}`,
+        ).trim(),
       };
     } catch (error) {
       return { passed: false, output: errorMessage(error) };

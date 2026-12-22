@@ -409,3 +409,21 @@ export function stepsFor(team: Team, config: RepoConfig): TeamSteps {
     reviewer: team.roles.find((role) => role.id === REVIEWER_ROLE) ?? null,
   };
 }
+
+export function loopSteps(
+  team: Team | null,
+  config: RepoConfig,
+  unattended: boolean,
+): TeamSteps | null {
+  const steps = team
+    ? stepsFor(team, config)
+    : {
+        checks: config.checks,
+        attempts: MAX_CHECK_ROUNDS,
+        review: config.agentReview || unattended,
+        reviewer: null,
+      };
+  const checksAlone =
+    team !== null && steps.checks.some(({ when }) => when === 'each-task');
+  return steps.review || checksAlone || unattended ? steps : null;
+}

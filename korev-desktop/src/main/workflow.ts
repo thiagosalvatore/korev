@@ -1,5 +1,4 @@
 import {
-  MAX_CHECK_ROUNDS,
   MAX_GOAL_TURNS,
   MAX_REVIEW_ROUNDS,
   runIsActive,
@@ -16,7 +15,7 @@ import {
   type Workspace,
 } from '../shared/model';
 import { missionTeam } from '../shared/missions';
-import { stepsFor, type TeamAgent, type TeamSteps } from '../shared/teams';
+import { loopSteps, type TeamAgent, type TeamSteps } from '../shared/teams';
 import {
   loadingPrUrls,
   reasonNeedsYou,
@@ -66,6 +65,13 @@ const SUCCESS_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
   'pr-opened',
 ]);
 
+const NEW_LOOP: Partial<WorkflowState> = {
+  round: 0,
+  checkFixes: 0,
+  reason: null,
+  unchecked: false,
+};
+
 export interface WorkflowHost {
   config(workspace: Workspace): Promise<RepoConfig>;
   isRunning(sessionId: string): boolean;
@@ -78,7 +84,7 @@ export interface WorkflowHost {
     body: string,
     attention: Attention,
   ): void;
-  checks: Pick<CheckRuns, 'run' | 'cancel'>;
+  checks: Pick<CheckRuns, 'run' | 'cancel' | 'output'>;
   hasChanges(workspace: Workspace): Promise<boolean>;
   taskChecked(workspace: Workspace, problem: string | null): Promise<void>;
 }
@@ -95,6 +101,7 @@ export interface Workflow {
   chatClosed(sessionId: string): void;
   setPaused(workspaceId: string, paused: boolean): void;
   run(workspaceId: string): Promise<Result>;
+  sendFailedChecks(workspaceId: string): Promise<Result>;
   interruptAll(): void;
   markSeen(workspaceIds: string[]): void;
 }
@@ -138,19 +145,13 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
   }
 
   function stepsOf(workspace: Workspace, config: RepoConfig): TeamSteps | null {
-    const team = teamOf(workspace);
-    const unattended = Boolean(workspace.unattended);
-    const steps = team
-      ? stepsFor(team, config)
-      : {
-          checks: config.checks,
-          attempts: MAX_CHECK_ROUNDS,
-          review: config.agentReview || unattended,
-          reviewer: null,
-        };
+    const steps = loopSteps(
+      teamOf(workspace),
+      config,
+      Boolean(workspace.unattended),
+    );
+    if (!steps) return null;
     const checks = steps.checks.filter((check) => check.when === 'each-task');
-    const checksAlone = team !== null && checks.length > 0;
-    if (!steps.review && !checksAlone && !unattended) return null;
     return { ...steps, checks };
   }
 
@@ -430,12 +431,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
   }
 
   async function begin(workspace: Workspace, config: RepoConfig) {
-    Object.assign(workspace.workflow!, {
-      round: 0,
-      checkFixes: 0,
-      reason: null,
-      unchecked: false,
-    });
+    Object.assign(workspace.workflow!, NEW_LOOP);
     await handOff(workspace, config);
   }
 
@@ -672,6 +668,33 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     task.result = { ...task.result, outcome: 'succeeded' };
   }
 
+  function prepareToRun(
+    workspace: Workspace,
+    config: RepoConfig,
+  ): string | null {
+    const workflow = (workspace.workflow ??= idleWorkflow());
+    if (!stepsOf(workspace, config))
+      return 'Agent review is off for this repository';
+    if (workflow.stage !== 'idle') return 'Agent review is already running';
+    if (hasOpenPr(workspace) && !teamOf(workspace))
+      return 'This workspace already has a PR';
+    workflow.builderSessionId = builderOf(workspace);
+    reopenFailedTask(workspace);
+    return null;
+  }
+
+  async function failedChecks(workspace: Workspace): Promise<FailedCheck[]> {
+    const failed = (workspace.checkRuns ?? []).filter(
+      (run) => run.state === 'failed',
+    );
+    return Promise.all(
+      failed.map(async ({ id, command }) => ({
+        command,
+        output: (await host.checks.output(workspace.id, id)) ?? '',
+      })),
+    );
+  }
+
   function messaged(sessionId: string, detail: string) {
     const workspace = owner(sessionId);
     if (!workspace) return;
@@ -792,20 +815,24 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     },
     async run(workspaceId) {
       const workspace = ctx.workspace(workspaceId);
-      workspace.workflow ??= idleWorkflow();
       const config = await host.config(workspace);
-      if (!stepsOf(workspace, config))
-        return {
-          ok: false,
-          message: 'Agent review is off for this repository',
-        };
-      if (workspace.workflow.stage !== 'idle')
-        return { ok: false, message: 'Agent review is already running' };
-      if (hasOpenPr(workspace) && !teamOf(workspace))
-        return { ok: false, message: 'This workspace already has a PR' };
-      workspace.workflow.builderSessionId = builderOf(workspace);
-      reopenFailedTask(workspace);
+      const blocked = prepareToRun(workspace, config);
+      if (blocked) return { ok: false, message: blocked };
       ctx.background(begin(workspace, config));
+      return { ok: true, value: undefined };
+    },
+    async sendFailedChecks(workspaceId) {
+      const workspace = ctx.workspace(workspaceId);
+      const config = await host.config(workspace);
+      if (anyChatRuns(workspace))
+        return { ok: false, message: 'The agent is still working' };
+      const failures = await failedChecks(workspace);
+      if (!failures.length) return { ok: false, message: 'No check failed' };
+      const blocked = prepareToRun(workspace, config);
+      if (blocked) return { ok: false, message: blocked };
+      Object.assign(workspace.workflow!, NEW_LOOP);
+      const { attempts } = stepsOf(workspace, config)!;
+      ctx.background(fixChecks(workspace, failures, Math.max(1, attempts)));
       return { ok: true, value: undefined };
     },
     interruptAll() {

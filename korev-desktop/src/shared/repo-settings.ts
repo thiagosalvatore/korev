@@ -275,6 +275,12 @@ function singleCheck(command: string | undefined): RepoCheck[] | undefined {
   return run ? [{ name: OLD_CHECK_NAME, run, when: 'each-task' }] : undefined;
 }
 
+export function isCheckList(checks: RepoCheck[]): boolean {
+  return (
+    checks.length > 1 || checks.some(({ name }) => name !== OLD_CHECK_NAME)
+  );
+}
+
 function checksFrom(value: unknown): RepoCheck[] | undefined {
   const workflow = table(value);
   if (!Array.isArray(workflow.checks)) {
