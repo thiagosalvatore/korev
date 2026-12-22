@@ -3,6 +3,7 @@ import type {
   MissionNeed,
   MissionNeedKind,
   MissionStatus,
+  MissionTask,
 } from './missions';
 
 export const MISSION_GROUPS: { label: string; status: MissionStatus }[] = [
@@ -56,8 +57,12 @@ export function needLabel({ kind }: MissionNeed): string {
   return NEED_LABELS[kind];
 }
 
+export function isTaskDone({ status }: MissionTask): boolean {
+  return FINISHED.includes(status);
+}
+
 export function finishedTasks({ tasks }: Mission) {
-  return tasks.filter((task) => FINISHED.includes(task.status));
+  return tasks.filter(isTaskDone);
 }
 
 export function missionLine(mission: Mission): string {
