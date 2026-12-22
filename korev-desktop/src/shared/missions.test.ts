@@ -672,6 +672,21 @@ describe('mission status', () => {
     expect(team([done], runtimes).status).toBe('ready-to-merge');
   });
 
+  it('is ready to merge while the last message of a lead without changes is unread', () => {
+    const done = { ...atWork, status: 'completed' as const };
+    const mission = (lead: Partial<WorkspaceRuntime>) =>
+      team([done], {
+        lead: runtime({ unread: true, ...lead }),
+        worker: runtime({ prs: [pullRequest()] }),
+      });
+    const changed = (additions: number) => ({
+      stats: { additions, deletions: 0 },
+    });
+    expect(mission(changed(0)).status).toBe('ready-to-merge');
+    expect(mission(changed(3)).status).toBe('needs-you');
+    expect(mission({ stats: null }).status).toBe('needs-you');
+  });
+
   it('needs you when Korev quit in the middle of a task', () => {
     const interrupted = { ...atWork, status: 'interrupted' as const };
     const mission = team([interrupted], { lead: runtime(), worker: runtime() });

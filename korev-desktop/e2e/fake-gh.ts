@@ -48,14 +48,19 @@ else if (args[0] === 'api' && args[1].endsWith('/reviews')) {
   const url = urlOf(args[2]);
   github.calls.push(args);
   const refused = github.refuse[url];
-  if (!refused) github.prs[url].state = 'MERGED';
+  if (!refused) Object.assign(github.prs[url], { state: 'MERGED', mergedAt: new Date().toISOString() });
   save();
   if (refused) { console.error(refused); process.exit(1); }
+} else if (args[0] === 'pr' && args[1] === 'edit') {
+  github.prs[urlOf(args[2])].baseRefName = args[args.indexOf('--base') + 1];
+  save();
 } else if (args.includes('graphql')) {
   const query = args.find((arg) => arg.startsWith('query=')) || '';
   const data = { viewer: { login: 'me' } };
   for (const [, alias, url] of query.matchAll(/(q\\d+): resource\\(url: "([^"]*)"/g))
     data[alias] = github.prs[url] || null;
+  for (const [, alias, branch] of query.matchAll(/(\\w+): repository\\([^)]*\\) {\\s*pullRequests\\(headRefName: "([^"]*)"/g))
+    data[alias] = { pullRequests: { nodes: Object.values(github.prs).filter((pr) => pr.headRefName === branch) } };
   for (const alias of ['review', 'mine'])
     if (query.includes(alias + ': search')) data[alias] = { nodes: github.inbox[alias] };
   if (query.includes('viewerLatestReview {')) {
