@@ -19,9 +19,14 @@ import {
 import type { ExplainerContent } from '../shared/explainer';
 import { ALL_DAYS } from '../shared/schedule';
 import type { FileSystem } from './file-system';
-import { allowedSettings, defaultSettings } from '../shared/settings-registry';
+import {
+  allowedSettings,
+  defaultSettings,
+  hasUnknownSettings,
+} from '../shared/settings-registry';
 
 const STATE_FILE = 'korev-state.json';
+const STATE_BACKUP_FILE = 'korev-state.backup.json';
 const LEGACY_CODEX_DEFAULT_MODEL = 'default';
 const TRANSCRIPTS_DIR = 'transcripts';
 const EXPLAINERS_DIR = 'explainers';
@@ -261,6 +266,8 @@ export async function openStore(
   } catch {
     parsed = null;
   }
+  if (raw && hasUnknownSettings((parsed as Partial<PersistedState>)?.settings))
+    await fs.writeAtomic(path.join(userDataPath, STATE_BACKUP_FILE), raw);
   const state = sanitize(parsed, home);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastWrite: Promise<void> = Promise.resolve();

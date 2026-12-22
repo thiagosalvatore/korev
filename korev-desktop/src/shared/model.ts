@@ -173,6 +173,14 @@ export interface RepoGitSettings {
   branchPrefix?: BranchPrefix;
 }
 
+export const REPO_CHECK_TIMES = ['each-task', 'before-pr'] as const;
+
+export interface RepoCheck {
+  name: string;
+  run: string;
+  when: (typeof REPO_CHECK_TIMES)[number];
+}
+
 export interface RepoConfig {
   setup: string;
   archive: string;
@@ -189,6 +197,7 @@ export interface RepoConfig {
   spotlightTesting: boolean;
   agentReview: boolean;
   check: string;
+  checks: RepoCheck[];
   worktreePoolSize: number;
   sources: Record<RepoSettingKey, RepoLayer>;
 }
@@ -202,6 +211,7 @@ export interface Repo {
   spotlightTesting?: boolean;
   agentReview?: boolean;
   check?: string;
+  checks?: RepoCheck[];
   prompts?: RepoPrompts;
   fileIncludeGlobs?: string;
   worktreePoolSize?: number;
@@ -563,8 +573,26 @@ export interface Workspace {
   unattended?: boolean;
   goal?: boolean;
   folderId?: string | null;
+  team?: string;
+  costLimit?: number | null;
+  plan?: MissionPlan;
   sessions: ChatSession[];
   prs: TrackedPr[];
+}
+
+export interface PlannedTask {
+  id: string;
+  title: string;
+  spec: string;
+  repoId: string | null;
+  role: string | null;
+  after: string[];
+  doneWhen: string[];
+}
+
+export interface MissionPlan {
+  tasks: PlannedTask[];
+  approvedAt: string | null;
 }
 
 export type UnattendedSource = 'cli' | 'automation' | 'new-workspace';
@@ -577,6 +605,7 @@ export interface UnattendedTask {
   source: UnattendedSource;
   options?: Omit<SendOptions, 'text' | 'planMode'>;
   baseBranch?: string | null;
+  team?: string;
 }
 
 export type NewUnattendedTask = Omit<UnattendedTask, 'id'>;

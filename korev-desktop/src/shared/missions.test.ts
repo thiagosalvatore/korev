@@ -143,7 +143,17 @@ describe('what counts as a mission', () => {
       title: 'Dark mode',
       repoIds: ['web'],
       tasks: [],
+      team: null,
     });
+  });
+
+  it('takes the team and the cost limit from its first workspace', () => {
+    const mission = only(
+      appState({
+        workspaces: [workspace('one', { team: 'auto', costLimit: 5 })],
+      }),
+    );
+    expect(mission).toMatchObject({ team: 'auto', costLimit: 5 });
   });
 
   it('puts a run, its workers and the runs of its workers in one mission', () => {

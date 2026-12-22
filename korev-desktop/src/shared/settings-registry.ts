@@ -603,6 +603,13 @@ export function defaultSettings(home: string): Settings {
   ) as unknown as Settings;
 }
 
+export function hasUnknownSettings(saved: unknown): boolean {
+  return (
+    isRecord(saved) &&
+    Object.keys(saved).some((key) => !(key in SETTING_DEFINITIONS))
+  );
+}
+
 export function allowedSettings(saved: unknown, home: string): Settings {
   const values = isRecord(saved) ? saved : {};
   return Object.fromEntries(

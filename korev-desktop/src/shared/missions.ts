@@ -72,6 +72,8 @@ export interface Mission {
   status: MissionStatus;
   needs: MissionNeed[];
   worksAlone: boolean;
+  team: string | null;
+  costLimit: number | null;
 }
 
 export type MissionState = Pick<
@@ -365,6 +367,8 @@ function buildMission(state: MissionState, team: Team): Mission {
     status: teamStatus(),
     needs,
     worksAlone: workspaces.some((workspace) => workspace.unattended),
+    team: first.team ?? null,
+    costLimit: first.costLimit ?? null,
   };
 }
 
@@ -390,6 +394,8 @@ const NO_WORK = {
   runs: [],
   tasks: [],
   needs: [],
+  team: null,
+  costLimit: null,
 };
 
 function questionMission(state: MissionState, ask: AskChat): Mission {
@@ -422,6 +428,7 @@ function queuedMission(task: UnattendedTask): Mission {
     ask: null,
     status: 'waiting',
     worksAlone: true,
+    team: task.team ?? null,
   };
 }
 
