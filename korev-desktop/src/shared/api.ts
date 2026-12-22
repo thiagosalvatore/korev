@@ -370,6 +370,7 @@ export const REMOTE_METHODS = [
   'teams',
   'stopScript',
   'scriptOutput',
+  'checkOutput',
 ] as const satisfies readonly (keyof KorevApi)[];
 
 export type RemoteMethod = (typeof REMOTE_METHODS)[number];
