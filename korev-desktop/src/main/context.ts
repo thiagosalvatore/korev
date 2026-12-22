@@ -10,6 +10,7 @@ import {
   type WorkspaceStatus,
 } from '../shared/model';
 import type { AgentAccess } from './agent-server';
+import type { Approvals } from './command-approval';
 import type { ClaudeTokens } from './claude-accounts';
 import type { CommandRunner } from './command-runner';
 import type { Git } from './git';
@@ -52,6 +53,7 @@ export interface Context {
   claudeTokens: ClaudeTokens;
   runningSessions: Set<string>;
   creationRetries: Map<string, () => Promise<void>>;
+  approvals: Approvals;
   planLimits: PlanLimits;
   agentModels(agent: AgentKind, claudeAccount: string | null): AgentModel[];
   focusedWorkspaceIds: string[];

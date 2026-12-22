@@ -1,4 +1,4 @@
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import type { KorevApi } from '../../korev-desktop/src/shared/api';
 import {
   MERGE_STEPS,
@@ -10,6 +10,7 @@ import {
 } from '../../korev-desktop/src/shared/model';
 import { workspaceLabel } from '../../korev-desktop/src/shared/workspaces';
 import { attempt } from './attempt';
+import { confirm } from './confirm';
 import { succeeded } from './haptics';
 
 export const PROMPT_STEPS: ReadonlySet<PrStep> = new Set([
@@ -29,19 +30,6 @@ export const ACTION_STEPS: ReadonlySet<PrStep> = new Set([
   'create',
   'archive',
 ]);
-
-function confirm(
-  title: string,
-  message: string | undefined,
-  action: string,
-): Promise<boolean> {
-  return new Promise((resolve) =>
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-      { text: action, onPress: () => resolve(true) },
-    ]),
-  );
-}
 
 async function confirmThenRun(
   title: string,
