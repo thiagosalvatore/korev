@@ -38,6 +38,7 @@ import {
   PR_POLL_MS,
   type Korev,
 } from './korev';
+import { missions } from '../shared/missions';
 import { askSections } from '../shared/workspaces';
 import type { RemoteSettings } from './remote-access';
 import type { Release } from './updates';
@@ -1579,6 +1580,31 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await sendAndWait(workspace.sessions[0].id, 'Add a note');
 
     expect(playSound).not.toHaveBeenCalled();
+  });
+
+  it('clears the unread mark of a workspace opened on the phone', async () => {
+    const workspace = await createWorkspace();
+    await sendAndWait(workspace.sessions[0].id, 'Add a note');
+    const unread = async () =>
+      (await korev.api.getState()).runtime[workspace.id].unread;
+    expect(await unread()).toBe(true);
+
+    await korev.api.markRead(workspace.id);
+
+    expect(await unread()).toBe(false);
+  });
+
+  it('archives a question and opens it again', async () => {
+    const { id } = await korev.api.createAskChat([]);
+    const archivedAt = async () =>
+      (await korev.api.getState()).askChats.find((ask) => ask.id === id)
+        ?.archivedAt;
+
+    await korev.api.archiveAskChat(id);
+    expect(await archivedAt()).toEqual(expect.any(String));
+
+    await korev.api.restoreAskChat(id);
+    expect(await archivedAt()).toBeUndefined();
   });
 
   it('keeps the turn in a chat that is read while its first message is sent', async () => {
@@ -3710,31 +3736,6 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(created.ok).toBe(false);
   });
 
-  it('starts the default run script from .korev/settings.toml in its cwd', async () => {
-    await mkdir(path.join(repoPath, '.korev'));
-    await writeFile(
-      path.join(repoPath, '.korev', 'settings.toml'),
-      '[scripts.run.web]\ncommand = "pnpm dev"\noptions = { cwd = "apps/web" }\n[scripts.run.api]\ncommand = "pnpm api"\ndefault = true\n',
-    );
-    git(repoPath, 'add', '.korev');
-    git(repoPath, 'commit', '-q', '-m', 'settings');
-    const workspace = await createWorkspace();
-    spawned.length = 0;
-
-    expect((await korev.api.startScript(workspace.id, 'run')).ok).toBe(true);
-    expect((await korev.api.startScript(workspace.id, 'run', 'web')).ok).toBe(
-      true,
-    );
-
-    expect(spawned).toEqual([
-      { args: ['-lc', 'pnpm api'], cwd: workspace.path },
-      {
-        args: ['-lc', 'pnpm dev'],
-        cwd: path.join(workspace.path, 'apps/web'),
-      },
-    ]);
-  });
-
   it('answers a plan in an Ask chat itself, so the chat ends and the plan can start workspaces', async () => {
     const repo = await addRepo();
     const askDir = path.join(home, 'korev', 'workspaces', 'acme', '.ask');
@@ -4011,6 +4012,24 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       { text: 'Also add tests' },
     ]);
     await korev.api.stop(session.id);
+  });
+
+  it('starts no queued message in a question you archive', async () => {
+    const { id, session } = await korev.api.createAskChat([]);
+    const isRunning = async () =>
+      (await korev.api.getState()).runningSessions.includes(session.id);
+    await korev.api.send(session.id, task('hold-turn'));
+    await waitFor(isRunning);
+    await korev.api.send(session.id, task('Also add tests'));
+
+    await korev.api.archiveAskChat(id);
+    await waitFor(async () => !(await isRunning()));
+    await settle();
+
+    expect(await isRunning()).toBe(false);
+    expect(await queuedMessages(session.id)).toMatchObject([
+      { text: 'Also add tests' },
+    ]);
   });
 
   it('keeps a queued message queued when Korev shuts down', async () => {
@@ -4812,5 +4831,252 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     korev = await openKorev();
 
     expect(await sidebarLayout()).toEqual(before);
+  });
+
+  describe('commands from repository files', () => {
+    async function writeRepoSettings(toml: string) {
+      await mkdir(path.join(repoPath, '.korev'), { recursive: true });
+      await writeFile(path.join(repoPath, '.korev', 'settings.toml'), toml);
+    }
+
+    async function approval() {
+      return (await korev.api.getState()).commandApprovals?.[0];
+    }
+
+    async function answerApproval(allow: boolean) {
+      await waitFor(async () => Boolean(await approval()));
+      const { repoId, commands } = (await approval())!;
+      await korev.api.answerCommands(
+        repoId,
+        commands.map(({ id }) => id),
+        allow,
+      );
+      return commands;
+    }
+
+    const started = () => spawned.map(({ args }) => args.at(-1));
+
+    beforeEach(() => {
+      spawned.length = 0;
+    });
+
+    it('asks once for every command and variable, and runs nothing before', async () => {
+      await writeRepoSettings(
+        '[scripts]\nsetup = "npm ci"\narchive = "make clean"\n[environment_variables]\nPATH = "./bin"\n',
+      );
+      const first = await createWorkspace();
+      await waitFor(async () => Boolean(await approval()));
+
+      expect(started()).toEqual([]);
+      expect(missions(await korev.api.getState())[0].needs[0].kind).toBe(
+        'approval',
+      );
+      expect(
+        (await answerApproval(true)).map(({ name, value }) => [name, value]),
+      ).toEqual([
+        ['Setup', 'npm ci'],
+        ['Archive', 'make clean'],
+        ['Variable PATH', 'PATH=./bin'],
+      ]);
+
+      await waitFor(async () => started().length === 1);
+      expect(await approval()).toBeUndefined();
+      await createWorkspace();
+      await waitFor(async () => started().length === 2);
+      expect((await korev.api.archiveWorkspace(first.id)).ok).toBe(true);
+    });
+
+    it('asks again when a command changes, and only a click asks after a refusal', async () => {
+      await writeRepoSettings('[scripts]\nsetup = "npm ci"\n');
+      const workspace = await createWorkspace();
+      await answerApproval(true);
+      await waitFor(async () => started().length === 1);
+      await writeRepoSettings('[scripts]\nsetup = "npm ci && ./steal.sh"\n');
+
+      await createWorkspace();
+      const [changed] = await answerApproval(false);
+
+      expect(changed).toMatchObject({
+        name: 'Setup',
+        value: 'npm ci && ./steal.sh',
+        changed: true,
+      });
+      const third = await createWorkspace();
+      await waitFor(async () =>
+        Boolean((await workspaceState(third.id)).runtime.setupError),
+      );
+      expect(await approval()).toBeUndefined();
+      expect(started()).toEqual(['npm ci']);
+
+      expect((await korev.api.startScript(workspace.id, 'setup')).ok).toBe(
+        true,
+      );
+      await answerApproval(true);
+      await waitFor(async () => started().length === 2);
+    });
+
+    it('allows the commands that a repository already had before the update', async () => {
+      await writeRepoSettings('[scripts]\nsetup = "npm ci"\n');
+      await addRepo();
+      await korev.shutdown();
+      const stateFile = path.join(home, 'user-data', 'korev-state.json');
+      const { approvedCommands: _, ...before } = JSON.parse(
+        await readFile(stateFile, 'utf8'),
+      );
+      await writeFile(stateFile, JSON.stringify(before));
+      korev = await openKorev();
+
+      await createWorkspace();
+
+      await waitFor(async () => started().length === 1);
+    });
+
+    it('does not ask for a command that you save in Korev, but asks for its neighbours', async () => {
+      await writeRepoSettings('[scripts]\narchive = "./unknown.sh"\n');
+      const repo = await addRepo();
+      await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'file');
+
+      const workspace = await createWorkspace();
+
+      await waitFor(async () => started().length === 1);
+      const archiving = korev.api.archiveWorkspace(workspace.id);
+      expect((await answerApproval(false)).map(({ value }) => value)).toEqual([
+        './unknown.sh',
+      ]);
+      expect((await archiving).ok).toBe(true);
+    });
+
+    it('leaves out variables that you refuse, and a stopped turn does not wait', async () => {
+      await writeRepoSettings('[environment_variables]\nPATH = "./bin"\n');
+      const workspace = await createWorkspace();
+      const [session] = workspace.sessions;
+      await korev.api.send(session.id, task('hello'));
+      await waitFor(async () => Boolean(await approval()));
+
+      await korev.api.stop(session.id);
+      await waitFor(
+        async () => (await korev.api.getState()).runningSessions.length === 0,
+      );
+      expect(await approval()).toBeUndefined();
+
+      const sending = sendAndWait(session.id, 'write a note');
+      await answerApproval(false);
+      await sending;
+      const items = await korev.api.transcript(session.id);
+      expect(items.some((item) => item.kind === 'assistant')).toBe(true);
+    });
+
+    it('starts the default run script from .korev/settings.toml in its cwd', async () => {
+      await writeRepoSettings(
+        '[scripts.run.web]\ncommand = "pnpm dev"\noptions = { cwd = "apps/web" }\n[scripts.run.api]\ncommand = "pnpm api"\ndefault = true\n',
+      );
+      git(repoPath, 'add', '.korev');
+      git(repoPath, 'commit', '-q', '-m', 'settings');
+      const workspace = await createWorkspace();
+      spawned.length = 0;
+
+      await korev.api.startScript(workspace.id, 'run');
+      expect((await answerApproval(true)).map(({ value }) => value)).toEqual([
+        'pnpm api',
+        'cd apps/web && pnpm dev',
+      ]);
+      await waitFor(async () => started().length === 1);
+      expect((await korev.api.startScript(workspace.id, 'run', 'web')).ok).toBe(
+        true,
+      );
+
+      expect(spawned).toEqual([
+        { args: ['-lc', 'pnpm api'], cwd: workspace.path },
+        {
+          args: ['-lc', 'pnpm dev'],
+          cwd: path.join(workspace.path, 'apps/web'),
+        },
+      ]);
+    });
+
+    it('does not ask for a typed command that you move to the repository file', async () => {
+      const repo = await addRepo();
+      await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'app');
+      await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'file');
+
+      await createWorkspace();
+
+      await waitFor(async () => started().length === 1);
+    });
+
+    it('starts no script in a workspace that you archive while it waits for variables', async () => {
+      await writeRepoSettings('[environment_variables]\nPATH = "./bin"\n');
+      const repo = await addRepo();
+      await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'app');
+      const workspace = await createWorkspace();
+      await waitFor(async () => Boolean(await approval()));
+
+      expect((await korev.api.archiveWorkspace(workspace.id)).ok).toBe(true);
+
+      expect(await approval()).toBeUndefined();
+      expect(started()).toEqual([]);
+    });
+
+    it('keeps the workspace when an agent starts while the archive command waits', async () => {
+      await writeRepoSettings('[scripts]\narchive = "make clean"\n');
+      const workspace = await createWorkspace();
+      const [session] = workspace.sessions;
+      const archiving = korev.api.archiveWorkspace(workspace.id);
+      await waitFor(async () => Boolean(await approval()));
+      await korev.api.send(session.id, task('hold-turn'));
+
+      await answerApproval(true);
+
+      expect((await archiving).ok).toBe(false);
+      expect((await korev.api.getState()).runningSessions).toEqual([
+        session.id,
+      ]);
+      await korev.api.stop(session.id);
+    });
+
+    it('keeps checking pull requests while an automatic archive waits, and archives after the answer', async () => {
+      await writeRepoSettings('[scripts]\narchive = "make clean"\n');
+      await korev.shutdown();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      korev = await openKorev();
+      await korev.api.updateSettings({ archiveOnMerge: true });
+      const merged = await createWorkspace();
+      openPr = {
+        number: 7,
+        url: BRANCH_PR_URL,
+        state: 'MERGED',
+        mergedAt: '2020-01-01T00:00:00Z',
+      };
+      const poll = () => {
+        clockOffsetMs += PR_POLL_MS * IDLE_PR_POLL_FACTOR;
+        vi.advanceTimersByTime(PR_POLL_MS);
+      };
+      poll();
+      await waitFor(async () => Boolean(await approval()));
+
+      ghCalls = [];
+      poll();
+      await waitFor(async () => ghCalls.length > 0);
+      expect((await workspaceState(merged.id)).workspace.archivedAt).toBeNull();
+
+      await answerApproval(true);
+      await waitFor(
+        async () =>
+          (await workspaceState(merged.id)).workspace.archivedAt !== null,
+      );
+    });
+
+    it('keeps the workspace when Korev quits while the archive command waits', async () => {
+      await writeRepoSettings('[scripts]\narchive = "make clean"\n');
+      const workspace = await createWorkspace();
+      const archiving = korev.api.archiveWorkspace(workspace.id);
+      await waitFor(async () => Boolean(await approval()));
+
+      await korev.shutdown();
+
+      expect((await archiving).ok).toBe(false);
+      expect(existsSync(workspace.path)).toBe(true);
+      korev = await openKorev();
+    });
   });
 });

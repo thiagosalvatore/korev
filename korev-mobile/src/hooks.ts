@@ -1,4 +1,6 @@
+import { useFocusEffect } from 'expo-router';
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -106,6 +108,15 @@ export function useTranscript(sessionId: string): ChatItem[] | null {
   return useMemo(
     () => items && withAnsweredItems(items, answer),
     [items, answer],
+  );
+}
+
+export function useMarkRead(id: string, unread: boolean) {
+  const { api } = useConnection();
+  useFocusEffect(
+    useCallback(() => {
+      if (unread) void api.markRead(id).catch(() => undefined);
+    }, [api, id, unread]),
   );
 }
 

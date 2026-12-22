@@ -9,6 +9,7 @@ import { AutomationsPage } from './AutomationsPage';
 import { QueuePage } from './QueuePage';
 import { BoardView } from './BoardView';
 import { api } from './bridge';
+import { CommandApprovalDialog, CommandsWaiting } from './CommandApprovals';
 import { CommandPalette } from './CommandPalette';
 import { NowPlaying } from './explainer/NowPlaying';
 import { PrPickerDialog } from './PrPickerDialog';
@@ -164,9 +165,11 @@ export function App() {
       {state.repos.length ? <Main state={state} /> : <Welcome state={state} />}
       <ReleaseNotesDialog state={state} />
       <HandsFree status={state.dictation} />
+      <CommandApprovalDialog state={state} />
       <QuitDialog state={state} />
       <Toaster>
         <QuitPending state={state} />
+        <CommandsWaiting state={state} />
       </Toaster>
     </>
   );
