@@ -26,7 +26,7 @@ export default function WorkspacesStack() {
       <Stack.Screen
         name="index"
         options={{
-          title: 'Workspaces',
+          title: 'Home',
           headerLeft: demo ? () => <DemoBadge /> : undefined,
           headerRight: () => (
             <View style={styles.buttons}>

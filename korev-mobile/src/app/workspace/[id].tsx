@@ -23,6 +23,7 @@ import {
   crossRepoLead,
   groupRepoName,
   laneRepos,
+  reasonNeedsYou,
   waitsForLane,
   workspaceLabel,
 } from '../../../../korev-desktop/src/shared/workspaces';
@@ -35,7 +36,7 @@ import {
 } from '../../chat/ChatHeader';
 import { prCapsuleLabel } from '../../chat/chatStatus';
 import { RunDecisions } from '../../chat/RunDecisions';
-import { useAppState, usePendingAction } from '../../hooks';
+import { useAppState, useMarkRead, usePendingAction } from '../../hooks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
 import {
@@ -552,6 +553,11 @@ export default function WorkspaceScreen() {
   useEffect(() => {
     if (archiving) router.dismissTo('/');
   }, [archiving]);
+
+  useMarkRead(
+    id,
+    Boolean(runtime?.unread) || reasonNeedsYou(workspace?.workflow?.reason),
+  );
 
   if (!state) return <Loading />;
   if (!workspace)

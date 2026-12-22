@@ -1581,6 +1581,31 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(playSound).not.toHaveBeenCalled();
   });
 
+  it('clears the unread mark of a workspace opened on the phone', async () => {
+    const workspace = await createWorkspace();
+    await sendAndWait(workspace.sessions[0].id, 'Add a note');
+    const unread = async () =>
+      (await korev.api.getState()).runtime[workspace.id].unread;
+    expect(await unread()).toBe(true);
+
+    await korev.api.markRead(workspace.id);
+
+    expect(await unread()).toBe(false);
+  });
+
+  it('archives a question and opens it again', async () => {
+    const { id } = await korev.api.createAskChat([]);
+    const archivedAt = async () =>
+      (await korev.api.getState()).askChats.find((ask) => ask.id === id)
+        ?.archivedAt;
+
+    await korev.api.archiveAskChat(id);
+    expect(await archivedAt()).toEqual(expect.any(String));
+
+    await korev.api.restoreAskChat(id);
+    expect(await archivedAt()).toBeUndefined();
+  });
+
   it('keeps the turn in a chat that is read while its first message is sent', async () => {
     const workspace = await createWorkspace();
     const [session] = workspace.sessions;
@@ -4011,6 +4036,24 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       { text: 'Also add tests' },
     ]);
     await korev.api.stop(session.id);
+  });
+
+  it('starts no queued message in a question you archive', async () => {
+    const { id, session } = await korev.api.createAskChat([]);
+    const isRunning = async () =>
+      (await korev.api.getState()).runningSessions.includes(session.id);
+    await korev.api.send(session.id, task('hold-turn'));
+    await waitFor(isRunning);
+    await korev.api.send(session.id, task('Also add tests'));
+
+    await korev.api.archiveAskChat(id);
+    await waitFor(async () => !(await isRunning()));
+    await settle();
+
+    expect(await isRunning()).toBe(false);
+    expect(await queuedMessages(session.id)).toMatchObject([
+      { text: 'Also add tests' },
+    ]);
   });
 
   it('keeps a queued message queued when Korev shuts down', async () => {
