@@ -9,6 +9,7 @@ import {
   openNewUi,
   snap,
   waitForAgentsToFinish,
+  waitForReview,
 } from './helpers';
 
 test.setTimeout(120_000);
@@ -160,6 +161,9 @@ test('shows the code behind an answer, and starts to build from it', async () =>
     await expect
       .poll(async () => (await appState(window)).askChats.length)
       .toBe(0);
+    await expect(
+      window.getByRole('region', { name: 'Chat' }).getByText(/Completed in/),
+    ).toHaveCount(2);
     await waitForAgentsToFinish(window);
   } finally {
     await app.close();
@@ -223,7 +227,7 @@ test('pauses the agents of a mission, holds your messages, and continues', async
     await chat.getByRole('button', { name: 'Resume' }).click();
     await expect(chat.getByText('I added agent-note.txt.')).toBeVisible();
     await expect(chat.getByText('This mission is paused.')).toHaveCount(0);
-    await waitForAgentsToFinish(window);
+    await waitForReview(window);
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });

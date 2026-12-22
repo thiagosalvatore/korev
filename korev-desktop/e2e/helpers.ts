@@ -61,6 +61,16 @@ export async function waitForAgentsToFinish(window: Page) {
   await expect.poll(() => runningAgents(window)).toBe(0);
 }
 
+export async function waitForReview(window: Page) {
+  await expect
+    .poll(async () => {
+      const [workspace] = (await appState(window)).workspaces;
+      return workspace.workflow?.reason?.code;
+    })
+    .toBe('clean');
+  await waitForAgentsToFinish(window);
+}
+
 export async function stopUnattendedRuns(window: Page) {
   const { unattendedQueue } = await appState(window);
   for (const task of unattendedQueue) {
