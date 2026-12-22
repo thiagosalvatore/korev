@@ -803,6 +803,29 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     korev = await openKorev();
   });
 
+  it('saves the chats before it shuts down', async () => {
+    const { writeAtomic } = nodeFileSystem;
+    let unsaved = 0;
+    const slowDisk = vi
+      .spyOn(nodeFileSystem, 'writeAtomic')
+      .mockImplementation(async (file, contents) => {
+        if (!file.includes('transcripts')) return writeAtomic(file, contents);
+        unsaved += 1;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        await writeAtomic(file, contents);
+        unsaved -= 1;
+      });
+    const { sessions } = await createWorkspace();
+    await korev.api.send(sessions[0].id, task('hello'));
+    await waitFor(async () => unsaved > 0);
+
+    await korev.shutdown();
+
+    expect(unsaved).toBe(0);
+    slowDisk.mockRestore();
+    korev = await openKorev();
+  });
+
   it('waits for agent detection before it shuts down', async () => {
     await korev.shutdown();
     let releaseAgentVersion!: () => void;
