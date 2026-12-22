@@ -5,13 +5,11 @@ import {
   isRemotePort,
   MAX_REMOTE_PORT,
   MIN_REMOTE_PORT,
-  settingRow,
 } from '../../shared/settings-registry';
 import { api } from '../bridge';
 import { QrCode } from '../QrCode';
 import { toast } from '../ui/toast';
-import { Row, TextSetting, update } from './controls';
-import { EXTRA_ROWS } from './layout';
+import { Row, TextSetting, update, useRowText } from './controls';
 
 function savePort(text: string) {
   const remotePort = Number(text);
@@ -22,9 +20,13 @@ function savePort(text: string) {
   update({ remotePort });
 }
 
-function remoteDescription(remote: RemoteStatus, enabled: boolean): string {
+function remoteDescription(
+  remote: RemoteStatus,
+  enabled: boolean,
+  whenOff: string,
+): string {
   if (remote.error) return `Remote access did not start: ${remote.error}`;
-  if (!enabled) return settingRow('remoteAccess').description;
+  if (!enabled) return whenOff;
   if (remote.loginUrl)
     return 'Sign in to Tailscale with the account your phone uses.';
   if (!remote.address) return 'Connecting to Tailscale…';
@@ -62,10 +64,11 @@ function PairingDialog({
 
 export function RemoteAccessRow({ state }: { state: AppState }) {
   const { remoteAccess } = state.settings;
+  const { label, description } = useRowText('remoteAccess');
   return (
     <Row
-      title={settingRow('remoteAccess').label}
-      description={remoteDescription(state.remote, remoteAccess)}
+      title={label}
+      description={remoteDescription(state.remote, remoteAccess, description)}
     >
       <Switch
         checked={remoteAccess}
@@ -78,7 +81,7 @@ export function RemoteAccessRow({ state }: { state: AppState }) {
 export function TailscaleRow({ state }: { state: AppState }) {
   const { loginUrl } = state.remote;
   if (!loginUrl) return null;
-  const { label, description } = EXTRA_ROWS.tailscale;
+  const { label, description } = useRowText('tailscale');
   return (
     <Row title={label} description={description}>
       <Button
@@ -93,7 +96,7 @@ export function TailscaleRow({ state }: { state: AppState }) {
 }
 
 export function RemotePortRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('remotePort');
+  const { label, description } = useRowText('remotePort');
   return (
     <Row title={label} description={description}>
       <TextSetting
@@ -116,7 +119,7 @@ export function PairDeviceRow({ state }: { state: AppState }) {
     setPairing(null);
     toast(`${remote.devices.at(-1)} connected`, 'success');
   }, [remote.devices, pairing]);
-  const { label, description } = EXTRA_ROWS.pairDevice;
+  const { label, description } = useRowText('pairDevice');
   return (
     <Row title={label} description={description}>
       <Button
@@ -134,9 +137,10 @@ export function PairDeviceRow({ state }: { state: AppState }) {
 
 export function ConnectedDevicesRow({ state }: { state: AppState }) {
   const { devices } = state.remote;
+  const { label } = useRowText('connectedDevices');
   return (
     <Row
-      title={EXTRA_ROWS.connectedDevices.label}
+      title={label}
       description={devices.length ? devices.join(', ') : 'None'}
     >
       <Button size="sm" variant="secondary" onClick={() => revokeDevices()}>

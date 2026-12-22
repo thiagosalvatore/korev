@@ -10,11 +10,10 @@ import {
   type AgentKind,
   type AppState,
 } from '../../shared/model';
-import { settingRow } from '../../shared/settings-registry';
 import { api } from '../bridge';
 import { CLAUDE_LOGIN_LABEL } from '../chat/ClaudeAccountPicker';
 import { reportFailure, toast } from '../ui/toast';
-import { BlockRow, Row, update } from './controls';
+import { BlockRow, Row, update, useRowText } from './controls';
 
 function agentEntry(state: AppState, agent: AgentKind) {
   return state.agents.find((entry) => entry.agent === agent);
@@ -189,8 +188,39 @@ export function AgentModelsRow({ state }: { state: AppState }) {
   );
 }
 
+function agentDetail(agent: AgentKind, entry: AgentAvailability | undefined) {
+  const status = agentStatus(entry);
+  if (status === 'missing')
+    return `Not installed. Install the ${AGENT_LABELS[agent]} CLI so it is on your PATH.`;
+  if (status === 'signed-out')
+    return `Not signed in. Run “${SIGN_IN_COMMANDS[agent]}” in a terminal.`;
+  if (status === 'checking') return AGENT_STATUS.checking.label;
+  const account = entry?.account?.email ?? entry?.account?.organization;
+  const signedIn = account ? `Signed in as ${account}.` : 'Signed in.';
+  return `${signedIn} Version ${entry?.version}.`;
+}
+
+export function InstalledAgentsRow({ state }: { state: AppState }) {
+  return AGENT_KINDS.map((agent) => (
+    <Row
+      key={agent}
+      title={AGENT_LABELS[agent]}
+      description={agentDetail(agent, agentEntry(state, agent))}
+    >
+      <Button
+        size="sm"
+        variant="secondary"
+        aria-label={`Check ${AGENT_LABELS[agent]} again`}
+        onClick={() => void api.refreshAgents()}
+      >
+        Check again
+      </Button>
+    </Row>
+  ));
+}
+
 export function DefaultAgentRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('defaultAgent');
+  const { label, description } = useRowText('defaultAgent');
   const { settings } = state;
   const agents = AGENT_KINDS.filter((agent) => {
     const entry = agentEntry(state, agent);
@@ -263,25 +293,30 @@ function AddClaudeAccount() {
   );
 }
 
-export function ClaudeAccountRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('claudeAccount');
+export function ClaudeAccountSelect({ state }: { state: AppState }) {
+  const { label } = useRowText('claudeAccount');
   const { claudeAccounts, claudeAccount } = state.settings;
   return (
-    <BlockRow title={label} description={description}>
-      <Select
-        ariaLabel={label}
-        className="w-72"
-        options={[
-          { value: LOGIN_OPTION_VALUE, label: claudeLoginLabel(state) },
-          ...claudeAccounts.map((account) => ({
-            value: account.id,
-            label: account.name,
-          })),
-        ]}
-        value={claudeAccount ?? LOGIN_OPTION_VALUE}
-        onChange={(picked) => update({ claudeAccount: picked || null })}
-      />
-      {claudeAccounts.map((account) => (
+    <Select
+      ariaLabel={label}
+      className="w-72"
+      options={[
+        { value: LOGIN_OPTION_VALUE, label: claudeLoginLabel(state) },
+        ...claudeAccounts.map((account) => ({
+          value: account.id,
+          label: account.name,
+        })),
+      ]}
+      value={claudeAccount ?? LOGIN_OPTION_VALUE}
+      onChange={(picked) => update({ claudeAccount: picked || null })}
+    />
+  );
+}
+
+export function ClaudeAccountsEditor({ state }: { state: AppState }) {
+  return (
+    <>
+      {state.settings.claudeAccounts.map((account) => (
         <Row key={account.id} title={account.name}>
           <Button
             size="sm"
@@ -294,6 +329,16 @@ export function ClaudeAccountRow({ state }: { state: AppState }) {
         </Row>
       ))}
       <AddClaudeAccount />
+    </>
+  );
+}
+
+export function ClaudeAccountRow({ state }: { state: AppState }) {
+  const { label, description } = useRowText('claudeAccount');
+  return (
+    <BlockRow title={label} description={description}>
+      <ClaudeAccountSelect state={state} />
+      <ClaudeAccountsEditor state={state} />
     </BlockRow>
   );
 }
@@ -305,7 +350,7 @@ async function setCommitSigning(signAgentCommits: boolean) {
 }
 
 export function SignAgentCommitsRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('signAgentCommits');
+  const { label, description } = useRowText('signAgentCommits');
   return (
     <Row title={label} description={description}>
       <Switch

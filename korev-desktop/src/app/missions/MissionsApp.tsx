@@ -115,7 +115,9 @@ function useFocusOnOpenMission(all: Mission[]) {
 }
 
 export function MissionsApp({ state }: { state: AppState }) {
-  const sidebar = useUi((ui) => ui.sidebar);
+  const sidebar = useUi(
+    (ui) => ui.sidebar && ui.missionPage.kind !== 'settings',
+  );
   const all = useMemo(() => missions(state), [state]);
   const open = useMemo(
     () => all.filter((mission) => mission.status !== 'archived'),

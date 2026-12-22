@@ -30,11 +30,12 @@ import {
   type RepoSettingsTarget,
   type RepoSettingsView,
 } from '../../shared/repo-settings';
+import { openSettings } from '../actions';
 import { api } from '../bridge';
 import { Menu } from '../ui/Menu';
 import { reportFailure, toast } from '../ui/toast';
-import { setUi } from '../ui-store';
 import { Row, TextSetting } from './controls';
+import { REPOSITORIES_PAGE } from './pages';
 
 const SETTINGS_FILE = '.korev/settings.toml';
 
@@ -601,7 +602,7 @@ function RemoveRepository({ state, repo }: { state: AppState; repo: Repo }) {
             variant="danger"
             onClick={async () => {
               if (!reportFailure(await api.removeRepo(repo.id))) return;
-              setUi({ page: { kind: 'settings', section: 'general' } });
+              openSettings(REPOSITORIES_PAGE);
             }}
           >
             Remove

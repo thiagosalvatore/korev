@@ -1,10 +1,8 @@
 import { Button, Select } from '../../design-system';
 import type { AppState, EditorId } from '../../shared/model';
-import { settingRow } from '../../shared/settings-registry';
 import { api } from '../bridge';
 import { toast } from '../ui/toast';
-import { Row, update } from './controls';
-import { EXTRA_ROWS } from './layout';
+import { Row, update, useRowText } from './controls';
 
 const DEFAULT_SOUND_NAME = 'Glass, the macOS sound';
 
@@ -13,7 +11,7 @@ function fileName(path: string): string {
 }
 
 export function SoundFileRow({ state }: { state: AppState }) {
-  const { label } = settingRow('notificationSoundFile');
+  const { label } = useRowText('notificationSoundFile');
   const soundFile = state.settings.notificationSoundFile;
   return (
     <Row
@@ -43,7 +41,7 @@ export function SoundFileRow({ state }: { state: AppState }) {
 }
 
 export function EditorRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('editor');
+  const { label, description } = useRowText('editor');
   return (
     <Row title={label} description={description}>
       <Select
@@ -76,7 +74,7 @@ async function importFromConductor() {
 }
 
 export function ImportConductorRow() {
-  const { label, description } = EXTRA_ROWS.importConductor;
+  const { label, description } = useRowText('importConductor');
   return (
     <Row title={label} description={description}>
       <Button

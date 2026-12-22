@@ -2,6 +2,7 @@ import type { IconName } from '../../design-system';
 import type { Settings } from '../../shared/model';
 import {
   settingRow,
+  type SettingOption,
   type ShownSettingKey,
 } from '../../shared/settings-registry';
 
@@ -29,6 +30,14 @@ export const EXTRA_ROWS = {
     label: 'Agents',
     description:
       'Whether each agent is installed and signed in, and the model it starts new chats with.',
+  },
+  defaultTeam: {
+    label: 'Team for new missions',
+    description: 'Used unless you pick another one.',
+  },
+  installedAgents: {
+    label: 'Installed agents',
+    description: 'Whether each agent is installed and signed in.',
   },
   voiceModel: {
     label: 'Voice model',
@@ -64,11 +73,20 @@ export interface SettingsGroup {
   rows: RowId[];
 }
 
-export interface SettingsSection {
+export interface SettingsPageLayout {
   id: string;
   label: string;
-  icon: IconName;
   groups: SettingsGroup[];
+}
+
+export interface SettingsSection extends SettingsPageLayout {
+  icon: IconName;
+}
+
+export interface RowText {
+  label: string;
+  description: string;
+  choices?: readonly SettingOption<unknown>[];
 }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
@@ -208,7 +226,7 @@ function isExtraRow(id: RowId): id is ExtraRowId {
   return id in EXTRA_ROWS;
 }
 
-export function rowText(id: RowId): { label: string; description: string } {
+export function rowText(id: RowId): RowText {
   return isExtraRow(id) ? EXTRA_ROWS[id] : settingRow(id);
 }
 
@@ -217,20 +235,22 @@ export function isRowShown(id: RowId, settings: Settings): boolean {
   return settingRow(id).shownWhen?.(settings) ?? true;
 }
 
-function rowMatches(id: RowId, query: string): boolean {
-  const { label, description } = rowText(id);
-  return `${label} ${description}`.toLowerCase().includes(query);
-}
-
-export function searchSections(query: string): SettingsSection[] {
+export function searchSections<Layout extends SettingsPageLayout>(
+  query: string,
+  sections: Layout[],
+  textOf: (id: RowId) => RowText,
+): Layout[] {
   const needle = query.trim().toLowerCase();
-  return SETTINGS_SECTIONS.map((section) => ({
-    ...section,
-    groups: section.groups
-      .map((group) => ({
-        ...group,
-        rows: group.rows.filter((id) => rowMatches(id, needle)),
-      }))
-      .filter((group) => group.rows.length),
-  })).filter((section) => section.groups.length);
+  const matches = (id: RowId) => {
+    const { label, description } = textOf(id);
+    return `${label} ${description}`.toLowerCase().includes(needle);
+  };
+  return sections
+    .map((section) => ({
+      ...section,
+      groups: section.groups
+        .map((group) => ({ ...group, rows: group.rows.filter(matches) }))
+        .filter((group) => group.rows.length),
+    }))
+    .filter((section) => section.groups.length);
 }

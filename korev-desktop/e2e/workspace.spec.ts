@@ -1467,7 +1467,7 @@ test('opens every page of the new UI, small and large, light and dark', async ()
           ).toBe(true);
           await snap(window, `40-new-${name}-${theme}-${width}`);
         };
-        for (const page of [...pages, 'Settings']) {
+        for (const page of pages) {
           await window.getByRole('button', { name: page, exact: true }).click();
           await check(
             page === 'Home' ? 'What do you want to do?' : page,
