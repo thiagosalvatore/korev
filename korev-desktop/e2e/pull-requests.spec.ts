@@ -65,7 +65,7 @@ function setOrigin(repo: string) {
   );
 }
 
-test('lists pull requests, and shows the change of a teammate without a workspace', async () => {
+test('lists pull requests, and reviews the change of a teammate without a workspace', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
   const api = await createRepo(home, 'acme-api');
   const web = await createRepo(home, 'acme-web');
@@ -111,6 +111,43 @@ test('lists pull requests, and shows the change of a teammate without a workspac
     await window.getByRole('button', { name: 'Description' }).click();
     await expect(window.getByText('how many calls are left')).toBeVisible();
     expect((await appState(window)).workspaces).toHaveLength(before);
+
+    await window.getByRole('button', { name: 'src/limits.ts' }).click();
+    const diff = window.getByRole('region', { name: 'src/limits.ts' });
+    await diff.getByRole('button', { name: '2', exact: true }).click();
+    await diff.getByRole('textbox').fill('LIMIT can change while this runs');
+    await diff.getByRole('button', { name: 'Add comment' }).click();
+    await snapEverySize(window, '67-review-of-teammate');
+
+    await github.change(({ refuse }) => {
+      refuse[theirs.url] = 'The commit is gone.';
+    });
+    await window.getByRole('button', { name: 'Ask for changes' }).click();
+    await expect(window.getByText('The commit is gone.')).toBeVisible();
+    await expect(diff).toContainText('LIMIT can change while this runs');
+
+    await github.change((fake) => {
+      fake.refuse = {};
+    });
+    await window.getByRole('button', { name: 'Ask for changes' }).click();
+    await expect(window.getByText('You asked for changes.')).toBeVisible();
+    await expect(diff).not.toContainText('LIMIT can change while this runs');
+    const { reviews } = await github.read();
+    expect(reviews).toEqual([
+      expect.objectContaining({
+        url: theirs.url,
+        event: 'REQUEST_CHANGES',
+        commit_id: 'abc123',
+        comments: [
+          {
+            path: 'src/limits.ts',
+            line: 2,
+            side: 'RIGHT',
+            body: 'LIMIT can change while this runs',
+          },
+        ],
+      }),
+    ]);
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });
