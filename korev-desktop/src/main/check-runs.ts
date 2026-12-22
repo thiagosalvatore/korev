@@ -25,6 +25,7 @@ export type ChecksResult =
 export interface CheckRuns {
   run(workspace: Workspace, checks: TeamCheck[]): Promise<ChecksResult>;
   cancel(workspaceId: string): void;
+  cancelAll(): void;
   output(workspaceId: string, runId: string): Promise<string | null>;
   forget(workspaceId: string): Promise<void>;
 }
@@ -32,6 +33,20 @@ export interface CheckRuns {
 interface CommandOutcome {
   passed: boolean;
   output: string;
+}
+
+function untilAborted<T>(
+  task: Promise<T>,
+  signal: AbortSignal,
+): Promise<T | null> {
+  return new Promise((resolve, reject) => {
+    const giveUp = () => resolve(null);
+    if (signal.aborted) giveUp();
+    signal.addEventListener('abort', giveUp, { once: true });
+    task
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', giveUp));
+  });
 }
 
 export function createCheckRuns(ctx: Context): CheckRuns {
@@ -143,12 +158,15 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     checks: TeamCheck[],
     signal: AbortSignal,
   ): Promise<ChecksResult> {
-    const refused = await firstRefusal(workspace, checks);
+    const refused = await untilAborted(firstRefusal(workspace, checks), signal);
     if (signal.aborted) return { kind: 'cancelled' };
     if (refused !== null) return { kind: 'blocked', message: refused };
-    const env = await scriptEnv(ctx, ctx.repo(workspace.repoId), workspace);
+    const env = await untilAborted(
+      scriptEnv(ctx, ctx.repo(workspace.repoId), workspace),
+      signal,
+    );
     const commit = await headCommit(workspace);
-    if (signal.aborted) return { kind: 'cancelled' };
+    if (signal.aborted || !env) return { kind: 'cancelled' };
     await dropRunsOf(workspace, checks);
     const failures: FailedCheck[] = [];
     for (const check of checks) {
@@ -190,6 +208,9 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     },
     cancel(workspaceId) {
       active.get(workspaceId)?.abort();
+    },
+    cancelAll() {
+      for (const controller of active.values()) controller.abort();
     },
     async output(workspaceId, runId) {
       const runs = ctx.workspace(workspaceId).checkRuns ?? [];

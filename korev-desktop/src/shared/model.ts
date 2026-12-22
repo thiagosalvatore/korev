@@ -693,6 +693,7 @@ export interface WorkflowState {
   paused: boolean;
   armed: boolean;
   checkFixes?: number;
+  unchecked?: boolean;
   goalTurns?: number;
 }
 

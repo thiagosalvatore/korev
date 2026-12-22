@@ -310,8 +310,8 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       return;
     }
     const team = teamOf(workspace);
-    const wasCut = team !== null && workflow.reason?.code === 'stopped';
-    if (!outcome.files.length && !goal && !wasCut) return;
+    if (!outcome.files.length && !goal && !workflow.unchecked) return;
+    if (team && otherChatRuns(workspace, session.id)) return;
     if (session.planMode && !workspace.unattended) return;
     if (!team && (outcome.prUrls.length || hasOpenPr(workspace))) return;
     if (workspace.coordinatesLanes || inActiveRun(workspace)) return;
@@ -357,6 +357,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       round: 0,
       checkFixes: 0,
       reason: null,
+      unchecked: false,
     });
     await handOff(workspace, config);
   }
@@ -560,8 +561,28 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     if (!teamOf(workspace)) return;
     const { stage = 'idle', reviewSessionId = null } = workspace.workflow ?? {};
     if (stage !== 'idle' || sessionId === reviewSessionId) return;
-    armWorkflow(workspace, sessionId);
+    armWorkflow(workspace, builderOf(workspace));
     save();
+  }
+
+  function otherChatRuns(workspace: Workspace, sessionId: string): boolean {
+    return workspace.sessions.some(
+      ({ id }) =>
+        id !== sessionId &&
+        id !== workspace.workflow?.reviewSessionId &&
+        host.isRunning(id),
+    );
+  }
+
+  function noteUnchecked(
+    workspace: Workspace,
+    sessionId: string,
+    outcome: TurnOutcome,
+  ) {
+    const workflow = workspace.workflow!;
+    if (!outcome.files?.length) return;
+    workflow.unchecked = true;
+    if (workflow.stage === 'idle') workflow.builderSessionId = sessionId;
   }
 
   function markMessaged(workspace: Workspace, sessionId: string) {
@@ -569,8 +590,9 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     if (!workflow) return;
     const isBuilder = sessionId === builderOf(workspace);
     if (workflow.stage !== 'idle') {
-      if (isBuilder || sessionId === workflow.reviewSessionId)
-        stop(workspace, YOU_SENT);
+      if (!isBuilder && sessionId !== workflow.reviewSessionId) return;
+      if (teamOf(workspace)) workflow.unchecked = true;
+      stop(workspace, YOU_SENT);
       return;
     }
     if (isBuilder && reasonNeedsYou(workflow.reason)) {
@@ -579,17 +601,27 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     }
   }
 
+  function isLoopChat(workspace: Workspace, sessionId: string): boolean {
+    const { workflow } = workspace;
+    if (!workflow || workflow.stage === 'idle') return false;
+    if (sessionId === workflow.reviewSessionId) return true;
+    return (
+      BUILDER_STAGES.has(workflow.stage) && sessionId === builderOf(workspace)
+    );
+  }
+
   function turnFinished(session: ChatSession, outcome: TurnOutcome) {
     const workspace = owner(session.id);
     const workflow = workspace?.workflow;
     if (!workspace || !workflow) return;
     if (workspace.unattended && outcome.limitResetsAt && !outcome.stopped)
       return scheduleResume(workspace, session.id, outcome.limitResetsAt);
+    const isReviewer = session.id === workflow.reviewSessionId;
+    const isTeamChat = teamOf(workspace) !== null && !isReviewer;
+    if (isTeamChat && !isLoopChat(workspace, session.id))
+      noteUnchecked(workspace, session.id, outcome);
     const isBuilder = session.id === builderOf(workspace);
-    if (
-      workflow.stage === 'reviewing' &&
-      session.id === workflow.reviewSessionId
-    )
+    if (workflow.stage === 'reviewing' && isReviewer)
       ctx.background(reviewEnded(workspace, outcome));
     else if (workflow.stage === 'fixing' && isBuilder)
       ctx.background(fixEnded(workspace, outcome));
@@ -597,7 +629,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       ctx.background(goalTurnEnded(workspace, session, outcome));
     else if (workflow.stage === 'opening-pr' && isBuilder)
       prOpenEnded(workspace, outcome);
-    else if (workflow.stage === 'idle' && isBuilder)
+    else if (workflow.stage === 'idle' && (isBuilder || isTeamChat))
       ctx.background(startIfReady(workspace, session, outcome));
   }
 
@@ -605,12 +637,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     turnFinished,
     isLoopTurn(sessionId) {
       const workspace = owner(sessionId);
-      const workflow = workspace?.workflow;
-      if (!workspace || !workflow || workflow.stage === 'idle') return false;
-      if (sessionId === workflow.reviewSessionId) return true;
-      return (
-        BUILDER_STAGES.has(workflow.stage) && sessionId === builderOf(workspace)
-      );
+      return workspace !== null && isLoopChat(workspace, sessionId);
     },
     userSent(sessionId) {
       const workspace = owner(sessionId);

@@ -558,6 +558,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       }),
   );
 
+  async function deleteWithCheckOutput(workspaceId: string) {
+    await deleteWorkspace(ctx, workspaceId);
+    const isGone = !store.state.workspaces.some(
+      (workspace) => workspace.id === workspaceId,
+    );
+    if (isGone) await checkRuns.forget(workspaceId);
+  }
+
   function stopWorkspace(workspace: Workspace) {
     workflow.stopChecks(workspace.id);
     chats.stopWorkspace(workspace);
@@ -993,7 +1001,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     if (workspace.keepAfterMerge) return;
     const config = await workspaceConfig(ctx, workspace);
     if (!config.archiveOnMerge) return;
-    if (hasRunningSession(workspace)) return;
+    if (isBusy(workspace)) return;
     const archived = await archive(workspaceId);
     if (!archived.ok) return;
     deps.emit('toast', {
@@ -1005,6 +1013,12 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   function hasRunningSession(workspace: Workspace) {
     return workspace.sessions.some((session) =>
       ctx.runningSessions.has(session.id),
+    );
+  }
+
+  function isBusy(workspace: Workspace) {
+    return (
+      hasRunningSession(workspace) || workspace.workflow?.stage === 'checking'
     );
   }
 
@@ -1035,7 +1049,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const workspace = ctx.workspace(workspaceId);
     if (workspace.archivedAt) return;
     if (!keepsPrReady(workspace, store.state.settings)) return;
-    if (hasRunningSession(workspace)) return;
+    if (isBusy(workspace)) return;
     if (claudeShipRunning(workspaceId)) return;
     const unhandled = firstUnhandledPrProblems(workspace, prs);
     if (!unhandled) return;
@@ -1718,7 +1732,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const workspaces = state.workspaces.filter((ws) => ws.repoId === repoId);
       for (const workspace of workspaces) {
         await archive(workspace.id);
-        await deleteWorkspace(ctx, workspace.id);
+        await deleteWithCheckOutput(workspace.id);
       }
       await removeRepoFromAskChats(ctx.repo(repoId));
       state.repos = state.repos.filter((repo) => repo.id !== repoId);
@@ -1982,13 +1996,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return spotlight.enable(repo, workspace);
     },
     restoreWorkspace: (workspaceId) => restoreWorkspace(ctx, workspaceId),
-    async deleteWorkspace(workspaceId) {
-      await deleteWorkspace(ctx, workspaceId);
-      const isGone = !store.state.workspaces.some(
-        (workspace) => workspace.id === workspaceId,
-      );
-      if (isGone) await checkRuns.forget(workspaceId);
-    },
+    deleteWorkspace: deleteWithCheckOutput,
     async focusAsk(askChatId) {
       focusedAskChatId = askChatId;
       const ask = store.state.askChats.find((entry) => entry.id === askChatId);
@@ -2363,6 +2371,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     emitState: () => ctx.emitState(),
     async shutdown() {
       shuttingDown = true;
+      checkRuns.cancelAll();
       startsQueuedTasks = false;
       clearInterval(prWatch);
       clearInterval(automationWatch);

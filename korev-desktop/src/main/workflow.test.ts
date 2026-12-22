@@ -517,6 +517,30 @@ describe('a mission with a team', () => {
     expect(t.workspace.workflow?.reason?.code).toBe('clean');
   });
 
+  it('checks the changes of one chat after a question in another one', async () => {
+    const t = setupTeam();
+    t.workspace.sessions.push(chat('second'));
+    t.running.add('second');
+    t.workflow.userSent('second');
+    await t.finishTurn('builder', turn());
+    expect(t.host.checks.run).not.toHaveBeenCalled();
+    t.running.delete('second');
+    t.checkResults.push(failing());
+    await t.finishTurn('second', turn({ files: [] }));
+    expect(t.host.checks.run).toHaveBeenCalledTimes(1);
+    expect(t.sent.at(-1)?.sessionId).toBe('builder');
+  });
+
+  it('does not check after a question when nothing changed since the last check', async () => {
+    const t = setupTeam();
+    await t.finishTurn('builder', turn());
+    t.workflow.setPaused('ws', true);
+    t.workflow.setPaused('ws', false);
+    t.workflow.userSent('builder');
+    await t.finishTurn('builder', turn({ files: [] }));
+    expect(t.host.checks.run).toHaveBeenCalledTimes(1);
+  });
+
   it('asks you, not the agent, when a command is not approved', async () => {
     const t = setupTeam();
     t.checkResults.push({ kind: 'blocked', message: 'You did not allow it' });

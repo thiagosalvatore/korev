@@ -240,6 +240,16 @@ when = "before-pr"
     ).toEqual([]);
   });
 
+  it('lets a local check command replace the shared checks, also with nothing', () => {
+    const sharedToml = '[[workflow.checks]]\nname = "e2e"\nrun = "npm run e2e"';
+    const withLocal = (check: string) =>
+      resolve({ sharedToml, localToml: `[workflow]\ncheck = "${check}"` });
+    expect(withLocal('npm run fast').checks).toMatchObject([
+      { run: 'npm run fast' },
+    ]);
+    expect(withLocal('').checks).toEqual([]);
+  });
+
   it('saves named checks in place of the old check command', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'korev-checks-'));
     await mkdir(path.join(dir, '.korev'));
