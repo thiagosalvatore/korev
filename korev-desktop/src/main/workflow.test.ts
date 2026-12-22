@@ -7,10 +7,12 @@ import {
   type Result,
   MAX_CHECK_ROUNDS,
   MAX_GOAL_TURNS,
+  type PrStatus,
   type Workspace,
   type WorkspaceRuntime,
 } from '../shared/model';
 import { defaultSettings } from '../shared/settings-registry';
+import { holdsUnattendedSlot } from '../shared/workspaces';
 import { autoTeam, soloTeam, type Team } from '../shared/teams';
 import type { TurnOutcome } from './chats';
 import type { Context } from './context';
@@ -384,6 +386,27 @@ describe('agent review loop', () => {
     });
     expect(t.workspace.keepPrReady).toBe(true);
   });
+
+  it.each([
+    ['without a team', undefined, CHANGED],
+    [
+      'with a team that has nothing to review',
+      soloTeam(defaultSettings('/home')),
+      [],
+    ],
+  ])(
+    'ends unattended work on an existing PR, %s, so that the next task can start',
+    async (_case, teamCopy, files) => {
+      const t = setup();
+      Object.assign(t.workspace, { unattended: true, teamCopy });
+      t.runtime.prs = [{ url: 'https://pr/1', state: 'OPEN' } as PrStatus];
+      armWorkflow(t.workspace, 'builder');
+      expect(holdsUnattendedSlot(t.workspace, t.runtime)).toBe(true);
+      await t.finishTurn('builder', turn({ files }));
+      expect(holdsUnattendedSlot(t.workspace, t.runtime)).toBe(false);
+      expect(t.sent).toEqual([]);
+    },
+  );
 
   it('says so when the unattended builder does not open the PR', async () => {
     const t = setup();

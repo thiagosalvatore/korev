@@ -1,4 +1,9 @@
-import type { AutomationSchedule, TimeWindow, Weekday } from './model';
+import type {
+  Automation,
+  AutomationSchedule,
+  TimeWindow,
+  Weekday,
+} from './model';
 
 type IntervalSchedule = Extract<AutomationSchedule, { kind: 'interval' }>;
 type TimesSchedule = Extract<AutomationSchedule, { kind: 'times' }>;
@@ -81,6 +86,18 @@ export function nextRunAt(
     ? new Date(lastRunAt.getTime() + schedule.minutes * MINUTE_MS)
     : createdAt;
   return nextIntervalRun(schedule, earliest);
+}
+
+export function nextAutomationRun({
+  schedule,
+  lastRunAt,
+  createdAt,
+}: Pick<Automation, 'schedule' | 'lastRunAt' | 'createdAt'>): Date | null {
+  return nextRunAt(
+    schedule,
+    lastRunAt ? new Date(lastRunAt) : null,
+    new Date(createdAt),
+  );
 }
 
 function sameDays(days: Weekday[], expected: Weekday[]): boolean {

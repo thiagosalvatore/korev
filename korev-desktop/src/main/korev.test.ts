@@ -3088,6 +3088,43 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     );
   });
 
+  it('queues unattended work on an open PR, and starts it on the branch of that PR', async () => {
+    git(
+      repoPath,
+      'worktree',
+      'add',
+      path.join(home, 'elsewhere'),
+      '-b',
+      'feature/login',
+    );
+    prsByNumber = {
+      '7': {
+        number: 7,
+        state: 'OPEN',
+        url: BRANCH_PR_URL,
+        headRefName: 'feature/login',
+        baseRefName: 'main',
+      },
+      '8': {
+        number: 8,
+        state: 'MERGED',
+        url: 'https://github.com/acme/web/pull/8',
+      },
+    };
+    await korev.api.updateSettings({ maxUnattended: 10 });
+    const automation = await createAutomation('sweep-prs', true);
+
+    const run = await runAutomationUntil(automation.id, 'PR-8');
+
+    expect(run).toMatchObject({ workspaceIds: [], queued: 6 });
+    const onPr = async () =>
+      (await korev.api.getState()).workspaces.find(
+        ({ branch }) => branch === 'feature/login',
+      );
+    await waitFor(async () => Boolean(await onPr()));
+    expect(await onPr()).toMatchObject({ unattended: true });
+  });
+
   it('notes a run whose reply has no automation block', async () => {
     const automation = await createAutomation('say hello');
 

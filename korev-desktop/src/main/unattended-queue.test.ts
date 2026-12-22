@@ -138,6 +138,29 @@ describe('unattended queue', () => {
     expect(state.workspaces[0].folderId).toBe('launch');
   });
 
+  it('starts a task on the pull request it was queued with', async () => {
+    const t = setup(1);
+    const pullRequest = {
+      kind: 'pr' as const,
+      url: 'https://pr/7',
+      number: 7,
+      branch: 'feature/login',
+      baseBranch: 'main',
+    };
+    t.queue.add([
+      {
+        repoId: 'repo',
+        prompt: 'fix the build',
+        goal: false,
+        source: 'automation',
+        pullRequest,
+      },
+    ]);
+    await t.settle();
+    expect(t.sources).toEqual([pullRequest]);
+    expect(t.state.workspaces[0].prs).toMatchObject([{ url: 'https://pr/7' }]);
+  });
+
   it('keeps a task that cannot start, says why once, and tries again later', async () => {
     const { state, queue, started, addTasks, clock, notices, failure } =
       setup(1);

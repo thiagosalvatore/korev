@@ -82,7 +82,7 @@ export function createUnattendedQueue(
       task.options
         ? { ...task.options, text: task.prompt, planMode: false }
         : defaultTask(ctx, task.prompt, false),
-      { kind: 'new', baseBranch: task.baseBranch ?? null },
+      task.pullRequest ?? { kind: 'new', baseBranch: task.baseBranch ?? null },
       {
         team: task.team,
         picksModel: Boolean(task.options),
@@ -95,6 +95,8 @@ export function createUnattendedQueue(
       workspace.unattended = true;
       workspace.folderId = task.folderId ?? null;
       workspace.goal = task.goal;
+      if (task.pullRequest)
+        workspace.prs = [{ url: task.pullRequest.url, sessionId: null }];
       armWorkflow(workspace, workspace.sessions[0]?.id ?? null);
     }
     saveAndEmit();
