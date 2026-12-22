@@ -35,10 +35,25 @@ const MAX_ROWS_PER_FILE = 3_000;
 const NUMBER_BUTTON =
   'w-full cursor-pointer border-0 bg-transparent p-0 text-right font-mono text-inherit hover:text-accent-text';
 
+export interface PatchDiffProps {
+  change: FileChange;
+  patch: string | null;
+  layout: DiffLayout;
+  comments: DiffComment[];
+  reviewThreads: PrThread[];
+  viewed: boolean;
+  onViewedChange: (viewed: boolean) => void;
+  onComment: (comment: DiffComment) => void;
+  onDeleteComment: (id: string) => void;
+  onAddThreadToChat?: (thread: PrThread, code: string) => void;
+  actions?: ReactNode;
+}
+
 export interface FileDiffProps {
   workspace: Workspace;
   change: FileChange;
   range: TurnRange | null;
+  agentWorks: boolean;
   layout: DiffLayout;
   comments: DiffComment[];
   reviewThreads: PrThread[];
@@ -100,7 +115,7 @@ function GithubNote({
   onAddToChat,
 }: {
   thread: PrThread;
-  onAddToChat: () => void;
+  onAddToChat?: () => void;
 }) {
   return (
     <div className="flex items-start gap-2 text-sm text-fg-1">
@@ -113,13 +128,15 @@ function GithubNote({
           </span>
         ))}
       </span>
-      <button
-        type="button"
-        className="cursor-pointer border-0 bg-transparent text-xs text-accent-text hover:text-fg-1"
-        onClick={onAddToChat}
-      >
-        Add to chat
-      </button>
+      {onAddToChat ? (
+        <button
+          type="button"
+          className="cursor-pointer border-0 bg-transparent text-xs text-accent-text hover:text-fg-1"
+          onClick={onAddToChat}
+        >
+          Add to chat
+        </button>
+      ) : null}
       <button
         type="button"
         className="cursor-pointer border-0 bg-transparent text-xs text-fg-3 hover:text-fg-1"
@@ -135,6 +152,7 @@ function useFilePatch(
   workspaceId: string,
   change: FileChange,
   range: TurnRange | null,
+  agentWorks: boolean,
 ) {
   const [patch, setPatch] = useState<string | null>(null);
   useEffect(() => {
@@ -145,7 +163,14 @@ function useFilePatch(
     return () => {
       current = false;
     };
-  }, [workspaceId, change.path, change.additions, change.deletions, range]);
+  }, [
+    workspaceId,
+    change.path,
+    change.additions,
+    change.deletions,
+    range,
+    agentWorks,
+  ]);
   return patch;
 }
 
@@ -153,15 +178,100 @@ export function FileDiff({
   workspace,
   change,
   range,
+  agentWorks,
+  viewedSignature,
+  ...shown
+}: FileDiffProps) {
+  const patch = useFilePatch(workspace.id, change, range, agentWorks);
+  const signature = patch === null ? null : patchSignature(patch);
+
+  function setViewed(next: boolean) {
+    updateWorkspaceUi(workspace.id, (current) => {
+      const map = { ...current.viewed };
+      if (next && signature) map[change.path] = signature;
+      else delete map[change.path];
+      return { viewed: map };
+    });
+  }
+
+  return (
+    <PatchDiff
+      {...shown}
+      change={change}
+      patch={patch}
+      viewed={signature !== null && viewedSignature === signature}
+      onViewedChange={setViewed}
+      onComment={(comment) =>
+        updateWorkspaceUi(workspace.id, (current) => ({
+          comments: [...current.comments, comment],
+        }))
+      }
+      onDeleteComment={(id) =>
+        updateWorkspaceUi(workspace.id, (current) => ({
+          comments: current.comments.filter((comment) => comment.id !== id),
+        }))
+      }
+      onAddThreadToChat={(thread, code) =>
+        addThreadToChat(workspace.id, thread, code)
+      }
+      actions={
+        <FileActions
+          workspaceId={workspace.id}
+          file={change.path}
+          editable={!range}
+        />
+      }
+    />
+  );
+}
+
+function FileActions({
+  workspaceId,
+  file,
+  editable,
+}: {
+  workspaceId: string;
+  file: string;
+  editable: boolean;
+}) {
+  return (
+    <>
+      {editable ? (
+        <button
+          type="button"
+          title="Edit file"
+          className="cursor-pointer border-0 bg-transparent p-0 text-fg-3 hover:text-fg-1"
+          onClick={() => openFile(workspaceId, file, { editing: true })}
+        >
+          <Icon name="pencil" size={14} />
+        </button>
+      ) : null}
+      <button
+        type="button"
+        title="Open file"
+        className="cursor-pointer border-0 bg-transparent p-0 text-fg-3 hover:text-fg-1"
+        onClick={() => openFile(workspaceId, file)}
+      >
+        <Icon name="file-symlink" size={14} />
+      </button>
+    </>
+  );
+}
+
+export function PatchDiff({
+  change,
+  patch,
   layout,
   comments,
   reviewThreads,
-  viewedSignature,
-}: FileDiffProps) {
-  const patch = useFilePatch(workspace.id, change, range);
+  viewed,
+  onViewedChange,
+  onComment,
+  onDeleteComment,
+  onAddThreadToChat,
+  actions,
+}: PatchDiffProps) {
   const [draftLine, setDraftLine] = useState<number | null>(null);
-  const signature = patch === null ? null : patchSignature(patch);
-  const viewed = signature !== null && viewedSignature === signature;
   const [collapsed, setCollapsed] = useState(viewed);
   const lang: DiffLang = languageOf(change.path);
   const fileComments = comments.filter(
@@ -171,32 +281,14 @@ export function FileDiff({
   useEffect(() => setCollapsed(viewed), [viewed]);
 
   function addComment(row: DiffRow, body: string) {
-    const comment: DiffComment = {
+    onComment({
       id: newId(),
       file: change.path,
       line: row.newLine ?? 0,
       code: row.code,
       body,
-    };
-    updateWorkspaceUi(workspace.id, (current) => ({
-      comments: [...current.comments, comment],
-    }));
-    setDraftLine(null);
-  }
-
-  function removeComment(id: string) {
-    updateWorkspaceUi(workspace.id, (current) => ({
-      comments: current.comments.filter((comment) => comment.id !== id),
-    }));
-  }
-
-  function setViewed(next: boolean) {
-    updateWorkspaceUi(workspace.id, (current) => {
-      const map = { ...current.viewed };
-      if (next && signature) map[change.path] = signature;
-      else delete map[change.path];
-      return { viewed: map };
     });
+    setDraftLine(null);
   }
 
   function notesFor(row: DiffRow, colSpan: number, key: string): ReactNode[] {
@@ -210,7 +302,7 @@ export function FileDiff({
           <td colSpan={colSpan}>
             <LocalNote
               comment={comment}
-              onDelete={() => removeComment(comment.id)}
+              onDelete={() => onDeleteComment(comment.id)}
             />
           </td>
         </tr>,
@@ -224,8 +316,8 @@ export function FileDiff({
           <td colSpan={colSpan}>
             <GithubNote
               thread={thread}
-              onAddToChat={() =>
-                addThreadToChat(workspace.id, thread, row.code)
+              onAddToChat={
+                onAddThreadToChat && (() => onAddThreadToChat(thread, row.code))
               }
             />
           </td>
@@ -365,31 +457,12 @@ export function FileDiff({
           <input
             type="checkbox"
             checked={viewed}
-            disabled={signature === null}
-            onChange={(event) => setViewed(event.target.checked)}
+            disabled={patch === null}
+            onChange={(event) => onViewedChange(event.target.checked)}
           />
           Viewed
         </label>
-        {range ? null : (
-          <button
-            type="button"
-            title="Edit file"
-            className="cursor-pointer border-0 bg-transparent p-0 text-fg-3 hover:text-fg-1"
-            onClick={() =>
-              openFile(workspace.id, change.path, { editing: true })
-            }
-          >
-            <Icon name="pencil" size={14} />
-          </button>
-        )}
-        <button
-          type="button"
-          title="Open file"
-          className="cursor-pointer border-0 bg-transparent p-0 text-fg-3 hover:text-fg-1"
-          onClick={() => openFile(workspace.id, change.path)}
-        >
-          <Icon name="file-symlink" size={14} />
-        </button>
+        {actions}
       </header>
       {collapsed ? null : body}
     </section>

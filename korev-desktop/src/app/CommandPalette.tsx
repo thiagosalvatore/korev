@@ -240,7 +240,7 @@ function paletteItems(
             label: 'Explain these changes',
             icon: 'book-open-text',
             section: 'Actions',
-            run: () => void explainWorkspace(current),
+            run: () => void explainWorkspace(state, current),
           } as PaletteItem,
           {
             id: 'pr',

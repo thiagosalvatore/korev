@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Button,
   cn,
@@ -16,7 +16,13 @@ import type {
 import { api } from '../bridge';
 import { usePrThreads } from '../comments/PrComments';
 import { usePolling } from '../hooks';
-import { EMPTY_WORKSPACE_UI, setUi, useUi, type DiffLayout } from '../ui-store';
+import {
+  EMPTY_WORKSPACE_UI,
+  setUi,
+  useUi,
+  type DiffLayout,
+  type DiffTab,
+} from '../ui-store';
 import { FileDiff } from './FileDiff';
 
 const REFRESH_MS = 4_000;
@@ -28,8 +34,7 @@ const LAYOUTS: { id: DiffLayout; label: string }[] = [
 export interface DiffViewProps {
   state: AppState;
   workspace: Workspace;
-  focusFile: string | null;
-  range: TurnRange | null;
+  tab: DiffTab;
   onSendComments: () => void;
 }
 
@@ -56,13 +61,16 @@ function useChanges(workspace: Workspace, range: TurnRange | null) {
 export function DiffView({
   state,
   workspace,
-  focusFile,
-  range,
+  tab,
   onSendComments,
 }: DiffViewProps) {
+  const range = tab.range ?? null;
   const changes = useChanges(workspace, range);
   const ui = useUi(
     (value) => value.workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI,
+  );
+  const agentWorks = workspace.sessions.some((session) =>
+    state.runningSessions.includes(session.id),
   );
   const layout = useUi((value) => value.diffLayout);
   const lineThreads = (usePrThreads(state, workspace).threads ?? []).filter(
@@ -72,9 +80,12 @@ export function DiffView({
     (change) => ui.viewed?.[change.path],
   ).length;
 
+  const scrolledTo = useRef<DiffTab | null>(null);
   useEffect(() => {
-    if (focusFile && changes) scrollToFile(focusFile);
-  }, [focusFile, changes]);
+    if (!tab.file || !changes || scrolledTo.current === tab) return;
+    scrolledTo.current = tab;
+    scrollToFile(tab.file);
+  }, [tab, changes]);
 
   if (!changes) return <Spinner />;
   if (!changes.length) {
@@ -93,7 +104,7 @@ export function DiffView({
     <div className="flex min-h-0 flex-1">
       <aside
         aria-label="Changed files"
-        className="flex w-60 flex-none flex-col border-r border-border-1 bg-surface"
+        className="flex w-[var(--changed-files-width,15rem)] flex-none flex-col border-r border-border-1 bg-surface"
       >
         <div className="flex h-9 items-center justify-between border-b border-border-1 px-3 text-xs text-fg-3">
           <span>
@@ -166,6 +177,7 @@ export function DiffView({
               workspace={workspace}
               change={change}
               range={range}
+              agentWorks={agentWorks}
               layout={layout}
               comments={ui.comments}
               reviewThreads={lineThreads.filter(
