@@ -59,3 +59,9 @@ export function Toaster({ children }: { children?: ReactNode }) {
     </div>
   );
 }
+
+export function reportSendError(error: unknown): false {
+  const reason = error instanceof Error ? error.message : String(error);
+  toast(`Could not send: ${reason}`, 'danger');
+  return false;
+}

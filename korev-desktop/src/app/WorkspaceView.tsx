@@ -75,7 +75,7 @@ function tabsOf(
   return [...chats, ...others];
 }
 
-const TAB_ICONS = {
+export const TAB_ICONS = {
   diff: 'git-compare',
   file: 'file',
   search: 'search',
@@ -99,7 +99,7 @@ export function newTerminalLabel(preset: TerminalPreset): string {
     : `${PRESET_LABELS[preset]} in a terminal`;
 }
 
-function extraTabLabel(tab: MainTab): string {
+export function extraTabLabel(tab: MainTab): string {
   if (tab.kind === 'diff') return tab.range ? 'Turn changes' : 'Changes';
   if (tab.kind === 'file') return fileName(tab.file);
   if (tab.kind === 'search') return 'Search';
@@ -391,8 +391,7 @@ function WorkspaceWithWorktree({
               key={activeTab.range?.to ?? 'live'}
               state={state}
               workspace={workspace}
-              focusFile={activeTab.file}
-              range={activeTab.range ?? null}
+              tab={activeTab}
               onSendComments={() => {
                 const key =
                   ui.extraTabs.length && lastChatKey ? lastChatKey : null;

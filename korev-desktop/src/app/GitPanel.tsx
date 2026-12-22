@@ -196,12 +196,12 @@ function usePolledFiles(
   return files;
 }
 
-function AllFiles({ workspace }: { workspace: Workspace }) {
+export function AllFiles({ workspace }: { workspace: Workspace }) {
   const files = usePolledFiles(api.listFiles, workspace.id, FILES_REFRESH_MS);
   return <FileTree workspace={workspace} files={files ?? []} base="" />;
 }
 
-function Artifacts({ workspace }: { workspace: Workspace }) {
+export function Artifacts({ workspace }: { workspace: Workspace }) {
   const files = usePolledFiles(
     api.listArtifacts,
     workspace.id,
@@ -286,9 +286,11 @@ function FileTree({
 }
 
 function Changes({
+  state,
   workspace,
   changes,
 }: {
+  state: AppState;
   workspace: Workspace;
   changes: FileChange[] | null;
 }) {
@@ -319,7 +321,7 @@ function Changes({
           variant="ghost"
           icon="book-open-text"
           disabled={!changes.length}
-          onClick={() => explainWorkspace(workspace)}
+          onClick={() => explainWorkspace(state, workspace)}
         >
           Explain
         </Button>
@@ -452,7 +454,7 @@ function PrCard({
             icon="book-open-text"
             onClick={() =>
               pr.headRefName === workspace.branch
-                ? explainWorkspace(workspace)
+                ? explainWorkspace(state, workspace)
                 : explainPullRequest(state, workspace.repoId, pr.number)
             }
           >
@@ -634,7 +636,7 @@ export function GitPanel({
         ) : tab === 'files' ? (
           <AllFiles workspace={workspace} />
         ) : tab === 'changes' ? (
-          <Changes workspace={workspace} changes={changes} />
+          <Changes state={state} workspace={workspace} changes={changes} />
         ) : tab === 'pr' ? (
           <PullRequest state={state} workspace={workspace} />
         ) : (

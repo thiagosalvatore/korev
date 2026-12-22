@@ -108,6 +108,8 @@ export interface WorkspaceUi {
   prUrl?: string | null;
 }
 
+export type DiffTab = Extract<MainTab, { kind: 'diff' }>;
+
 export function tabKey(tab: MainTab): string {
   if (tab.kind === 'chat') return `chat:${tab.sessionId}`;
   if (tab.kind === 'file') return `file:${tab.file}`;

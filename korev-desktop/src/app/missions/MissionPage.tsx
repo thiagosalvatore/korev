@@ -14,8 +14,9 @@ import { ChatAndWork } from './ChatAndWork';
 import { FolderMenu } from './FolderMenu';
 import { MissionChat } from './MissionChat';
 import { MissionMenu } from './MissionMenu';
+import { MissionWork } from './MissionWork';
 import { openMissionPage, showWork } from './navigation';
-import { NotBuiltYet, Page } from './Page';
+import { Page } from './Page';
 import { MissionActions } from './review/MissionActions';
 import { shownWorkspaces } from './shown-workspace';
 
@@ -144,7 +145,17 @@ function StartedMission({
             closed={archived ? <ClosedMission mission={mission} /> : undefined}
           />
         }
-        work={archived ? null : <NotBuiltYet />}
+        work={
+          archived ? null : (
+            <MissionWork
+              key={(focused ?? lead).id}
+              state={state}
+              mission={mission}
+              workspace={focused ?? lead}
+              isWorker={focused !== null && focused !== lead}
+            />
+          )
+        }
         workFirst={focused !== null}
       />
       {archived ? null : (
