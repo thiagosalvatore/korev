@@ -208,6 +208,51 @@ describe('repo config', () => {
     ]);
   });
 
+  it('reads named checks, and an old check command as the first one', () => {
+    const named = resolve({
+      sharedToml: `
+[workflow]
+check = "make old"
+
+[[workflow.checks]]
+name = "types"
+run = "npm run typecheck"
+
+[[workflow.checks]]
+name = "e2e"
+run = "npm run e2e"
+when = "before-pr"
+`,
+    });
+    expect(named.checks).toEqual([
+      { name: 'types', run: 'npm run typecheck', when: 'each-task' },
+      { name: 'e2e', run: 'npm run e2e', when: 'before-pr' },
+    ]);
+    expect(named.sources.checks).toBe('settings.toml');
+
+    const old = [{ name: 'check', run: 'npm test', when: 'each-task' }];
+    expect(
+      resolve({ sharedToml: '[workflow]\ncheck = "npm test"' }).checks,
+    ).toEqual(old);
+    expect(resolve({}, { ...APP, check: 'npm test' }).checks).toEqual(old);
+    expect(
+      resolve({ sharedToml: '[workflow]\nagent_review = true' }).checks,
+    ).toEqual([]);
+  });
+
+  it('saves named checks in place of the old check command', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'korev-checks-'));
+    await mkdir(path.join(dir, '.korev'));
+    const file = path.join(dir, '.korev/settings.toml');
+    await writeFile(file, '[workflow]\nagent_review = true\ncheck = "old"\n');
+    const checks = [
+      { name: 'types', run: 'npm run typecheck', when: 'each-task' as const },
+    ];
+    await saveRepoFile(dir, { checks });
+    const config = await loadRepoConfig({ ...APP, path: dir }, GLOBALS);
+    expect(config).toMatchObject({ checks, check: '', agentReview: true });
+  });
+
   it('merges the prompts saved in the app with the ones the file sets', () => {
     const app = {
       ...APP,

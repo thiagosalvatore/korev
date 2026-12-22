@@ -1,10 +1,12 @@
 import {
+  REPO_CHECK_TIMES,
   SINGLE_RUN_SCRIPT_NAME,
   type AppRunScript,
   type BranchPrefix,
   type PreviewUrl,
   type PromptKind,
   type Repo,
+  type RepoCheck,
   type RepoConfig,
   type RepoGitSettings,
   type RunScript,
@@ -30,6 +32,7 @@ export type AppRepoSettings = Pick<
   | 'spotlightTesting'
   | 'agentReview'
   | 'check'
+  | 'checks'
   | 'environment'
   | 'previewUrls'
   | 'autoRunAfterSetup'
@@ -265,6 +268,33 @@ function runScriptsToml(scripts: RunScript[] | undefined) {
   };
 }
 
+const OLD_CHECK_NAME = 'check';
+
+function singleCheck(command: string | undefined): RepoCheck[] | undefined {
+  const run = filled(command);
+  return run ? [{ name: OLD_CHECK_NAME, run, when: 'each-task' }] : undefined;
+}
+
+function checksFrom(value: unknown): RepoCheck[] | undefined {
+  const workflow = table(value);
+  if (!Array.isArray(workflow.checks)) return singleCheck(text(workflow.check));
+  return workflow.checks.flatMap((entry) => {
+    const { name, run, when } = table(entry);
+    if (!text(run)?.trim()) return [];
+    return [
+      {
+        name: text(name) ?? String(run),
+        run: String(run),
+        when: REPO_CHECK_TIMES.find((time) => time === when) ?? 'each-task',
+      },
+    ];
+  });
+}
+
+function checksToml(checks: RepoCheck[] | undefined) {
+  return { 'workflow.checks': checks, 'workflow.check': undefined };
+}
+
 function setGit<K extends keyof RepoGitSettings>(key: K) {
   return (repo: AppRepoSettings, value: RepoGitSettings[K] | undefined) => {
     repo.git = { ...repo.git, [key]: value };
@@ -417,6 +447,17 @@ export const REPO_SETTINGS: {
     toApp: (repo, value) => {
       repo.check = filled(value);
     },
+  },
+  checks: {
+    toml: 'workflow',
+    fromToml: checksFrom,
+    fromApp: (repo) => repo.checks ?? singleCheck(repo.check),
+    default: [],
+    toApp: (repo, value) => {
+      repo.checks = value;
+      repo.check = undefined;
+    },
+    toToml: checksToml,
   },
   worktreePoolSize: {
     toml: 'worktree_pool_size',

@@ -1,0 +1,131 @@
+import { parse, stringify } from 'smol-toml';
+import { describe, expect, it } from 'vitest';
+import type { Table } from './repo-settings';
+import { defaultSettings } from './settings-registry';
+import { autoTeam, soloTeam, teamFromTable, teamToTable } from './teams';
+
+const FEATURE = `
+name = "Feature squad"
+
+[lead]
+agent = "claude"
+model = "opus"
+effort = "high"
+
+[[roles]]
+id = "reviewer"
+agent = "codex"
+model = "gpt-5.5"
+joins = "each-task"
+can_edit = false
+prompt = ".korev/roles/reviewer.md"
+
+[[checks]]
+name = "bundle size"
+run = "npm run size"
+when = "before-pr"
+
+[steps]
+review = true
+attempts = 4
+
+[limits]
+agents = 3
+cost = 10
+`;
+
+const read = (source: string) => teamFromTable(parse(source) as Table);
+
+describe('team files', () => {
+  it('reads a team and fills in what the file leaves out', () => {
+    expect(read(FEATURE)).toEqual({
+      ok: true,
+      value: {
+        name: 'Feature squad',
+        description: '',
+        addAgents: 'ask',
+        lead: { agent: 'claude', model: 'opus', effort: 'high', prompt: '' },
+        roles: [
+          {
+            id: 'reviewer',
+            agent: 'codex',
+            model: 'gpt-5.5',
+            effort: '',
+            joins: 'each-task',
+            canEdit: false,
+            prompt: '.korev/roles/reviewer.md',
+          },
+        ],
+        checks: [
+          { name: 'bundle size', run: 'npm run size', when: 'before-pr' },
+        ],
+        steps: { checks: true, review: true, merge: false, attempts: 4 },
+        limits: { agents: 3, messages: 100, cost: 10 },
+      },
+    });
+  });
+
+  it('has no cost limit unless the file sets one', () => {
+    const team = read('name = "Small"\n[lead]\nagent = "claude"');
+    expect(team.ok && team.value.limits.cost).toBeNull();
+  });
+
+  it.each([
+    ['[lead]\nagent = "claude"', 'name is missing'],
+    ['name = "A"', 'lead.agent is missing'],
+    [
+      'name = "A"\n[lead]\nagent = "gemini"',
+      'lead.agent must be one of claude, codex, opencode, antigravity',
+    ],
+    [
+      'name = "A"\n[lead]\nagent = "claude"\n[[roles]]\nid = "r"\nagent = "codex"\nreviewr = true',
+      'roles[1].reviewr is not a known key',
+    ],
+    [
+      'name = "A"\n[lead]\nagent = "claude"\n[limits]\nagents = "many"',
+      'limits.agents must be a whole number',
+    ],
+    [
+      'name = "A"\n[lead]\nagent = "claude"\n[[checks]]\nname = "size"',
+      'checks[1].run is missing',
+    ],
+    [
+      'name = "A"\n[lead]\nagent = "claude"\n[[roles]]\nid = "r"\nagent = "codex"\n[[roles]]\nid = "r"\nagent = "claude"',
+      'roles[2].id is used twice',
+    ],
+  ])('refuses %j', (source, message) => {
+    expect(read(source)).toEqual({ ok: false, message });
+  });
+
+  it('writes a file that reads back as the same team', () => {
+    const team = read(FEATURE);
+    if (!team.ok) throw new Error(team.message);
+    expect(read(stringify(teamToTable(team.value)))).toEqual(team);
+  });
+});
+
+describe('built-in teams', () => {
+  const settings = {
+    ...defaultSettings('/home'),
+    defaultAgent: 'codex' as const,
+    reviewModel: { agent: 'claude' as const, model: 'opus', effort: 'high' },
+  };
+
+  it('gives Auto your default agent as lead and a review of every change', () => {
+    const team = autoTeam(settings);
+    expect(team.lead).toMatchObject({
+      agent: 'codex',
+      model: settings.defaultModels.codex,
+    });
+    expect(team.steps.review).toBe(true);
+    expect(team.roles.find((role) => role.id === 'reviewer')).toMatchObject({
+      agent: 'claude',
+      model: 'opus',
+      canEdit: false,
+    });
+  });
+
+  it('never adds agents to One agent', () => {
+    expect(soloTeam(settings)).toMatchObject({ addAgents: 'never', roles: [] });
+  });
+});

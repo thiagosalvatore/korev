@@ -17,6 +17,23 @@ function fileSystemWith(state: unknown): FileSystem {
 }
 
 describe('openStore', () => {
+  it('keeps a copy of the saved state when it holds settings this version does not know', async () => {
+    const written: string[] = [];
+    const open = (settings: object) =>
+      openStore(
+        {
+          ...fileSystemWith({ settings }),
+          writeAtomic: async (file) => void written.push(file),
+        },
+        '/user-data',
+        '/home',
+      );
+    await open({ theme: 'dark' });
+    expect(written).toEqual([]);
+    await open({ theme: 'dark', wideChat: true });
+    expect(written).toEqual(['/user-data/korev-state.backup.json']);
+  });
+
   it('turns a saved single run script into a named run script list', async () => {
     const store = await openStore(
       fileSystemWith({
