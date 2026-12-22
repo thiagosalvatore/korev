@@ -641,6 +641,80 @@ describe('a mission with a team', () => {
     });
   });
 
+  it('shows each change of the lead on the open plan, and refuses an answer to the old one', async () => {
+    const { lead, create, start, cli, orchestration, notify } = teamSetup();
+    await create('api');
+    await start('t1');
+    const shown = lead.plan!;
+
+    await cli(
+      'lead-chat',
+      ...['task', 'update', '--id', 't1', '--spec', 'other'],
+      ...['--done-when', 'It works; It is fast'],
+    );
+    await create('page', '--deps', 't1');
+
+    expect(lead.plan).toMatchObject({
+      approvedAt: null,
+      tasks: [
+        { id: 't1', spec: 'other', doneWhen: ['It works', 'It is fast'] },
+        { id: 't2', after: ['t1'] },
+      ],
+    });
+    expect(notify).toHaveBeenCalledTimes(1);
+    const answered = await orchestration.approvePlan(
+      lead.id,
+      shown.tasks,
+      shown.id!,
+    );
+    expect(answered.ok).toBe(false);
+  });
+
+  it('removes a task from the open plan when the lead closes it', async () => {
+    const { lead, create, start, cli } = teamSetup();
+    await create('api');
+    await create('page');
+    await start('t1');
+    const close = (id: string) =>
+      cli('lead-chat', 'task', 'update', '--id', id, '--status', 'failed');
+
+    await close('t1');
+    expect(lead.plan!.tasks.map(({ id }) => id)).toEqual(['t2']);
+
+    await close('t2');
+    expect(lead.plan).toBeUndefined();
+  });
+
+  it('keeps the open plan when the lead closes a task that is not on it', async () => {
+    const { lead, create, start, cli, orchestration } = teamSetup();
+    await create('api');
+    await start('t1');
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks, lead.plan!.id!);
+    await create('extra');
+    await start('t2');
+    const { id } = lead.plan!;
+
+    await cli(
+      'lead-chat',
+      ...['task', 'update', '--id', 't1', '--status', 'failed'],
+    );
+
+    expect(lead.plan!.id).toBe(id);
+  });
+
+  it('tells the lead that a running worker does not see a change of its task', async () => {
+    const { lead, create, start, cli, orchestration } = teamSetup();
+    const change = (spec: string) =>
+      cli('lead-chat', 'task', 'update', '--id', 't1', '--spec', spec);
+    await create('api');
+    expect((await change('first')).output).not.toContain('korev send');
+    await start('t1');
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks, lead.plan!.id!);
+    await start('t1');
+
+    expect((await change('second')).output).toContain('korev send --to t1');
+  });
+
   it('keeps the plan open while the lead waits for an answer', async () => {
     const { lead, create, start, orchestration, delivered, waitingSessions } =
       teamSetup();
