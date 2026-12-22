@@ -3,8 +3,14 @@ import {
   missions,
   type Mission,
 } from '../../korev-desktop/src/shared/missions';
+import type { PauseReason } from '../../korev-desktop/src/shared/model';
 import { demoWorld } from './demoContent';
-import { needsElsewhere, taskDetails, withoutTask } from './missionTasks';
+import {
+  isHeld,
+  needsElsewhere,
+  taskDetails,
+  withoutTask,
+} from './missionTasks';
 
 const { state } = demoWorld(Date.now());
 
@@ -54,5 +60,20 @@ describe('needsElsewhere', () => {
     });
     expect(needsElsewhere(mission, waiting)).toBe(false);
     expect(needsElsewhere(mission, other)).toBe(true);
+  });
+});
+
+describe('isHeld', () => {
+  it('lets finished work merge after you stopped at the cost limit', () => {
+    const paused = (by: PauseReason, status: Mission['status']) =>
+      isHeld({
+        ...missionWith('demo-ws-search'),
+        status,
+        pause: { by, at: '', stopped: [], waiting: [] },
+      });
+    expect(paused('you', 'needs-you')).toBe(true);
+    expect(paused('cost-limit', 'needs-you')).toBe(true);
+    expect(paused('stopped-at-limit', 'paused')).toBe(true);
+    expect(paused('stopped-at-limit', 'ready-to-merge')).toBe(false);
   });
 });

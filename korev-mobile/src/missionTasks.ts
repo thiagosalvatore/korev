@@ -28,6 +28,11 @@ export function needText(
   )?.text;
 }
 
+export function isHeld({ status, pause }: Mission): boolean {
+  if (status === 'paused') return true;
+  return pause !== null && pause.by !== 'stopped-at-limit';
+}
+
 export function needsElsewhere(mission: Mission, workspaceId: string): boolean {
   return mission.needs.some((need) => need.workspaceId !== workspaceId);
 }
