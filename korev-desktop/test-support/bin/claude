@@ -139,6 +139,13 @@ case "$message" in
     echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m0"}}}'
     echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"The plan is in ~/.claude/plans/crab.md."}}}'
     ;;
+  *weak-test*)
+    echo "1200" > price.txt
+    echo "test -s README.md" > tests/yen.sh
+    ;;
+  *"Write a test that fails without the fix"*)
+    echo "test -s price.txt" > tests/yen.sh
+    ;;
   *write-v2*)
     echo "v2" > agent-note.txt
     ;;
