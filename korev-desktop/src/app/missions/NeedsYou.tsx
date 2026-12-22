@@ -41,7 +41,14 @@ function ChatAnswer({
 }) {
   const items = useTranscript(session.id);
   const pending = usePendingAnswer(state, workspace, session, items);
-  const { question, picks, textPlan } = pending;
+  const { question, picks, textPlan, handoff } = pending;
+  const openHandoff =
+    workspace && handoff
+      ? () => {
+          handoff();
+          openMission(workspace.id);
+        }
+      : undefined;
   if (question?.questions) {
     const { id, questions } = question;
     return (
@@ -66,7 +73,7 @@ function ChatAnswer({
         awayFromChat
         laneRepos={pending.laneRepos}
         onApprove={pending.approvePlan}
-        onHandoff={pending.handoff}
+        onHandoff={openHandoff}
       />
     );
   const requests = (items ?? []).filter(
@@ -81,7 +88,7 @@ function ChatAnswer({
         awayFromChat
         laneRepos={pending.laneRepos}
         onRespond={(response) => pending.respond(item.id, response)}
-        onHandoff={pending.handoff}
+        onHandoff={openHandoff}
       />
     ) : null,
   );

@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { cn } from '../../design-system';
 import { findMission, missions, type Mission } from '../../shared/missions';
 import type { AppState } from '../../shared/model';
 import { api } from '../bridge';
 import { CommandPalette, type PaletteItem } from '../CommandPalette';
+import { useFocusNowAndOnReturn } from '../hooks';
 import { setUi, useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
 import { HomePage } from './HomePage';
@@ -79,7 +80,12 @@ function CurrentPage({
         />
       );
     case 'missions':
-      return <AllMissionsPage missions={open} repos={state.repos} />;
+      return (
+        <AllMissionsPage
+          missions={page.layout === 'list' ? all : open}
+          repos={state.repos}
+        />
+      );
     case 'pull-requests':
       return <PullRequestsPage state={state} />;
     case 'scheduled':
@@ -97,15 +103,6 @@ function openWorkspaceIds(mission: Mission | undefined, shownId: string) {
     ...ids.filter((id) => id === shownId),
     ...ids.filter((id) => id !== shownId),
   ];
-}
-
-function useFocusNowAndOnReturn(markSeen: () => void, deps: unknown[]) {
-  useEffect(() => {
-    markSeen();
-    window.addEventListener('focus', markSeen);
-    return () => window.removeEventListener('focus', markSeen);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
 }
 
 function useFocusOnOpenMission(all: Mission[]) {

@@ -220,8 +220,19 @@ describe('Needs you', () => {
     ] as ChatItem[];
     show(
       appState({
-        workspaces: [workspace('login')],
-        runtime: { login: { status: 'idle', unread: true, prs: [] } },
+        workspaces: [
+          workspace('login', {
+            sessions: [{ id: 'login-chat' }, { id: 'newer-chat' }] as never,
+          }),
+        ],
+        runtime: {
+          login: {
+            status: 'idle',
+            unread: true,
+            lastTurn: { sessionId: 'login-chat', error: null },
+            prs: [],
+          },
+        },
       }),
     );
     await within(region('Needs you')).findByText('Passkeys work now.');

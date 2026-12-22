@@ -386,6 +386,22 @@ describe('mission status', () => {
     expect(solo({}, { archivedAt: '2026-01-02' }).status).toBe('archived');
   });
 
+  it('needs you when its last turn failed, and names the chat', () => {
+    const lastTurn = { sessionId: 'a-chat', error: 'You hit your limit' };
+    expect(solo({ unread: true, lastTurn }).needs).toEqual([
+      expect.objectContaining({
+        kind: 'failed',
+        text: 'You hit your limit',
+        sessionId: 'a-chat',
+      }),
+    ]);
+    const question = ask('q', { unread: true, error: 'You hit your limit' });
+    expect(only(appState({ askChats: [question] }))).toMatchObject({
+      status: 'needs-you',
+      needs: [{ kind: 'failed', text: 'You hit your limit' }],
+    });
+  });
+
   it('finishes when it is merged or archived, and not before', () => {
     const merged = pullRequest({ state: 'MERGED', mergedAt: '2026-01-03' });
     const finished = (extra: Partial<Workspace>, prs: PrStatus[]) => {

@@ -983,6 +983,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     if (!ask || !isQuestion(ask)) return;
     if (outcome.stopped || isWatchingAsk(ask)) return;
     ask.unread = true;
+    if (outcome.error) ask.error = outcome.error;
+    else delete ask.error;
     saveAndEmit();
   }
 
@@ -1568,6 +1570,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const ask = store.state.askChats.find((entry) => entry.id === askChatId);
     if (!ask?.unread) return;
     delete ask.unread;
+    delete ask.error;
     saveAndEmit();
   }
 
