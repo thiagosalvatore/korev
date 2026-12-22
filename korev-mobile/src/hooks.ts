@@ -12,11 +12,15 @@ import {
   type AppState,
   type ChatItem,
   type ChatUpdate,
-  type AgentKind,
   type ModelChoice,
   type Settings,
 } from '../../korev-desktop/src/shared/model';
-import type { TeamEntry } from '../../korev-desktop/src/shared/teams';
+import {
+  autoTeam,
+  loadout,
+  type TeamAgent,
+  type TeamEntry,
+} from '../../korev-desktop/src/shared/teams';
 import {
   currentAnswers,
   forgetCaughtUp,
@@ -136,25 +140,21 @@ export function useReconnect() {
   return { refreshing, refresh };
 }
 
-export function useModelChoice(settings: Settings) {
-  const [agent, setAgent] = useState(settings.defaultAgent);
-  const [model, setModel] = useState(settings.defaultModels[agent]);
-  const [effort, setEffort] = useState(settings.defaultEffort[agent]);
+type Loadout = Pick<TeamAgent, 'agent' | 'model' | 'effort'>;
+
+export function useModelChoice(settings: Settings, lead?: TeamAgent) {
+  const [chosen, setChosen] = useState<Loadout | null>(null);
+  const base = lead ?? autoTeam(settings).lead;
+  const { agent, model, effort } = chosen ?? loadout(base, settings);
   function choose(choice: ModelChoice) {
-    if (choice.agent !== agent) setEffort(settings.defaultEffort[choice.agent]);
-    setAgent(choice.agent);
-    setModel(choice.id);
+    setChosen({
+      agent: choice.agent,
+      model: choice.id,
+      effort:
+        choice.agent === agent ? effort : settings.defaultEffort[choice.agent],
+    });
   }
-  function chooseLoadout(loadout: {
-    agent: AgentKind;
-    model: string;
-    effort: string;
-  }) {
-    setAgent(loadout.agent);
-    setModel(loadout.model);
-    setEffort(loadout.effort);
-  }
-  return { agent, model, effort, choose, chooseLoadout };
+  return { agent, model, effort, choose, reset: () => setChosen(null) };
 }
 
 export function usePendingAction({ holdOnSuccess = false } = {}) {
@@ -197,18 +197,22 @@ export function useRepoGithubUrl(repoId: string | null): string | null {
 }
 
 export function useTeams(): TeamEntry[] {
-  const { api } = useConnection();
+  const connection = useConnection();
   const [teams, setTeams] = useState<TeamEntry[]>([]);
   useEffect(() => {
     let current = true;
     // An older Mac has no teams, so the picker stays hidden.
-    void api.teams().then(
-      (found) => current && setTeams(found),
-      () => undefined,
-    );
+    const load = () =>
+      void connection.api.teams().then(
+        (found) => current && setTeams(found),
+        () => undefined,
+      );
+    load();
+    const stop = connection.onConnect(load);
     return () => {
       current = false;
+      stop();
     };
-  }, [api]);
+  }, [connection]);
   return teams;
 }

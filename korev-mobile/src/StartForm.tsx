@@ -11,7 +11,6 @@ import {
 import { pickerRepos } from '../../korev-desktop/src/shared/workspaces';
 import {
   DEFAULT_TEAM_ID,
-  loadout,
   type TeamEntry,
 } from '../../korev-desktop/src/shared/teams';
 import { attempt } from './attempt';
@@ -74,18 +73,19 @@ export function StartForm({
   );
   const [chosenTeamId, setTeamId] = useState<string | null>(null);
   const starting = usePendingAction();
-  const { agent, model, effort, choose, chooseLoadout } = useModelChoice(
-    state.settings,
-  );
   const teams = teamsForRepos(useTeams(), repoIds);
   const team = pickedTeam(teams, chosenTeamId, state.settings);
+  const asking = mode === 'ask';
+  const { agent, model, effort, choose, reset } = useModelChoice(
+    state.settings,
+    asking ? undefined : team?.team?.lead,
+  );
   const dictation = useDictation((spoken) =>
     setDraft(
       (current) => insertDictation(current, current.length, spoken).text,
     ),
   );
   const files = useAttachments(null);
-  const asking = mode === 'ask';
   const acrossRepos = repoIds.length > 1;
   const mustPlan = acrossRepos || team?.team?.addAgents === 'always-ask';
   const planMode = !asking && (chosenPlanMode || mustPlan);
@@ -98,9 +98,9 @@ export function StartForm({
     fast: false,
   };
 
-  function chooseTeam({ id, team: chosen }: TeamEntry) {
+  function chooseTeam({ id }: TeamEntry) {
     setTeamId(id);
-    if (chosen) chooseLoadout(loadout(chosen.lead, state.settings));
+    reset();
   }
 
   const build = () =>
@@ -109,7 +109,7 @@ export function StartForm({
         repoIds,
         task.text ? task : null,
         NEW_SOURCE,
-        team && team.id === chosenTeamId ? team.id : DEFAULT_TEAM_ID,
+        team?.id ?? DEFAULT_TEAM_ID,
       );
       if (created.ok && created.value[0])
         router.replace({
