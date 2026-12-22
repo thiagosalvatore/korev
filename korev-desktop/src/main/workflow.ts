@@ -5,7 +5,9 @@ import {
   taskIsFinished,
   setKeepsPrReady,
   type ChatSession,
+  type CheckRun,
   type OrchestrationTask,
+  type PrStatus,
   type RepoConfig,
   type Result,
   type WorkflowChat,
@@ -81,6 +83,13 @@ const NEW_LOOP: Partial<WorkflowState> = {
   opens: undefined,
 };
 
+const CHECK_PROBLEMS: ReadonlySet<WorkflowReasonCode> = new Set([
+  'check-failed',
+  'check-blocked',
+]);
+
+export type PrHead = Pick<PrStatus, 'number' | 'headRefName' | 'headRefOid'>;
+
 export interface WorkflowHost {
   config(workspace: Workspace): Promise<RepoConfig>;
   isRunning(sessionId: string): boolean;
@@ -95,6 +104,7 @@ export interface WorkflowHost {
   ): void;
   checks: Pick<CheckRuns, 'run' | 'cancel' | 'output'>;
   hasChanges(workspace: Workspace): Promise<boolean>;
+  whyOtherCode(workspace: Workspace, pr: PrHead): Promise<string | null>;
   taskChecked(workspace: Workspace, problem: string | null): Promise<void>;
 }
 
@@ -112,7 +122,7 @@ export interface Workflow {
   run(workspaceId: string): Promise<Result>;
   sendFailedChecks(workspaceId: string): Promise<Result>;
   createPr(workspaceId: string, sessionId: string): Promise<Result | null>;
-  checkBeforeMerge(workspaceId: string): Promise<string | null>;
+  checkBeforeMerge(workspaceId: string, pr: PrHead): Promise<string | null>;
   interruptAll(): void;
   markSeen(workspaceIds: string[]): void;
 }
@@ -625,7 +635,9 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     config: RepoConfig,
     opens: 'draft' | 'ready',
   ): Promise<void> {
-    Object.assign(workspace.workflow!, { opens, checkFixes: 0, reason: null });
+    const workflow = workspace.workflow!;
+    Object.assign(workflow, { opens, checkFixes: 0 });
+    if (workflow.reason) workflow.reason.seen = true;
     const steps = checksAt(workspace, config, ['before-pr']);
     if (steps.checks.length) return runChecks(workspace, config, steps);
     return openPr(workspace, config);
@@ -641,6 +653,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const next = isDraft ? 'opening-pr' : 'idle';
     workflow.stage = next;
     workflow.opens = undefined;
+    forgetSolvedProblem(workspace);
     log(workspace, from, 'clean');
     save();
     const ask = isDraft ? createDraftPrPrompt : createPrPrompt;
@@ -650,6 +663,13 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     );
     if (sent.ok || !unchanged(workspace, next, round)) return;
     finish(workspace, 'send-failed', firstLine(sent.message), 'builder');
+  }
+
+  function forgetSolvedProblem(workspace: Workspace) {
+    const workflow = workspace.workflow!;
+    if (failedRuns(workspace).length || !workflow.reason) return;
+    if (CHECK_PROBLEMS.has(workflow.reason.code))
+      workflow.reason = { code: 'clean', detail: CHECKS_PASSED };
   }
 
   function prOpenEnded(workspace: Workspace, outcome: TurnOutcome) {
@@ -743,7 +763,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     config: RepoConfig,
   ): string | null {
     const workflow = (workspace.workflow ??= idleWorkflow());
-    if (!stepsOf(workspace, config))
+    if (!stepsOf(workspace, config) && !prToOpen(workspace))
       return 'Agent review is off for this repository';
     if (workflow.stage !== 'idle') return 'Agent review is already running';
     if (hasOpenPr(workspace) && !teamOf(workspace))
@@ -759,10 +779,20 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     return stage === 'idle' ? null : 'Korev is still checking this change';
   }
 
-  async function failedChecks(workspace: Workspace): Promise<FailedCheck[]> {
-    const failed = (workspace.checkRuns ?? []).filter(
-      (run) => run.state === 'failed',
+  function failedRuns(workspace: Workspace): CheckRun[] {
+    return (workspace.checkRuns ?? []).filter((run) => run.state === 'failed');
+  }
+
+  function prToOpen(workspace: Workspace): WorkflowState['opens'] {
+    const stoppedPr = failedRuns(workspace).some(
+      ({ when }) => when === 'before-pr',
     );
+    if (!stoppedPr || hasOpenPr(workspace)) return undefined;
+    return workspace.unattended ? 'draft' : 'ready';
+  }
+
+  function failedChecks(workspace: Workspace): Promise<FailedCheck[]> {
+    const failed = failedRuns(workspace);
     return Promise.all(
       failed.map(async ({ id, command }) => ({
         command,
@@ -905,8 +935,9 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       if (!failures.length) return { ok: false, message: 'No check failed' };
       const blocked = prepareToRun(workspace, config);
       if (blocked) return { ok: false, message: blocked };
-      Object.assign(workspace.workflow!, NEW_LOOP);
-      const { attempts } = stepsOf(workspace, config)!;
+      const opens = prToOpen(workspace);
+      Object.assign(workspace.workflow!, NEW_LOOP, { opens });
+      const { attempts } = checksAt(workspace, config, []);
       ctx.background(fixChecks(workspace, failures, Math.max(1, attempts)));
       return { ok: true, value: undefined };
     },
@@ -918,23 +949,29 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       const busy = whyBusy(workspace);
       if (busy) return { ok: false, message: busy };
       const workflow = (workspace.workflow ??= idleWorkflow());
-      if (hasChat(workspace, sessionId)) workflow.builderSessionId = sessionId;
+      const isReviewer = sessionId === workflow.reviewSessionId;
+      if (hasChat(workspace, sessionId) && !isReviewer)
+        workflow.builderSessionId = sessionId;
       ctx.background(checkBeforePr(workspace, config, 'ready'));
       return { ok: true, value: undefined };
     },
-    async checkBeforeMerge(workspaceId) {
+    async checkBeforeMerge(workspaceId, pr) {
       const workspace = ctx.workspace(workspaceId);
       const config = await host.config(workspace);
       const { checks } = checksAt(workspace, config, ['before-merge']);
       if (!checks.length || workspace.archivedAt) return null;
-      const busy = whyBusy(workspace);
-      if (busy) return busy;
+      const problem =
+        whyBusy(workspace) ??
+        (await host.whyOtherCode(workspace, pr)) ??
+        whyBusy(workspace);
+      if (problem) return problem;
       const workflow = (workspace.workflow ??= idleWorkflow());
       workflow.stage = 'checking';
       save();
       const result = await host.checks.run(workspace, checks);
-      if (workflow.stage === 'checking') workflow.stage = 'idle';
+      if (result.kind !== 'cancelled') workflow.stage = 'idle';
       save();
+      ctx.background(checkTask(workspace));
       return whyNotMerged(result);
     },
     interruptAll() {

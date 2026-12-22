@@ -112,6 +112,7 @@ import {
   originGithubUrl,
   originOwner,
   repoRoot,
+  whyOtherCode,
 } from './git';
 import {
   createPrPrompt,
@@ -1423,6 +1424,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         (files) => files.length > 0,
         () => true,
       ),
+    whyOtherCode: (workspace, pr) => whyOtherCode(git, workspace.path, pr),
     taskChecked: (workspace, problem) =>
       orchestration.taskChecked(workspace.id, problem),
   });
@@ -2389,7 +2391,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       if (!pr) return fail(`Pull request #${prNumber} is not tracked here`);
       askAgain(ctx, workspace.repoId);
       const problem =
-        (await workflow.checkBeforeMerge(workspaceId)) ??
+        (await workflow.checkBeforeMerge(workspaceId, pr)) ??
         (await mergePr(deps.run, deps.env, workspace.path, pr));
       await refreshPrs(workspaceId);
       return problem ? fail(problem) : ok(undefined);

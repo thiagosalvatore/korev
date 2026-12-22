@@ -109,6 +109,7 @@ function setup() {
       output: vi.fn(async () => 'saved output'),
     },
     hasChanges: vi.fn(async () => true),
+    whyOtherCode: vi.fn(async (): Promise<string | null> => null),
     taskChecked: vi.fn(
       async (_workspace: Workspace, problem: string | null) => {
         for (const task of state.runs.flatMap((run) => run.tasks))
@@ -647,6 +648,39 @@ describe('a mission with a team', () => {
       expect(await t.workflow.createPr('ws', 'builder')).toBeNull();
     });
 
+    it('keeps the review result, and never asks the reviewer for the pull request', async () => {
+      const t = setupPr();
+      t.workspace.sessions.push(chat('review-1'));
+      t.workspace.workflow = {
+        stage: 'idle',
+        round: 2,
+        builderSessionId: 'builder',
+        reviewSessionId: 'review-1',
+        reason: { code: 'findings-left', detail: '2' },
+        paused: false,
+        armed: false,
+      };
+      await t.workflow.createPr('ws', 'review-1');
+      await t.settled();
+      expect(t.sent.map(({ sessionId }) => sessionId)).toEqual(['builder']);
+      expect(t.workspace.workflow.reason).toMatchObject({
+        code: 'findings-left',
+        seen: true,
+      });
+    });
+
+    it('runs a failed check again after you send it back', async () => {
+      const t = setupPr();
+      t.workspace.checkRuns = [
+        { id: 'run-1', command: E2E.run, when: E2E.when, state: 'failed' },
+      ] as Workspace['checkRuns'];
+      expect(await t.workflow.sendFailedChecks('ws')).toEqual(OK);
+      await t.settled();
+      await t.finishTurn('builder', turn());
+      expect(ranChecks(t)).toEqual([[UNIT_TESTS, E2E]]);
+      expect(t.sent.at(-1)?.text).toContain('pull request');
+    });
+
     it('runs them before the draft of an unattended workspace', async () => {
       const t = setupPr();
       t.workspace.unattended = true;
@@ -657,18 +691,44 @@ describe('a mission with a team', () => {
     });
   });
 
-  it('stops a merge when a check before the merge fails', async () => {
+  describe('before the merge', () => {
     const size = { ...E2E, name: 'size', when: 'before-merge' } as const;
-    const t = setupTeam((team) => ({ ...team, checks: [size] }));
-    t.checkResults.push(failing());
-    expect(await t.workflow.checkBeforeMerge('ws')).toContain('npm test');
-    expect(t.host.checks.run).toHaveBeenCalledWith(t.workspace, [size]);
-    expect(t.sent).toEqual([]);
-    expect(t.workspace.workflow?.stage).toBe('idle');
+    const pr = { number: 7, headRefName: 'yen', headRefOid: 'abc' };
+    const setupMerge = () => setupTeam((team) => ({ ...team, checks: [size] }));
 
-    expect(await t.workflow.checkBeforeMerge('ws')).toBeNull();
-    t.running.add('builder');
-    expect(await t.workflow.checkBeforeMerge('ws')).toContain('still working');
+    it('stops the merge when a check fails or the agent works', async () => {
+      const t = setupMerge();
+      t.checkResults.push(failing());
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain('npm test');
+      expect(t.host.checks.run).toHaveBeenCalledWith(t.workspace, [size]);
+      expect(t.sent).toEqual([]);
+      expect(t.workspace.workflow?.stage).toBe('idle');
+
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toBeNull();
+      t.running.add('builder');
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain(
+        'still working',
+      );
+    });
+
+    it('runs nothing when the workspace has other code than the pull request', async () => {
+      const t = setupMerge();
+      t.host.whyOtherCode.mockResolvedValueOnce('Push your commits first');
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toBe(
+        'Push your commits first',
+      );
+      expect(t.host.checks.run).not.toHaveBeenCalled();
+    });
+
+    it('leaves the checks alone that replaced its own', async () => {
+      const t = setupMerge();
+      t.host.checks.run.mockImplementationOnce(async () => {
+        t.workspace.workflow!.stage = 'checking';
+        return { kind: 'cancelled' };
+      });
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain('stopped');
+      expect(t.workspace.workflow?.stage).toBe('checking');
+    });
   });
 
   describe('with a task of a run', () => {

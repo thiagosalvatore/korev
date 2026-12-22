@@ -309,6 +309,23 @@ export async function checkoutDetached(
   await git.run(worktree, ['checkout', '--detach', '--force', from]);
 }
 
+export async function whyOtherCode(
+  git: Git,
+  worktree: string,
+  pr: { number: number; headRefName: string; headRefOid: string },
+): Promise<string | null> {
+  if (!(await isClean(git, worktree)))
+    return 'This workspace has changes that are not committed. Commit and push them, then merge';
+  const contains = ['merge-base', '--is-ancestor', pr.headRefOid, 'HEAD'];
+  if ((await git.tryRun(worktree, contains)) === null)
+    return `#${pr.number} has commits that are not in this workspace. Pull them, then merge`;
+  if ((await currentBranch(git, worktree)) !== pr.headRefName) return null;
+  const head = await git.tryRun(worktree, ['rev-parse', 'HEAD']);
+  return head?.trim() === pr.headRefOid
+    ? null
+    : `This workspace has commits that are not in #${pr.number}. Push them, then merge`;
+}
+
 const REMOTE_PREFIX = 'refs/remotes/origin/';
 const LOCAL_PREFIX = 'refs/heads/';
 
