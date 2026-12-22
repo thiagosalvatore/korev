@@ -729,6 +729,7 @@ export interface OrchestrationTask {
   workspaceId: string | null;
   sessionId: string | null;
   result: TaskResult | null;
+  checkProblem?: string;
 }
 
 export interface RunQuestion {
@@ -768,11 +769,10 @@ export function taskState(
   run: OrchestrationRun,
   task: OrchestrationTask,
 ): TaskState {
-  const finished = task.status === 'completed' || task.status === 'failed';
   const gated = run.gates.some(
     (gate) => gate.taskId === task.id && gate.resolution === null,
   );
-  if (gated && !finished) return 'blocked';
+  if (gated && !taskIsFinished(task)) return 'blocked';
   if (task.status !== 'pending') return task.status;
   const completed = (id: string) =>
     run.tasks.some((other) => other.id === id && other.status === 'completed');
@@ -783,10 +783,12 @@ export function taskIsRunning(task: OrchestrationTask): boolean {
   return task.status === 'dispatched' || task.status === 'checking';
 }
 
+export function taskIsFinished(task: OrchestrationTask): boolean {
+  return task.status === 'completed' || task.status === 'failed';
+}
+
 export function runIsActive(run: OrchestrationRun): boolean {
-  return run.tasks.some(
-    (task) => task.status !== 'completed' && task.status !== 'failed',
-  );
+  return !run.tasks.every(taskIsFinished);
 }
 
 export const MAX_WAKES_PER_RUN = 100;

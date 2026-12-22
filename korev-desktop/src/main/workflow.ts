@@ -3,8 +3,10 @@ import {
   MAX_GOAL_TURNS,
   MAX_REVIEW_ROUNDS,
   runIsActive,
+  taskIsFinished,
   setKeepsPrReady,
   type ChatSession,
+  type OrchestrationTask,
   type RepoConfig,
   type Result,
   type WorkflowChat,
@@ -42,8 +44,13 @@ export const AGENT_REVIEW_TITLE = 'Agent review';
 const BUILDER_BUSY = 'the builder chat was busy';
 const YOU_SENT = 'you sent a message';
 const CHECKS_PASSED = 'The checks passed';
+const AGENT_SENT = 'another agent sent a message';
+const SETTING_OFF = 'setting turned off';
+const BUILDER_CHAT_CLOSED = 'builder chat closed';
+const REVIEW_CHAT_CLOSED = 'review chat closed';
 const WORKSPACE_STOPPED = 'its agents were stopped';
 const YOU_PAUSED = 'you paused it';
+const TURN_STOPPED = 'You stopped the worker before its checks ran.';
 const YOU_STOPPED = 'you stopped the turn';
 const RESUME_AFTER_RESET_MS = 60_000;
 const RESUME_PROMPT =
@@ -72,13 +79,20 @@ export interface WorkflowHost {
     attention: Attention,
   ): void;
   checks: Pick<CheckRuns, 'run' | 'cancel'>;
+  hasChanges(workspace: Workspace): Promise<boolean>;
+  taskChecked(workspace: Workspace, problem: string | null): Promise<void>;
 }
 
 export interface Workflow {
   turnFinished(session: ChatSession, outcome: TurnOutcome): void;
   isLoopTurn(sessionId: string): boolean;
   userSent(sessionId: string): void;
-  stopChecks(workspaceId: string): void;
+  agentSent(sessionId: string): void;
+  checksTasks(workspaceId: string): Promise<boolean>;
+  checkTask(workspaceId: string): void;
+  stopLoop(workspaceId: string): void;
+  wasInterrupted(workspaceId: string): boolean;
+  chatClosed(sessionId: string): void;
   setPaused(workspaceId: string, paused: boolean): void;
   run(workspaceId: string): Promise<Result>;
   interruptAll(): void;
@@ -177,12 +191,25 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     );
   }
 
+  function tasksIn(workspace: Workspace): OrchestrationTask[] {
+    return ctx.store.state.runs
+      .flatMap((run) => run.tasks)
+      .filter((task) => task.workspaceId === workspace.id);
+  }
+
+  function checkingTask(workspace: Workspace) {
+    return tasksIn(workspace).find((task) => task.status === 'checking');
+  }
+
   function inActiveRun(workspace: Workspace): boolean {
+    const hasTeam = teamOf(workspace) !== null;
+    const occupies = (task: OrchestrationTask) =>
+      task.workspaceId === workspace.id && (!hasTeam || !taskIsFinished(task));
     return ctx.store.state.runs.some(
       (run) =>
         runIsActive(run) &&
         (run.coordinatorWorkspaceId === workspace.id ||
-          run.tasks.some((task) => task.workspaceId === workspace.id)),
+          run.tasks.some(occupies)),
     );
   }
 
@@ -212,28 +239,52 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     workflow.stage = 'idle';
     workflow.armed = false;
     workflow.reason = { code, detail, chat, fixes };
-    if (!isWatching(workspace)) ctx.runtime(workspace.id).unread = true;
+    const succeeded = SUCCESS_REASONS.has(code);
+    const isTask = checkingTask(workspace) !== undefined;
+    const isQuiet = isTask && succeeded;
+    if (!isQuiet && !isWatching(workspace))
+      ctx.runtime(workspace.id).unread = true;
     log(workspace, from, code);
     save();
+    if (isTask)
+      ctx.background(
+        host.taskChecked(
+          workspace,
+          succeeded ? null : workflowReasonLabel(workflow.reason),
+        ),
+      );
+    if (isQuiet) return;
     const opens = workflowChatToOpen(workflow) ?? builderOf(workspace);
     if (!opens) return;
     host.alert(
       workspace,
       opens,
       workflowReasonLabel(workflow.reason),
-      SUCCESS_REASONS.has(code) ? { kind: 'finished' } : { kind: 'failed' },
+      succeeded ? { kind: 'finished' } : { kind: 'failed' },
     );
   }
 
   function stop(workspace: Workspace, detail: string) {
     const workflow = workspace.workflow!;
     const from = workflow.stage;
+    if (from !== 'idle' && teamOf(workspace)) workflow.unchecked = true;
     workflow.stage = 'idle';
     workflow.armed = false;
     workflow.reason = { code: 'stopped', detail };
     host.checks.cancel(workspace.id);
     log(workspace, from, `stopped: ${detail}`);
     save();
+  }
+
+  function giveUp(workspace: Workspace, detail: string) {
+    stop(workspace, detail);
+    if (checkingTask(workspace))
+      ctx.background(
+        host.taskChecked(
+          workspace,
+          workflowReasonLabel(workspace.workflow!.reason!),
+        ),
+      );
   }
 
   function whyNotAllowed(
@@ -243,9 +294,9 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const workflow = workspace.workflow!;
     if (workspace.archivedAt) return 'workspace archived';
     if (workflow.round > 0 && !hasChat(workspace, workflow.reviewSessionId))
-      return 'review chat closed';
+      return REVIEW_CHAT_CLOSED;
     if (hasOpenPr(workspace) && !teamOf(workspace)) return 'PR opened';
-    if (!stepsOf(workspace, config)) return 'setting turned off';
+    if (!stepsOf(workspace, config)) return SETTING_OFF;
     return null;
   }
 
@@ -310,7 +361,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     }
     const team = teamOf(workspace);
     if (!outcome.files.length && !goal && !workflow.unchecked) return;
-    if (team && otherChatRuns(workspace, session.id)) return;
+    if (team && anyChatRuns(workspace, session.id)) return;
     if (session.planMode && !workspace.unattended) return;
     if (!team && (outcome.prUrls.length || hasOpenPr(workspace))) return;
     if (workspace.coordinatesLanes || inActiveRun(workspace)) return;
@@ -351,6 +402,36 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     await startIfReady(workspace, session, outcome);
   }
 
+  async function checkTask(workspace: Workspace) {
+    const task = checkingTask(workspace);
+    if (!task) return;
+    workspace.workflow ??= idleWorkflow();
+    const { workflow } = workspace;
+    workflow.builderSessionId = task.sessionId;
+    const config = await host.config(workspace);
+    const needsNothing =
+      !stepsOf(workspace, config) || !(await host.hasChanges(workspace));
+    if (await host.hasQueued(task.sessionId!)) return;
+    const isWaiting = workflow.stage !== 'idle' || workflow.paused;
+    if (isWaiting || task.status !== 'checking') return;
+    if (workspace.archivedAt || anyChatRuns(workspace)) return;
+    if (needsNothing) return host.taskChecked(workspace, null);
+    await begin(workspace, config);
+  }
+
+  async function taskTurnEnded(
+    workspace: Workspace,
+    task: OrchestrationTask,
+    sessionId: string,
+    outcome: TurnOutcome,
+  ) {
+    if (ctx.runtime(workspace.id).status === 'archiving') return;
+    const problem = outcome.stopped ? TURN_STOPPED : outcome.error;
+    if (!problem || sessionId !== task.sessionId) return checkTask(workspace);
+    if (await host.hasQueued(sessionId)) return;
+    return host.taskChecked(workspace, firstLine(problem));
+  }
+
   async function begin(workspace: Workspace, config: RepoConfig) {
     Object.assign(workspace.workflow!, {
       round: 0,
@@ -363,7 +444,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
 
   async function handOff(workspace: Workspace, config: RepoConfig) {
     const steps = stepsOf(workspace, config);
-    if (!steps) return stop(workspace, 'setting turned off');
+    if (!steps) return giveUp(workspace, SETTING_OFF);
     if (steps.checks.length) return runChecks(workspace, config, steps);
     return review(workspace, config, steps);
   }
@@ -471,7 +552,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       return finish(workspace, 'findings-left', String(count));
     const blocked = whyNotAllowed(workspace, await host.config(workspace));
     if (!unchanged(workspace, 'reviewing', round)) return;
-    if (blocked) return stop(workspace, blocked);
+    if (blocked) return giveUp(workspace, blocked);
     const builder = builderOf(workspace)!;
     if (host.isRunning(builder))
       return finish(workspace, 'send-failed', BUILDER_BUSY, 'builder');
@@ -487,8 +568,9 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
   }
 
   async function passed(workspace: Workspace, detail?: string) {
-    if (!workspace.unattended || hasOpenPr(workspace))
-      return finish(workspace, 'clean', detail);
+    const opensPr =
+      workspace.unattended && !hasOpenPr(workspace) && !checkingTask(workspace);
+    if (!opensPr) return finish(workspace, 'clean', detail);
     const builder = builderOf(workspace)!;
     if (host.isRunning(builder))
       return finish(workspace, 'send-failed', BUILDER_BUSY, 'builder');
@@ -522,7 +604,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const config = await host.config(workspace);
     const blocked = whyNotAllowed(workspace, config);
     if (!unchanged(workspace, 'fixing', round)) return;
-    if (blocked) return stop(workspace, blocked);
+    if (blocked) return giveUp(workspace, blocked);
     await handOff(workspace, config);
   }
 
@@ -548,7 +630,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
   ) {
     const workflow = workspace.workflow!;
     if (workspace.archivedAt || workflow.stage !== stage) return;
-    if (stage === 'idle' && !workflow.armed) return;
+    if (stage === 'idle' && !workflow.armed && !checkingTask(workspace)) return;
     if (host.isRunning(sessionId)) return;
     const sent = await host.send(sessionId, RESUME_PROMPT);
     if (sent.ok) return;
@@ -564,10 +646,10 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     save();
   }
 
-  function otherChatRuns(workspace: Workspace, sessionId: string): boolean {
+  function anyChatRuns(workspace: Workspace, except?: string): boolean {
     return workspace.sessions.some(
       ({ id }) =>
-        id !== sessionId &&
+        id !== except &&
         id !== workspace.workflow?.reviewSessionId &&
         host.isRunning(id),
     );
@@ -584,14 +666,34 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     if (workflow.stage === 'idle') workflow.builderSessionId = sessionId;
   }
 
-  function markMessaged(workspace: Workspace, sessionId: string) {
+  function reopenFailedTask(workspace: Workspace) {
+    const tasks = tasksIn(workspace);
+    const task = tasks.findLast((entry) => entry.checkProblem);
+    if (!task?.result || !tasks.every(taskIsFinished)) return;
+    delete task.checkProblem;
+    task.status = 'checking';
+    task.result = { ...task.result, outcome: 'succeeded' };
+  }
+
+  function messaged(sessionId: string, detail: string) {
+    const workspace = owner(sessionId);
+    if (!workspace) return;
+    if (teamOf(workspace)) reopenFailedTask(workspace);
+    markMessaged(workspace, sessionId, detail);
+    armTeam(workspace, sessionId);
+  }
+
+  function markMessaged(
+    workspace: Workspace,
+    sessionId: string,
+    detail: string,
+  ) {
     const { workflow } = workspace;
     if (!workflow) return;
     const isBuilder = sessionId === builderOf(workspace);
     if (workflow.stage !== 'idle') {
       if (!isBuilder && sessionId !== workflow.reviewSessionId) return;
-      if (teamOf(workspace)) workflow.unchecked = true;
-      stop(workspace, YOU_SENT);
+      stop(workspace, detail);
       return;
     }
     if (isBuilder && reasonNeedsYou(workflow.reason)) {
@@ -611,10 +713,17 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
 
   function turnFinished(session: ChatSession, outcome: TurnOutcome) {
     const workspace = owner(session.id);
-    const workflow = workspace?.workflow;
-    if (!workspace || !workflow) return;
+    if (!workspace) return;
+    const task = checkingTask(workspace);
+    if (task) workspace.workflow ??= idleWorkflow();
+    const { workflow } = workspace;
+    if (!workflow) return;
     if (workspace.unattended && outcome.limitResetsAt && !outcome.stopped)
       return scheduleResume(workspace, session.id, outcome.limitResetsAt);
+    if (task && workflow.stage === 'idle')
+      return ctx.background(
+        taskTurnEnded(workspace, task, session.id, outcome),
+      );
     const isReviewer = session.id === workflow.reviewSessionId;
     const isTeamChat = teamOf(workspace) !== null && !isReviewer;
     if (isTeamChat && !isLoopChat(workspace, session.id))
@@ -638,16 +747,42 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       const workspace = owner(sessionId);
       return workspace !== null && isLoopChat(workspace, sessionId);
     },
-    userSent(sessionId) {
+    userSent: (sessionId) => messaged(sessionId, YOU_SENT),
+    agentSent(sessionId) {
+      const workspace = owner(sessionId);
+      if (workspace && teamOf(workspace)) messaged(sessionId, AGENT_SENT);
+    },
+    async checksTasks(workspaceId) {
+      const workspace = ctx.workspace(workspaceId);
+      if (workspace.archivedAt || !teamOf(workspace)) return false;
+      return stepsOf(workspace, await host.config(workspace)) !== null;
+    },
+    checkTask(workspaceId) {
+      ctx.background(checkTask(ctx.workspace(workspaceId)));
+    },
+    stopLoop(workspaceId) {
+      const workspace = ctx.workspace(workspaceId);
+      const { workflow } = workspace;
+      const hasTeam = teamOf(workspace) !== null;
+      if (!workflow) return;
+      if (hasTeam) workflow.armed = false;
+      const isStoppable = workflow.stage === 'checking' || hasTeam;
+      if (workflow.stage !== 'idle' && isStoppable)
+        stop(workspace, WORKSPACE_STOPPED);
+    },
+    wasInterrupted: (workspaceId) =>
+      ctx.workspace(workspaceId).workflow?.reason?.code === 'interrupted',
+    chatClosed(sessionId) {
       const workspace = owner(sessionId);
       if (!workspace) return;
-      markMessaged(workspace, sessionId);
-      armTeam(workspace, sessionId);
-    },
-    stopChecks(workspaceId) {
-      const workspace = ctx.workspace(workspaceId);
-      if (workspace.workflow?.stage === 'checking')
-        stop(workspace, WORKSPACE_STOPPED);
+      const { stage, reviewSessionId } = (workspace.workflow ??=
+        idleWorkflow());
+      if (stage === 'reviewing' && sessionId === reviewSessionId)
+        return giveUp(workspace, REVIEW_CHAT_CLOSED);
+      const isBuilding =
+        BUILDER_STAGES.has(stage) && sessionId === builderOf(workspace);
+      if (isBuilding || checkingTask(workspace)?.sessionId === sessionId)
+        giveUp(workspace, BUILDER_CHAT_CLOSED);
     },
     setPaused(workspaceId, paused) {
       const workspace = ctx.workspace(workspaceId);
@@ -656,6 +791,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       if (paused && workspace.workflow.stage !== 'idle')
         return stop(workspace, YOU_PAUSED);
       save();
+      if (!paused) ctx.background(checkTask(workspace));
     },
     async run(workspaceId) {
       const workspace = ctx.workspace(workspaceId);
@@ -671,6 +807,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       if (hasOpenPr(workspace) && !teamOf(workspace))
         return { ok: false, message: 'This workspace already has a PR' };
       workspace.workflow.builderSessionId = builderOf(workspace);
+      reopenFailedTask(workspace);
       ctx.background(begin(workspace, config));
       return { ok: true, value: undefined };
     },
@@ -681,6 +818,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
         const workflow = workspace.workflow;
         if (!workflow || workflow.stage === 'idle') continue;
         workflow.stage = 'idle';
+        workflow.unchecked = teamOf(workspace) !== null;
         workflow.reason = { code: 'interrupted' };
         ctx.runtime(workspace.id).unread = true;
       }
