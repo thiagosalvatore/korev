@@ -234,6 +234,7 @@ export interface WorkspaceFolder {
   id: string;
   repoId: string;
   name: string;
+  forLanes?: boolean;
 }
 
 export type WorkspaceSource =

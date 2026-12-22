@@ -1168,6 +1168,7 @@ function laneFolderId(ctx: Context, origin: Workspace): string {
     id: ctx.deps.newId(),
     repoId: origin.repoId,
     name: workspaceLabel(origin),
+    forLanes: true,
   };
   ctx.store.state.workspaceFolders.push(folder);
   origin.folderId = folder.id;

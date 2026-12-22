@@ -9,6 +9,7 @@ import {
   type PrStep,
   type UnattendedTask,
   type Workspace,
+  type WorkspaceFolder,
 } from './model';
 import type { Team } from './teams';
 import {
@@ -508,6 +509,20 @@ export function finishedAt(
       .filter((time) => typeof time === 'string')
       .sort()
       .at(-1) ?? null
+  );
+}
+
+export function isLaneFolder(
+  workspaces: Workspace[],
+  folder: WorkspaceFolder,
+): boolean {
+  if (folder.forLanes) return true;
+  const inside = workspaces.filter(({ folderId }) => folderId === folder.id);
+  const [first] = inside;
+  return (
+    Boolean(first?.groupId) &&
+    inside.every(({ groupId }) => groupId === first.groupId) &&
+    inside.some((workspace) => workspaceLabel(workspace) === folder.name)
   );
 }
 

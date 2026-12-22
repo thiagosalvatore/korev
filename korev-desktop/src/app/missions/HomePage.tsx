@@ -108,11 +108,7 @@ function RunningAndFinished({ state, missions }: MissionsProps) {
       >
         <div className="mt-2.5 flex flex-col gap-2.5">
           {working.slice(0, WORKING_SHOWN).map((mission) => (
-            <MissionCard
-              key={mission.id}
-              mission={mission}
-              repos={state.repos}
-            />
+            <MissionCard key={mission.id} state={state} mission={mission} />
           ))}
         </div>
         {working.length ? null : (
