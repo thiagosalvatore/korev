@@ -542,6 +542,10 @@ export function createChats(
     const loopTurn = loop.isLoopTurn(session.id);
     const runtime = ctx.runtime(workspace.id);
     if (!isWatching(workspace) && !loopTurn) runtime.unread = true;
+    runtime.lastTurn = {
+      sessionId: session.id,
+      error: turn.stopRequested ? null : turnError(items, turn),
+    };
     ctx.background(refreshStats(ctx, workspace));
     const textPlan = finishedTextPlan(session, items, false);
     if (textPlan) keepPlan(workspace, textPlan.plan);

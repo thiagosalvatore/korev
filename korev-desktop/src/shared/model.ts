@@ -810,6 +810,7 @@ export interface AskChat {
   archivedAt?: string;
   reReview?: ReReview;
   unread?: boolean;
+  error?: string;
   korev?: boolean;
 }
 
@@ -1040,6 +1041,7 @@ export interface GitWorktree {
 export interface WorkspaceRuntime {
   status: WorkspaceStatus;
   unread: boolean;
+  lastTurn?: { sessionId: string; error: string | null };
   stats: DiffStats | null;
   prs: PrStatus[];
   strayWorktrees: GitWorktree[];

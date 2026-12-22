@@ -53,6 +53,7 @@ import {
   workspaceLabel,
   type MovedOrder,
 } from '../shared/workspaces';
+import { isQuestion } from '../shared/missions';
 import { startAgentServer, USER_CLI_SESSION } from './agent-server';
 import { claudeModels, detectAgents, reconcileDefaultModels } from './agents';
 import type { Dictation } from './dictation';
@@ -528,6 +529,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       explainers.turnFinished(session, outcome);
       automations.turnFinished(session, outcome);
       reviewTurnFinished(session, outcome);
+      questionTurnFinished(session, outcome);
       workflow.turnFinished(session, outcome);
     },
     (workspace, attention) => voice.announce(workspace, attention),
@@ -975,9 +977,24 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     ctx.background(approveReviewed(ask, reReview));
   }
 
+  function questionTurnFinished(session: ChatSession, outcome: TurnOutcome) {
+    const ask = store.state.askChats.find(
+      (entry) => entry.session.id === session.id,
+    );
+    if (!ask || !isQuestion(ask)) return;
+    if (outcome.stopped || isWatchingAsk(ask)) return;
+    ask.unread = true;
+    if (outcome.error) ask.error = outcome.error;
+    else delete ask.error;
+    saveAndEmit();
+  }
+
+  function isWatchingAsk(ask: AskChat): boolean {
+    return deps.isWindowFocused() && focusedAskChatId === ask.id;
+  }
+
   function alertReChecked(ask: AskChat) {
-    const watching = deps.isWindowFocused() && focusedAskChatId === ask.id;
-    if (watching) return;
+    if (isWatchingAsk(ask)) return;
     ask.unread = true;
     const { settings } = store.state;
     if (settings.notificationSound)
@@ -1554,6 +1571,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const ask = store.state.askChats.find((entry) => entry.id === askChatId);
     if (!ask?.unread) return;
     delete ask.unread;
+    delete ask.error;
     saveAndEmit();
   }
 

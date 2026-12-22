@@ -25,9 +25,13 @@ type PermissionItem = Extract<ChatItem, { kind: 'permission' }>;
 export interface PermissionCardProps {
   item: PermissionItem;
   laneRepos?: LaneRepo[];
+  awayFromChat?: boolean;
   onRespond(response: PermissionResponse): void;
   onHandoff?(): void;
 }
+
+const CHANGE_PLAN_AWAY_HINT =
+  'To change the plan, open the mission and send feedback.';
 
 const STATUS_LABELS: Record<Exclude<PermissionStatus, 'pending'>, string> = {
   allowed: 'Approved',
@@ -97,7 +101,7 @@ function Shell({
   );
 }
 
-function ToolApproval({ item, onRespond }: PermissionCardProps) {
+function ToolApproval({ item, awayFromChat, onRespond }: PermissionCardProps) {
   return (
     <Shell title={`Allow ${item.tool}?`} icon="shield-question">
       {item.detail ? (
@@ -109,7 +113,7 @@ function ToolApproval({ item, onRespond }: PermissionCardProps) {
         <Button
           size="sm"
           variant="primary"
-          autoFocus
+          autoFocus={!awayFromChat}
           onClick={() => onRespond({ allow: true })}
         >
           Allow
@@ -187,6 +191,7 @@ export interface PlanReviewProps {
   plan: string;
   showPlan: boolean;
   laneRepos?: LaneRepo[];
+  awayFromChat?: boolean;
   onApprove(lanes: PlanLane[], unattended?: boolean): void;
   onHandoff?(): void;
 }
@@ -195,6 +200,7 @@ export function PlanReview({
   plan,
   showPlan,
   laneRepos = [],
+  awayFromChat,
   onApprove,
   onHandoff,
 }: PlanReviewProps) {
@@ -211,7 +217,9 @@ export function PlanReview({
       {lanes.length ? (
         <LaneList drafts={drafts} repos={laneRepos} onChange={setDrafts} />
       ) : null}
-      <p className="m-0 mb-2 text-xs text-fg-3">{KEEP_PLANNING_HINT}</p>
+      <p className="m-0 mb-2 text-xs text-fg-3">
+        {awayFromChat ? CHANGE_PLAN_AWAY_HINT : KEEP_PLANNING_HINT}
+      </p>
       <div className="flex gap-2">
         {split.length ? (
           <Button
@@ -272,11 +280,13 @@ export function PlanReview({
 function PlanApproval({
   item,
   laneRepos,
+  awayFromChat,
   onRespond,
   onHandoff,
 }: PermissionCardProps) {
   return (
     <PlanReview
+      awayFromChat={awayFromChat}
       plan={item.plan ?? ''}
       showPlan
       laneRepos={laneRepos}
@@ -288,22 +298,10 @@ function PlanApproval({
   );
 }
 
-export function PermissionCard({
-  item,
-  laneRepos,
-  onRespond,
-  onHandoff,
-}: PermissionCardProps) {
+export function PermissionCard(props: PermissionCardProps) {
+  const { item } = props;
   if (item.status !== 'pending') return <Resolved item={item} />;
-  if (item.plan !== null)
-    return (
-      <PlanApproval
-        item={item}
-        laneRepos={laneRepos}
-        onRespond={onRespond}
-        onHandoff={onHandoff}
-      />
-    );
+  if (item.plan !== null) return <PlanApproval {...props} />;
   if (item.questions) return null;
-  return <ToolApproval item={item} onRespond={onRespond} />;
+  return <ToolApproval {...props} />;
 }

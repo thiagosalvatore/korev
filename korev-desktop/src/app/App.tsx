@@ -17,7 +17,7 @@ import { PullRequestsPage } from './PullRequestsPage';
 import { paneCount, paneWorkspaceId } from './grid';
 import { GridView } from './GridView';
 import { HandsFree } from './HandsFree';
-import { useAppState, useMediaQuery } from './hooks';
+import { useAppState, useFocusNowAndOnReturn, useMediaQuery } from './hooks';
 import { DRAG_REGION } from './layout';
 import { MissionsApp } from './missions/MissionsApp';
 import { NewWorkspacePage } from './NewWorkspacePage';
@@ -81,9 +81,7 @@ function Shell({ state }: { state: AppState }) {
   }, [visibleIds]);
 
   const askChatId = page.kind === 'ask' ? page.askChatId : null;
-  useEffect(() => {
-    void api.focusAsk(askChatId);
-  }, [askChatId]);
+  useFocusNowAndOnReturn(() => void api.focusAsk(askChatId), [askChatId]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-app text-fg-1">
