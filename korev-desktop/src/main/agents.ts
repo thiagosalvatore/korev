@@ -74,6 +74,7 @@ export interface AgentDefinition {
   binary: string;
   input: AgentInput;
   hasOwnReadOnlySandbox?: boolean;
+  reportsChatTotal?: boolean;
   args(request: TurnRequest): string[];
   prompt(request: TurnRequest, text: string): string;
   parser(cwd: string): TurnParser;
@@ -336,6 +337,7 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
   claude: {
     binary: 'claude',
     input: 'stream-json',
+    reportsChatTotal: true,
     args: claudeArgs,
     prompt: (_, text) => claudeUserMessage(text),
     parser: createClaudeParser,

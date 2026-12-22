@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, IconButton, type BadgeTone } from '../../design-system';
 import { askRepoNames, timeAgo } from '../../shared/format';
+import { costText, missionCost } from '../../shared/mission-cost';
 import { MISSION_GROUPS } from '../../shared/mission-labels';
 import {
   isQuestion,
@@ -54,14 +55,6 @@ function statusLabel(status: MissionStatus): string {
   );
 }
 
-function missionCost(mission: Mission): string | null {
-  const spent = mission.workspaces.reduce(
-    (sum, workspace) => sum + (workspace.costUsd ?? 0),
-    0,
-  );
-  return spent ? `$${spent.toFixed(2)}` : null;
-}
-
 function MissionFacts({
   state,
   mission,
@@ -74,7 +67,7 @@ function MissionFacts({
     ...repos.map((repo) => repo.name),
     mission.workspaces[0]?.teamCopy?.name,
     mission.startedAt && timeAgo(mission.startedAt),
-    missionCost(mission),
+    costText(missionCost(mission.workspaces)),
   ].filter(Boolean);
   return (
     <>
