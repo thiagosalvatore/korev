@@ -9,6 +9,7 @@ import type { Mission } from '../../../shared/missions';
 import type {
   AppState,
   CheckRun,
+  OrchestrationTask,
   Repo,
   WorkflowState,
   Workspace,
@@ -38,6 +39,7 @@ function show(
   workflow: Partial<WorkflowState> | undefined,
   runningSessions: string[] = [],
   teamCopy: Team = autoTeam(SETTINGS),
+  tasks: Partial<OrchestrationTask>[] = [],
 ) {
   const workspace = {
     id: 'ws',
@@ -54,7 +56,7 @@ function show(
   const state = {
     repos: [REPO],
     workspaces: [workspace],
-    runs: [],
+    runs: [{ tasks }],
     agents: [],
     settings: SETTINGS,
     runningSessions,
@@ -144,6 +146,17 @@ describe('the checks of a mission', () => {
     show([run(FAILS_WITHOUT_FIX, 'npm test', 'cancelled')], undefined);
     expect(await screen.findByText('1 failed, 38 passed')).toBeTruthy();
     expect(row(FAILS_WITHOUT_FIX)).toBe(`${FAILS_WITHOUT_FIX}could not tell`);
+  });
+
+  it('shows what the plan asks of this task', async () => {
+    const doneWhen = ['Every invoice is exported'];
+    show([], undefined, [], autoTeam(SETTINGS), [
+      { workspaceId: 'other', status: 'completed', doneWhen: ['Not this one'] },
+      { workspaceId: 'ws', status: 'completed', doneWhen },
+    ]);
+    await screen.findByText('Every invoice is exported');
+    expect(row('Every invoice is exported')).toContain('the agent says');
+    expect(screen.queryByText('Not this one')).toBeNull();
   });
 
   it('says so when the team does not run the checks', async () => {

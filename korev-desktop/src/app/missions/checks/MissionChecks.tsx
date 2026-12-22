@@ -379,6 +379,33 @@ function ReviewSection({
   );
 }
 
+function DoneWhenSection({
+  state,
+  workspace,
+}: {
+  state: AppState;
+  workspace: Workspace;
+}) {
+  const task = state.runs
+    .flatMap((run) => run.tasks)
+    .findLast(({ workspaceId }) => workspaceId === workspace.id);
+  if (!task?.doneWhen?.length) return null;
+  const isDone = task.status === 'completed';
+  return (
+    <Section title="3. Done when" note="from the plan">
+      {task.doneWhen.map((item) => (
+        <Row
+          key={item}
+          mark={isDone ? 'passed' : 'waiting'}
+          detail={isDone ? 'the agent says this is done' : undefined}
+        >
+          {item}
+        </Row>
+      ))}
+    </Section>
+  );
+}
+
 function WorkspaceChecks({
   state,
   workspace,
@@ -406,6 +433,7 @@ function WorkspaceChecks({
       {steps?.review ? (
         <ReviewSection state={state} workspace={workspace} />
       ) : null}
+      <DoneWhenSection state={state} workspace={workspace} />
     </div>
   );
 }
