@@ -66,6 +66,7 @@ export interface ChatViewProps {
   repoId?: string | null;
   autoFocus?: boolean;
   linkedExplainer?: AskChat;
+  closed?: ReactNode;
 }
 
 const NO_COMMENTS: DiffComment[] = [];
@@ -156,6 +157,7 @@ export function ChatView({
   repoId,
   autoFocus = true,
   linkedExplainer,
+  closed,
 }: ChatViewProps) {
   const items = useTranscript(session.id);
   const explained =
@@ -354,7 +356,9 @@ export function ChatView({
         <Spinner />
       )}
       <div className={cn('mx-auto w-full px-6 pb-4', !wide && 'max-w-[820px]')}>
-        {archived ? (
+        {closed ? (
+          closed
+        ) : archived ? (
           <p className="m-0 rounded-md bg-active px-3 py-2 text-sm text-fg-2">
             This workspace is archived. Unarchive it from History to keep
             working.

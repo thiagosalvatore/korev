@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, Workspace } from '../../shared/model';
+import { defaultSettings } from '../../shared/settings-registry';
 import {
   activateTab,
   archiveWorkspace,
@@ -33,7 +34,7 @@ function workspace(id: string, extra: Partial<Workspace> = {}): Workspace {
     createdAt: '2026-01-01',
     groupId: null,
     archivedAt: null,
-    sessions: [{ id: `${id}-chat`, title: id }],
+    sessions: [{ id: `${id}-chat`, title: id, agent: 'claude' }],
     prs: [],
     prProblemsDismissed: [],
     ...extra,
@@ -60,17 +61,13 @@ const state = {
     'dark-mode': { status: 'working', prs: [] },
     billing: { status: 'waiting', prs: [] },
   },
+  runningTerminals: [],
+  planLimits: {},
+  spotlights: {},
+  claudeAccountModels: {},
+  editors: [],
   agents: [],
-  settings: {
-    theme: 'dark',
-    defaultAgent: 'claude',
-    defaultModels: { claude: 'opus' },
-    defaultEffort: { claude: 'high' },
-    loadout: [],
-    snippets: [],
-    claudeAccounts: [],
-    claudeAccount: null,
-  },
+  settings: defaultSettings('/home'),
   dictation: { status: 'missing' },
 } as unknown as AppState;
 

@@ -630,6 +630,16 @@ export function createDemoConnection(): Connection {
         })),
       );
     },
+    async archiveMission(workspaceIds) {
+      for (const id of workspaceIds) await api.archiveWorkspace(id);
+      return ok();
+    },
+
+    async restoreMission(workspaceIds) {
+      for (const id of workspaceIds) await api.restoreWorkspace(id);
+      return ok();
+    },
+
     async archiveWorkspace(workspaceId) {
       setState(
         withWorkspace(state, workspaceId, (workspace) => ({

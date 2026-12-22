@@ -62,13 +62,15 @@ export type MissionRoute =
       prefill?: string;
       worksAlone?: boolean;
     }
-  | { kind: 'mission'; id: string }
+  | { kind: 'mission'; id: string; focus?: boolean }
   | { kind: 'review'; id: string }
   | { kind: 'pull-request'; repoId: string; number: number }
   | { kind: 'missions'; layout: MissionsLayout }
   | { kind: 'pull-requests' }
   | { kind: 'scheduled' }
   | { kind: 'settings'; section: string };
+
+export type MissionPane = 'chat' | 'work';
 
 export type GridLayout = '2x1' | '1x2' | '2x2';
 
@@ -127,6 +129,9 @@ export interface ExplainerUi {
 export interface UiState {
   newUi: boolean;
   missionPage: MissionRoute;
+  missionPane: MissionPane | null;
+  workHidden: boolean;
+  archivingMission: boolean;
   page: Page;
   workspaceId: string | null;
   sidebar: boolean;
@@ -166,6 +171,9 @@ const STORAGE_KEY = 'korev:ui';
 const INITIAL: UiState = {
   newUi: false,
   missionPage: { kind: 'home' },
+  missionPane: null,
+  workHidden: false,
+  archivingMission: false,
   page: { kind: 'workspace' },
   workspaceId: null,
   sidebar: true,
@@ -231,6 +239,7 @@ function load(): UiState {
       ...saved,
       gitTab: knownGitTab(saved?.gitTab),
       palette: false,
+      archivingMission: false,
       prPicker: null,
       updateOpen: false,
       quit: 'closed',

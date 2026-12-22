@@ -560,6 +560,7 @@ export interface Workspace {
   port: number;
   createdAt: string;
   archivedAt: string | null;
+  archivedWithMission?: boolean;
   restoredAt: string | null;
   archiveSnapshot: Checkpoint | null;
   keepAfterMerge: boolean;
