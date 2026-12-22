@@ -167,6 +167,7 @@ export interface UiState {
   boardLayout: BoardLayout;
   swimlaneFolds: Record<string, boolean>;
   boardTarget: string | null;
+  mergeDialog: string | null;
 }
 
 const STORAGE_KEY = 'korev:ui';
@@ -214,6 +215,7 @@ const INITIAL: UiState = {
   boardLayout: 'status',
   swimlaneFolds: {},
   boardTarget: null,
+  mergeDialog: null,
 };
 
 export const EMPTY_WORKSPACE_UI: WorkspaceUi = {
@@ -252,6 +254,7 @@ function load(): UiState {
       prFilter: EMPTY_INBOX_FILTER,
       prView: 'all',
       boardTarget: null,
+      mergeDialog: null,
     };
   } catch {
     return INITIAL;

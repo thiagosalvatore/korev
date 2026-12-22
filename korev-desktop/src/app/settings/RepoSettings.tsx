@@ -578,7 +578,7 @@ function RemoveRepository({
             size="sm"
             variant="danger"
             onClick={async () => {
-              await api.removeRepo(repo.id);
+              if (!reportFailure(await api.removeRepo(repo.id))) return;
               openSettings(REPOSITORIES_PAGE);
             }}
           >

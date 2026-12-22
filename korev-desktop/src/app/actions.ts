@@ -560,7 +560,12 @@ export async function reviewPullRequest(repoId: string, number: number) {
 
 export async function mergePr(workspace: Workspace, pr: PrStatus) {
   const result = await api.mergePr(workspace.id, pr.number);
-  if (reportFailure(result)) toast('Pull request merged', 'success');
+  if (!reportFailure(result)) return;
+  if (result.value === 'merged') return toast('Pull request merged', 'success');
+  toast(
+    `GitHub accepted the merge of #${pr.number}, but has not merged it yet`,
+    'neutral',
+  );
 }
 
 export async function toggleRunScript(state: AppState, workspace: Workspace) {
