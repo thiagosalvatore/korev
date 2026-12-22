@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { cn } from '../../design-system';
-import { missions, type Mission } from '../../shared/missions';
+import { findMission, missions, type Mission } from '../../shared/missions';
 import type { AppState } from '../../shared/model';
 import { api } from '../bridge';
 import { CommandPalette, type PaletteItem } from '../CommandPalette';
@@ -8,10 +8,12 @@ import { setUi, useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
 import { HomePage } from './HomePage';
 import { missionLine } from '../../shared/mission-labels';
-import { MissionPage } from './MissionPage';
+import { MissionGone, MissionPage } from './MissionPage';
 import { MissionSidebar } from './MissionSidebar';
 import { openMission } from './navigation';
 import { PullRequestsPage } from './PullRequestsPage';
+import { PullRequestPage } from './review/PullRequestPage';
+import { ReviewPage } from './review/ReviewPage';
 import { ScheduledPage } from './ScheduledPage';
 import { SettingsPage } from './SettingsPage';
 
@@ -49,27 +51,67 @@ function CurrentPage({
   const page = useUi((ui) => ui.missionPage);
   switch (page.kind) {
     case 'home':
-      return <HomePage />;
-    case 'mission':
+      return <HomePage state={state} missions={open} start={page} />;
+    case 'mission': {
+      const mission = findMission(all, page.id);
+      if (!mission) return <MissionGone />;
       return (
-        <MissionPage mission={all.find((mission) => mission.id === page.id)} />
+        <MissionPage
+          key={mission.id}
+          state={state}
+          mission={mission}
+          shownWorkspaceId={page.id}
+        />
+      );
+    }
+    case 'review': {
+      const mission = findMission(all, page.id);
+      if (!mission) return <MissionGone />;
+      return <ReviewPage key={mission.id} state={state} mission={mission} />;
+    }
+    case 'pull-request':
+      return (
+        <PullRequestPage
+          key={`${page.repoId}:${page.number}`}
+          state={state}
+          repoId={page.repoId}
+          number={page.number}
+        />
       );
     case 'missions':
       return <AllMissionsPage missions={open} repos={state.repos} />;
     case 'pull-requests':
-      return <PullRequestsPage />;
+      return <PullRequestsPage state={state} />;
     case 'scheduled':
-      return <ScheduledPage />;
+      return <ScheduledPage state={state} />;
     case 'settings':
-      return <SettingsPage />;
+      return <SettingsPage state={state} section={page.section} />;
   }
 }
 
-function useNothingFocused() {
+function openWorkspaceIds(mission: Mission | undefined, shownId: string) {
+  const ids = (mission?.workspaces ?? [])
+    .filter((workspace) => !workspace.archivedAt)
+    .map((workspace) => workspace.id);
+  return [
+    ...ids.filter((id) => id === shownId),
+    ...ids.filter((id) => id !== shownId),
+  ];
+}
+
+function useFocusOnOpenMission(all: Mission[]) {
+  const shownId = useUi(({ missionPage }) =>
+    missionPage.kind === 'mission' ? missionPage.id : '',
+  );
+  const mission = findMission(all, shownId);
+  const workspaceIds = openWorkspaceIds(mission, shownId).join(',');
+  const askChatId = mission?.ask?.id ?? null;
   useEffect(() => {
-    void api.focusWorkspaces([]);
-    void api.focusAsk(null);
-  }, []);
+    void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []);
+  }, [workspaceIds]);
+  useEffect(() => {
+    void api.focusAsk(askChatId);
+  }, [askChatId]);
 }
 
 export function MissionsApp({ state }: { state: AppState }) {
@@ -80,7 +122,7 @@ export function MissionsApp({ state }: { state: AppState }) {
     [all],
   );
   const items = useMemo(() => paletteItems(open), [open]);
-  useNothingFocused();
+  useFocusOnOpenMission(all);
   return (
     <div className="flex h-screen overflow-hidden bg-frame text-fg-1">
       {sidebar ? <MissionSidebar missions={open} repos={state.repos} /> : null}

@@ -55,8 +55,16 @@ export type Page =
 export type MissionsLayout = 'board' | 'list' | 'side-by-side';
 
 export type MissionRoute =
-  | { kind: 'home' }
+  | {
+      kind: 'home';
+      mode?: 'build' | 'ask';
+      repoIds?: string[];
+      prefill?: string;
+      worksAlone?: boolean;
+    }
   | { kind: 'mission'; id: string }
+  | { kind: 'review'; id: string }
+  | { kind: 'pull-request'; repoId: string; number: number }
   | { kind: 'missions'; layout: MissionsLayout }
   | { kind: 'pull-requests' }
   | { kind: 'scheduled' }
@@ -90,6 +98,7 @@ export type { DiffComment };
 export interface WorkspaceUi {
   extraTabs: MainTab[];
   activeKey: string | null;
+  workKey?: string | null;
   terminalTab: TerminalKind | null;
   comments: DiffComment[];
   runScriptId?: string | null;
