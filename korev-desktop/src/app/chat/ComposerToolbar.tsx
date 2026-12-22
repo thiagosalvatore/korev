@@ -29,12 +29,14 @@ export interface ComposerToolbarProps {
   contextPicker?: ReactNode;
   accountPicker?: ReactNode;
   dictation?: ReactNode;
+  controls?: ReactNode;
+  extraItems?: MenuItem[];
   onAttach(): void;
   onInsertSnippet(): void;
   onModelChange(choice: ModelChoice): void;
   onEffortChange(effort: string): void;
   onFastChange(fast: boolean): void;
-  onPlanModeChange(planMode: boolean): void;
+  onPlanModeChange?(planMode: boolean): void;
   onSend(): void;
   onStop?(): void;
 }
@@ -51,6 +53,23 @@ function sendHint(props: ComposerToolbarProps): string | null {
   return AGENT_FEATURES[props.agent].interactive
     ? 'Steers the running agent'
     : QUEUED_HINT;
+}
+
+function planItems({
+  planMode,
+  onPlanModeChange,
+}: ComposerToolbarProps): MenuItem[] {
+  if (!onPlanModeChange) return [];
+  return [
+    {
+      id: 'plan',
+      label: 'Plan mode',
+      icon: 'list-checks',
+      hint: '⇧Tab',
+      checked: planMode,
+      onSelect: () => onPlanModeChange(!planMode),
+    },
+  ];
 }
 
 function optionItems(props: ComposerToolbarProps): MenuItem[] {
@@ -74,14 +93,7 @@ function optionItems(props: ComposerToolbarProps): MenuItem[] {
       onSelect: props.onAttach,
     },
     ...snippets,
-    {
-      id: 'plan',
-      label: 'Plan mode',
-      icon: 'list-checks',
-      hint: '⇧Tab',
-      checked: props.planMode,
-      onSelect: () => props.onPlanModeChange(!props.planMode),
-    },
+    ...planItems(props),
   ];
 }
 
@@ -143,132 +155,146 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
     props.effort,
   );
   return (
-    <div className="flex items-center gap-1 px-2 pb-2">
-      <Menu
-        label="Composer options"
-        side="top"
-        items={[...optionItems(props), ...fastItems(props)]}
-        trigger={({ toggle }) => (
+    <div className="flex items-end gap-1 px-2 pb-2">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-1',
+          props.controls && 'flex-wrap',
+        )}
+      >
+        <Menu
+          label="Composer options"
+          side="top"
+          items={[
+            ...optionItems(props),
+            ...fastItems(props),
+            ...(props.extraItems ?? []),
+          ]}
+          trigger={({ toggle }) => (
+            <IconButton
+              icon="plus"
+              label="More options"
+              size="sm"
+              onClick={toggle}
+            />
+          )}
+        />
+        {props.controls ?? (
           <IconButton
-            icon="plus"
-            label="More options"
+            icon="paperclip"
+            label="Add attachment"
+            title="Add attachment (⌘U)"
             size="sm"
-            onClick={toggle}
+            onClick={props.onAttach}
           />
         )}
-      />
-      <IconButton
-        icon="paperclip"
-        label="Add attachment"
-        title="Add attachment (⌘U)"
-        size="sm"
-        onClick={props.onAttach}
-      />
-      {props.contextPicker}
-      <Menu
-        label="Model"
-        side="top"
-        search={MODEL_SEARCH}
-        items={modelItems(props)}
-        trigger={({ toggle }) => (
-          <button
-            type="button"
-            aria-label="Model"
-            className={cn(CHIP, 'font-medium text-fg-2')}
-            onClick={toggle}
-          >
-            <Icon name={AGENT_ICONS[props.agent]} size={13} />
-            {modelLabel}
-            <Icon name="chevron-down" size={12} className="text-fg-4" />
-          </button>
-        )}
-      />
-      {efforts.length ? (
+        {props.contextPicker}
         <Menu
-          label="Effort"
+          label="Model"
           side="top"
-          items={efforts.map((level) => ({
-            id: level,
-            label: level,
-            checked: level === effort,
-            onSelect: () => props.onEffortChange(level),
-          }))}
+          search={MODEL_SEARCH}
+          items={modelItems(props)}
           trigger={({ toggle }) => (
             <button
               type="button"
-              aria-label="Effort"
-              title="Effort (⌘⇧/ cycles)"
-              className={CHIP}
+              aria-label="Model"
+              className={cn(CHIP, 'font-medium text-fg-2')}
               onClick={toggle}
             >
-              <Icon name="brain" size={13} />
-              {effort}
+              <Icon name={AGENT_ICONS[props.agent]} size={13} />
+              {modelLabel}
+              <Icon name="chevron-down" size={12} className="text-fg-4" />
             </button>
           )}
         />
-      ) : null}
-      {props.accountPicker}
-      {AGENT_FEATURES[props.agent].fast ? (
-        <button
-          type="button"
-          aria-label="Fast mode"
-          aria-pressed={props.fast}
-          title="Fast mode (⌘⇧E)"
-          className={cn(
-            CHIP,
-            props.fast &&
-              'bg-warning-subtle text-warning-text hover:text-warning-text',
-          )}
-          onClick={() => props.onFastChange(!props.fast)}
-        >
-          <Icon name="zap" size={13} />
-          {props.fast ? 'Fast' : null}
-        </button>
-      ) : null}
-      {props.planMode ? (
-        <button
-          type="button"
-          className="flex h-6 cursor-pointer items-center gap-1 rounded-sm border-0 bg-accent-subtle px-2 text-xs font-medium text-accent-text"
-          onClick={() => props.onPlanModeChange(false)}
-        >
-          <Icon name="list-checks" size={12} />
-          Plan mode
-        </button>
-      ) : null}
-      <div className="flex-1" />
-      {props.usage ? (
-        <ContextMeter
-          context={props.usage.context}
-          limits={props.usage.limits}
-        />
-      ) : null}
-      {hint ? <span className="mr-1 text-2xs text-fg-4">{hint}</span> : null}
-      {props.dictation}
-      {props.running && props.onStop ? (
-        <button
-          type="button"
-          aria-label="Stop agent"
-          title="Stop (⌘⇧⌫)"
-          className={cn(
-            'flex size-7 cursor-pointer items-center justify-center rounded-full border-0',
-            showStop ? 'bg-fg-1 text-app' : 'bg-active text-fg-2',
-          )}
-          onClick={props.onStop}
-        >
-          <Icon name="square" size={11} className="fill-current" />
-        </button>
-      ) : null}
-      {showStop ? null : (
-        <button
-          type="button"
-          aria-label="Send"
-          disabled={!props.canSend}
-          className="flex size-7 cursor-pointer items-center justify-center rounded-full border-0 bg-accent text-fg-on-accent disabled:cursor-default disabled:bg-active disabled:text-fg-4"
-          onClick={props.onSend}
-        >
-          <Icon name="arrow-up" size={15} />
-        </button>
-      )}
+        {efforts.length ? (
+          <Menu
+            label="Effort"
+            side="top"
+            items={efforts.map((level) => ({
+              id: level,
+              label: level,
+              checked: level === effort,
+              onSelect: () => props.onEffortChange(level),
+            }))}
+            trigger={({ toggle }) => (
+              <button
+                type="button"
+                aria-label="Effort"
+                title="Effort (⌘⇧/ cycles)"
+                className={CHIP}
+                onClick={toggle}
+              >
+                <Icon name="brain" size={13} />
+                {effort}
+              </button>
+            )}
+          />
+        ) : null}
+        {props.accountPicker}
+        {AGENT_FEATURES[props.agent].fast ? (
+          <button
+            type="button"
+            aria-label="Fast mode"
+            aria-pressed={props.fast}
+            title="Fast mode (⌘⇧E)"
+            className={cn(
+              CHIP,
+              props.fast &&
+                'bg-warning-subtle text-warning-text hover:text-warning-text',
+            )}
+            onClick={() => props.onFastChange(!props.fast)}
+          >
+            <Icon name="zap" size={13} />
+            {props.fast ? 'Fast' : null}
+          </button>
+        ) : null}
+        {props.planMode ? (
+          <button
+            type="button"
+            className="flex h-6 cursor-pointer items-center gap-1 rounded-sm border-0 bg-accent-subtle px-2 text-xs font-medium text-accent-text"
+            onClick={() => props.onPlanModeChange?.(false)}
+          >
+            <Icon name="list-checks" size={12} />
+            Plan mode
+          </button>
+        ) : null}
+      </div>
+      <div className="flex flex-none items-center gap-1">
+        {props.usage ? (
+          <ContextMeter
+            context={props.usage.context}
+            limits={props.usage.limits}
+          />
+        ) : null}
+        {hint ? <span className="mr-1 text-2xs text-fg-4">{hint}</span> : null}
+        {props.dictation}
+        {props.running && props.onStop ? (
+          <button
+            type="button"
+            aria-label="Stop agent"
+            title="Stop (⌘⇧⌫)"
+            className={cn(
+              'flex size-7 cursor-pointer items-center justify-center rounded-full border-0',
+              showStop ? 'bg-fg-1 text-app' : 'bg-active text-fg-2',
+            )}
+            onClick={props.onStop}
+          >
+            <Icon name="square" size={11} className="fill-current" />
+          </button>
+        ) : null}
+        {showStop ? null : (
+          <button
+            type="button"
+            aria-label="Send"
+            disabled={!props.canSend}
+            className="flex size-7 cursor-pointer items-center justify-center rounded-full border-0 bg-accent text-fg-on-accent disabled:cursor-default disabled:bg-active disabled:text-fg-4"
+            onClick={props.onSend}
+          >
+            <Icon name="arrow-up" size={15} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

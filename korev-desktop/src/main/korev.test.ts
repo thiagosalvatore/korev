@@ -1210,6 +1210,99 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(existsSync(unrelated)).toBe(true);
   });
 
+  async function workspaceWithCommit() {
+    await korev.api.updateSettings({
+      archiveOnMerge: false,
+      deleteBranchOnArchive: true,
+    });
+    const workspace = await createWorkspace();
+    await commitIn(workspace, 'feature.txt');
+    return workspace;
+  }
+
+  async function commitIn(workspace: Workspace, file: string) {
+    await writeFile(path.join(workspace.path, file), 'done\n');
+    git(workspace.path, 'add', file);
+    git(workspace.path, 'commit', '-q', '-m', file);
+  }
+
+  async function squashMergePr(
+    workspace: Workspace,
+    headRefOid = git(workspace.path, 'rev-parse', 'HEAD'),
+  ) {
+    const url = fakePr(8, 'MERGED', new Date().toISOString(), workspace.branch);
+    prsByUrl[url] = { ...prsByUrl[url], headRefOid };
+    await sendAndWait(workspace.sessions[0].id, `open-pr ${url}`);
+    await waitFor(async () => (await trackedUrls(workspace.id)).length > 0);
+    await korev.api.prStatuses(workspace.id);
+  }
+
+  const branchOf = (workspace: Workspace) =>
+    git(repoPath, 'branch', '--list', workspace.branch);
+
+  it('keeps a branch whose work is not merged on archive and says so', async () => {
+    const workspace = await workspaceWithCommit();
+
+    await korev.api.archiveWorkspace(workspace.id);
+
+    expect(branchOf(workspace)).toContain(workspace.branch);
+    expect(emit).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({
+        title: expect.stringContaining(workspace.branch),
+      }),
+    );
+  });
+
+  it('deletes the branch of a squash-merged pull request on archive', async () => {
+    const workspace = await workspaceWithCommit();
+    await squashMergePr(workspace);
+
+    await korev.api.archiveWorkspace(workspace.id);
+
+    expect(branchOf(workspace)).toBe('');
+  });
+
+  it('deletes a branch whose merged pull request got its last commit on GitHub', async () => {
+    const workspace = await workspaceWithCommit();
+    const remote = path.join(home, 'github.git');
+    git(repoPath, 'init', '-q', '--bare', remote);
+    git(repoPath, 'remote', 'add', 'origin', remote);
+    const other = path.join(home, 'other-clone');
+    git(repoPath, 'clone', '-q', workspace.path, other);
+    await writeFile(path.join(other, 'update.txt'), 'from GitHub\n');
+    git(other, 'add', '.');
+    git(other, 'commit', '-q', '-m', 'Update branch');
+    git(other, 'push', '-q', remote, 'HEAD:refs/pull/8/head');
+    await squashMergePr(workspace, git(other, 'rev-parse', 'HEAD'));
+
+    await korev.api.archiveWorkspace(workspace.id);
+
+    expect(branchOf(workspace)).toBe('');
+  });
+
+  it('keeps a branch with a commit that its merged pull request does not have', async () => {
+    const workspace = await workspaceWithCommit();
+    await squashMergePr(workspace);
+    await commitIn(workspace, 'after-the-merge.txt');
+
+    await korev.api.archiveWorkspace(workspace.id);
+
+    expect(branchOf(workspace)).toContain(workspace.branch);
+  });
+
+  it('keeps the branch of a workspace with uncommitted changes, so restoring it works', async () => {
+    await korev.api.updateSettings({ deleteBranchOnArchive: true });
+    const workspace = await createWorkspace();
+    await writeFile(path.join(workspace.path, 'draft.txt'), 'wip\n');
+
+    await korev.api.archiveWorkspace(workspace.id);
+    const restored = await korev.api.restoreWorkspace(workspace.id);
+
+    expect(restored.ok).toBe(true);
+    expect(existsSync(path.join(workspace.path, 'draft.txt'))).toBe(true);
+  });
+
   it('keeps a stray worktree with uncommitted work and says so', async () => {
     const stray = path.join(home, 'stray');
     const workspace = await workspaceWithStrayPr(stray);

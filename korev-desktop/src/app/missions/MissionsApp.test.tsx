@@ -61,7 +61,17 @@ const state = {
     billing: { status: 'waiting', prs: [] },
   },
   agents: [],
-  settings: { theme: 'dark' },
+  settings: {
+    theme: 'dark',
+    defaultAgent: 'claude',
+    defaultModels: { claude: 'opus' },
+    defaultEffort: { claude: 'high' },
+    loadout: [],
+    snippets: [],
+    claudeAccounts: [],
+    claudeAccount: null,
+  },
+  dictation: { status: 'missing' },
 } as unknown as AppState;
 
 beforeEach(() => {
@@ -121,7 +131,7 @@ describe('MissionsApp', () => {
   });
 
   it.each([
-    ['Home', 'Home'],
+    ['Home', 'What do you want to do?'],
     ['Pull requests', 'Pull requests'],
     ['Scheduled', 'Scheduled'],
     ['All missions', 'All missions'],

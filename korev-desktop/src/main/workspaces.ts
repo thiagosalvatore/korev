@@ -27,12 +27,14 @@ import {
   addDetachedWorktree,
   addWorktree,
   branchExists,
+  branchIsIn,
   changedFiles,
   cleanWorktree,
   createCheckpoint,
   currentBranch,
   deleteBranch,
   detachWorktree,
+  fetchRef,
   isClean,
   listWorktrees,
   prepareWorktree,
@@ -1282,13 +1284,61 @@ export async function strayWorktrees(
   );
 }
 
-function mergedPrBranches(ctx: Context, workspace: Workspace): Set<string> {
-  return new Set(
-    ctx
-      .runtime(workspace.id)
-      .prs.filter((pr) => pr.state === 'MERGED')
-      .map((pr) => pr.headRefName),
-  );
+async function branchIsMerged(
+  ctx: Context,
+  workspace: Workspace,
+  branch: string,
+): Promise<boolean> {
+  const { path: repoPath } = ctx.repo(workspace.repoId);
+  const { baseBranch } = workspace;
+  const mergedPrs = ctx
+    .runtime(workspace.id)
+    .prs.filter((pr) => pr.state === 'MERGED');
+  const hasOwnBase = branch === workspace.branch && branch !== baseBranch;
+  const commits = [
+    ...(hasOwnBase ? [`origin/${baseBranch}`, baseBranch] : []),
+    ...mergedPrs.map((pr) => pr.headRefOid),
+  ].filter(Boolean);
+  const isInOne = async () => {
+    for (const commit of commits)
+      if (await branchIsIn(ctx.git, repoPath, branch, commit)) return true;
+    return false;
+  };
+  if (await isInOne()) return true;
+  if (hasOwnBase) await fetchRef(ctx.git, repoPath, baseBranch);
+  for (const pr of mergedPrs)
+    await fetchRef(ctx.git, repoPath, `refs/pull/${pr.number}/head`);
+  return isInOne();
+}
+
+async function deleteMergedBranch(
+  ctx: Context,
+  workspace: Workspace,
+  branch: string,
+): Promise<boolean> {
+  const repo = ctx.repo(workspace.repoId);
+  if (branch === repo.defaultBranch) return false;
+  if (!(await branchIsMerged(ctx, workspace, branch))) return false;
+  await deleteBranch(ctx.git, repo.path, branch);
+  return true;
+}
+
+async function deleteOwnBranch(
+  ctx: Context,
+  workspace: Workspace,
+  hadUnsavedEdits: boolean,
+) {
+  const { branch } = workspace;
+  const repo = ctx.repo(workspace.repoId);
+  if (!(await branchExists(ctx.git, repo.path, branch))) return;
+  if (!hadUnsavedEdits && (await deleteMergedBranch(ctx, workspace, branch)))
+    return;
+  ctx.deps.emit('toast', {
+    title: hadUnsavedEdits
+      ? `Kept the branch ${branch}: the workspace had unsaved edits`
+      : `Kept the branch ${branch}: Korev did not find its work merged`,
+    tone: 'neutral',
+  });
 }
 
 async function removeStrayWorktrees(
@@ -1297,12 +1347,11 @@ async function removeStrayWorktrees(
   deleteBranches: boolean,
 ): Promise<Result<string[]>> {
   const repo = ctx.repo(workspace.repoId);
-  const merged = mergedPrBranches(ctx, workspace);
   const kept: string[] = [];
   for (const stray of await strayWorktrees(ctx, workspace)) {
     if (await removeCleanWorktree(ctx.git, repo.path, stray.path)) {
-      if (deleteBranches && stray.branch && merged.has(stray.branch))
-        await deleteBranch(ctx.git, repo.path, stray.branch);
+      if (deleteBranches && stray.branch)
+        await deleteMergedBranch(ctx, workspace, stray.branch);
       continue;
     }
     if (isInside(workspace.path, stray.path))
@@ -1348,13 +1397,15 @@ export async function archiveWorkspace(
   ctx.terminals.closeMatching(`${workspace.id}:`);
   await runArchiveScript(ctx, workspace, config);
   const repo = ctx.repo(workspace.repoId);
+  const hadUnsavedEdits =
+    existsSync(workspace.path) && !(await isClean(ctx.git, workspace.path));
   workspace.archiveSnapshot = await createCheckpoint(
     ctx.git,
     workspace.path,
   ).catch(() => null);
   if (isPoolSlot(workspace.path)) await detachWorktree(ctx.git, workspace.path);
   else await removeWorktree(ctx.git, repo.path, workspace.path);
-  if (deleteBranches) await deleteBranch(ctx.git, repo.path, workspace.branch);
+  if (deleteBranches) await deleteOwnBranch(ctx, workspace, hadUnsavedEdits);
   workspace.archivedAt = ctx.deps.now().toISOString();
   ctx.creationRetries.delete(workspace.id);
   runtime.status = 'idle';
