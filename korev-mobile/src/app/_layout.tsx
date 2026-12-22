@@ -73,6 +73,7 @@ function Screens() {
           />
           <Stack.Screen name="ask/[id]" options={{ title: '' }} />
           <Stack.Screen name="mission/[id]" options={{ title: 'Tasks' }} />
+          <Stack.Screen name="plan/[id]" options={{ title: 'Plan' }} />
           <Stack.Screen
             name="merge/[id]"
             options={{ title: 'Merge', ...CHAT_SHEET }}
