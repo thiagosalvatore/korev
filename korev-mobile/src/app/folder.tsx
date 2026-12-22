@@ -10,10 +10,11 @@ import { TYPE, useTheme, type Theme } from '../theme';
 import { MIN_TOUCH_TARGET } from '../ui';
 
 export default function FolderNameSheet() {
-  const { folderId, repoId, workspaceId } = useLocalSearchParams<{
+  const { folderId, repoId, workspaceId, missionId } = useLocalSearchParams<{
     folderId?: string;
     repoId?: string;
     workspaceId?: string;
+    missionId?: string;
   }>();
   const { api } = useConnection();
   const state = useAppState();
@@ -26,6 +27,28 @@ export default function FolderNameSheet() {
 
   const value = name ?? folder?.name ?? '';
   const canSave = Boolean(value.trim()) && pending === null;
+  const moveInto = async (createdId: string) => {
+    if (workspaceId) await api.moveWorkspace(workspaceId, createdId);
+    if (missionId) await api.moveMission(missionId, createdId);
+  };
+  const create = async () => {
+    let createdId = '';
+    const created = await attempt(
+      'Korev could not create the folder',
+      async () => {
+        const { id } = await api.createWorkspaceFolder(
+          repoId ?? null,
+          value.trim(),
+        );
+        createdId = id;
+      },
+    );
+    if (created)
+      await attempt('The folder is new, but still empty', () =>
+        moveInto(createdId),
+      );
+    return created;
+  };
   const save = () =>
     void run('save', async () => {
       const saved = succeeded(
@@ -33,13 +56,7 @@ export default function FolderNameSheet() {
           ? await attempt('Korev could not rename the folder', () =>
               api.renameWorkspaceFolder(folder.id, value.trim()),
             )
-          : await attempt('Korev could not create the folder', async () => {
-              const created = await api.createWorkspaceFolder(
-                repoId ?? '',
-                value.trim(),
-              );
-              if (workspaceId) await api.moveWorkspace(workspaceId, created.id);
-            }),
+          : await create(),
       );
       if (saved) router.back();
       return saved;

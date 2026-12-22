@@ -55,6 +55,7 @@ import { prCapsuleLabel } from '../../chat/chatStatus';
 import { RunDecisions } from '../../chat/RunDecisions';
 import { useAppState, useMarkRead, usePendingAction } from '../../hooks';
 import { useMergeMissionButton } from '../../MergeMissionButton';
+import { FolderCapsule, useMoveMissionItems } from '../../MissionFolder';
 import { useArchive } from '../../MissionRow';
 import { needsElsewhere } from '../../missionTasks';
 import { Loading } from '../../Offline';
@@ -142,6 +143,7 @@ function useWorkspaceActions(
   const canEdit = useMacAnswers(workspaceEditsProbe);
   const canOpenAsWorkspace = useMacAnswers(startFromAskProbe);
   const archiveMission = useArchive(state, mission);
+  const moveItems = useMoveMissionItems(state, mission);
   const mergeMissionButton = useMergeMissionButton(state, mission);
   const { pending, run } = usePendingAction();
   const [chosenUrl, setChosenUrl] = useState<string | null>(null);
@@ -422,6 +424,7 @@ function useWorkspaceActions(
       label: '',
       inline: true,
       items: [
+        ...moveItems,
         ...(archiveMission && partOfTeam
           ? [
               {
@@ -508,6 +511,7 @@ function TasksCapsule({
 }
 
 function WorkspaceAccessory({
+  state,
   mission,
   workspace,
   runtime,
@@ -515,6 +519,7 @@ function WorkspaceAccessory({
   onOpenChecks,
   onOpenChanges,
 }: {
+  state: AppState;
   mission: Mission;
   workspace: Workspace;
   runtime: WorkspaceRuntime | undefined;
@@ -548,6 +553,7 @@ function WorkspaceAccessory({
       }
     >
       <TasksCapsule mission={mission} workspaceId={workspace.id} />
+      <FolderCapsule state={state} mission={mission} />
       <Capsule
         icon={<GitBranch size={CAPSULE_ICON_SIZE} color={theme.fg3} />}
         label={`${workspace.branch} → ${workspace.baseBranch}${diffStat}`}
@@ -608,6 +614,7 @@ function WorkspaceChat({
   const accessory = (
     <>
       <WorkspaceAccessory
+        state={state}
         mission={mission}
         workspace={workspace}
         runtime={runtime}
