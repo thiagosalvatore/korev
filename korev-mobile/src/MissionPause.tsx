@@ -1,5 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
 import {
+  COST_LIMIT_STEP,
+  costText,
+  limitText,
+  missionCost,
+  type CostLimitAnswer,
+} from '../../korev-desktop/src/shared/mission-cost';
+import { STOPPED_AT_LIMIT } from '../../korev-desktop/src/shared/mission-labels';
+import {
   agentsWork,
   type Mission,
 } from '../../korev-desktop/src/shared/missions';
@@ -12,6 +20,12 @@ import { useConnection } from './korev';
 import { pauseMissionProbe, useMacAnswers } from './newerMac';
 import { TYPE, useTheme, type Theme } from './theme';
 import { Button } from './ui';
+
+const ANSWER_LABELS: Record<CostLimitAnswer, string> = {
+  add: `Add ${limitText(COST_LIMIT_STEP)} and continue`,
+  'no-limit': 'Continue without a limit',
+  stop: 'Stop here',
+};
 
 export function usePauseItems(
   state: AppState,
@@ -38,7 +52,61 @@ export function usePauseItems(
   ];
 }
 
+function CostLimitCard({ mission }: { mission: Mission }) {
+  const styles = makeStyles(useTheme());
+  const { api } = useConnection();
+  const { pending, run } = usePendingAction();
+  const isStopped = mission.pause?.by === 'stopped-at-limit';
+  const cost = missionCost(mission.workspaces);
+  const answers: CostLimitAnswer[] = isStopped
+    ? ['add', 'no-limit']
+    : ['add', 'no-limit', 'stop'];
+  return (
+    <View style={[styles.card, styles.question]}>
+      <Text style={styles.title}>
+        {isStopped
+          ? STOPPED_AT_LIMIT
+          : `This mission reached the ${limitText(mission.costLimit ?? 0)} limit you set`}
+      </Text>
+      <Text style={styles.detail}>
+        All agents are paused and their work is saved. Cost until now:{' '}
+        {costText(cost)}. One turn can go over the limit.
+        {cost.isPartial
+          ? ' Some turns did not report a cost. Codex and Antigravity never do.'
+          : ''}
+      </Text>
+      {answers.map((answer) => (
+        <Button
+          key={answer}
+          label={ANSWER_LABELS[answer]}
+          variant={answer === 'add' ? 'primary' : 'secondary'}
+          pending={pending === answer}
+          disabled={pending !== null}
+          onPress={() =>
+            void run(answer, async () =>
+              succeeded(
+                await attempt('Korev could not send your answer', () =>
+                  api.answerCostLimit(mission.id, answer),
+                ),
+              ),
+            )
+          }
+        />
+      ))}
+    </View>
+  );
+}
+
 export function PausedCard({ mission }: { mission: Mission }) {
+  if (!mission.pause) return null;
+  return mission.pause.by === 'you' ? (
+    <ResumeCard mission={mission} />
+  ) : (
+    <CostLimitCard mission={mission} />
+  );
+}
+
+function ResumeCard({ mission }: { mission: Mission }) {
   const styles = makeStyles(useTheme());
   const { api } = useConnection();
   const { pending, run } = usePendingAction({ holdOnSuccess: true });
@@ -76,6 +144,9 @@ function makeStyles(theme: Theme) {
       borderRadius: 10,
       backgroundColor: theme.bgRaised,
     },
+    question: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
+    title: { ...TYPE.headline, color: theme.fg1 },
+    detail: { ...TYPE.subhead, color: theme.fg2 },
     text: { ...TYPE.subhead, flex: 1, color: theme.fg2 },
   });
 }

@@ -58,7 +58,7 @@ import { useMergeMissionButton } from '../../MergeMissionButton';
 import { FolderCapsule, useMoveMissionItems } from '../../MissionFolder';
 import { PausedCard, usePauseItems } from '../../MissionPause';
 import { useArchive } from '../../MissionRow';
-import { needsElsewhere } from '../../missionTasks';
+import { isHeld, needsElsewhere } from '../../missionTasks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
 import {
@@ -480,8 +480,7 @@ function useWorkspaceActions(
   return {
     pr,
     menu,
-    floatingAction:
-      planButton ?? (mission.status === 'paused' ? null : nextAction),
+    floatingAction: planButton ?? (isHeld(mission) ? null : nextAction),
     openChecks,
     openChanges,
   };
@@ -627,7 +626,7 @@ function WorkspaceChat({
         onOpenChecks={openChecks}
         onOpenChanges={openChanges}
       />
-      {mission.pause ? <PausedCard mission={mission} /> : null}
+      <PausedCard mission={mission} />
       {coordinatedRun ? <RunDecisions run={coordinatedRun} /> : null}
     </>
   );
