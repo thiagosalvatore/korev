@@ -1,6 +1,6 @@
 import type { ExplainerRef } from './explainer';
 import type { RepoLayer, RepoSettingKey } from './repo-settings';
-import type { Team, TeamCheckTime } from './teams';
+import type { AutoTeamChoices, Team, TeamCheckTime } from './teams';
 
 export type AgentKind = 'claude' | 'codex' | 'opencode' | 'antigravity';
 
@@ -872,6 +872,7 @@ export interface Settings {
   defaultEffort: Record<AgentKind, string>;
   defaultPlanMode: boolean;
   defaultTeam: string | null;
+  autoTeam: AutoTeamChoices;
   reviewModel: ModelSetting | null;
   explainModel: ModelSetting | null;
   briefingFocus: string;

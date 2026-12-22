@@ -8,6 +8,7 @@ import {
   type AgentKind,
   type Settings,
 } from './model';
+import { ADD_AGENTS, DEFAULT_AUTO_TEAM, type AddAgents } from './teams';
 
 export const DEFAULT_REMOTE_PORT = 7420;
 export const MIN_REMOTE_PORT = 1024;
@@ -56,6 +57,18 @@ function isModelSetting(value: unknown) {
     isString(value.model) &&
     isString(value.effort) &&
     (value.claudeAccount === undefined || isNullOrString(value.claudeAccount))
+  );
+}
+
+function isAutoTeam(value: unknown) {
+  return (
+    isRecord(value) &&
+    ADD_AGENTS.includes(value.addAgents as AddAgents) &&
+    Number.isInteger(value.agents) &&
+    (value.agents as number) >= 0 &&
+    (value.cost === null ||
+      (Number.isFinite(value.cost) && (value.cost as number) > 0)) &&
+    isModelSetting(value.builder)
   );
 }
 
@@ -192,6 +205,7 @@ export const SETTING_DEFINITIONS = {
   },
   defaultEffort: { default: DEFAULT_EFFORT },
   defaultTeam: { default: null, valid: isNullOrString },
+  autoTeam: { default: DEFAULT_AUTO_TEAM, valid: isAutoTeam },
   defaultPlanMode: {
     default: false,
     row: {
