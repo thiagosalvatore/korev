@@ -21,6 +21,16 @@ Korev always reads these files from the repository folder you added, not from th
 
 Korev does not read `korev.json`. The repository page in Settings has a **Convert to .korev/settings.toml** button that moves its keys for you. To do it by hand, move its keys to `.korev/settings.toml`: `scripts.setup`, `scripts.run` and `scripts.archive` keep their names, `runScriptMode` becomes `scripts.run_mode`, and `worktreePoolSize` becomes `worktree_pool_size`.
 
+## Korev asks before it runs a command from a file
+
+When one of these files adds or changes a setup, run, archive or check command, or an environment variable, Korev shows it to you and waits for your answer:
+
+- **Allow and run** runs it. Korev asks again only when it changes.
+- **Don't run** refuses it until you restart Korev. If you start a script yourself, Korev asks again.
+- **Decide later** closes the question. The command keeps waiting, and a reminder stays in the corner.
+
+Korev never asks about a command that you type in its own settings.
+
 ## Full example
 
 ```toml
@@ -122,7 +132,7 @@ Each key adds instructions to one prompt that Korev sends to the agent.
 | Key                        | Type   | Meaning                                                                                               |
 | -------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
 | `archive_on_merge`         | bool   | Archive the workspace when its pull request merges.                                                   |
-| `delete_branch_on_archive` | bool   | Delete the branch when you archive the workspace.                                                     |
+| `delete_branch_on_archive` | bool   | Delete the branch when you archive the workspace and its work is merged.                              |
 | `branch_prefix_type`       | string | `"custom"` uses `branch_prefix`. `"none"` uses no prefix. `"github_username"` uses your GitHub login. |
 | `branch_prefix`            | string | The branch prefix, used with `branch_prefix_type = "custom"`.                                         |
 

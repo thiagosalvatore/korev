@@ -102,7 +102,7 @@ The command palette also searches the chats of every workspace, archived ones to
 3. Saves a snapshot of the files.
 4. Removes the worktree. A pooled worktree stays on disk, and the next new workspace reuses it.
 
-The branch stays unless **Settings → Workspaces → Delete branch on archive** is on.
+The branch stays unless **Settings → Workspaces → Delete branch on archive** is on. Even then, Korev deletes the branch only when its work is merged and the workspace has no uncommitted changes.
 
 **Archive on merge** (Settings → Workspaces, or `[git] archive_on_merge`) archives a workspace when its pull request merges. Korev checks every 2 minutes, or right after an agent turn, and waits while an agent is running.
 
