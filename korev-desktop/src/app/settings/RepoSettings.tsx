@@ -31,6 +31,7 @@ import {
   type RepoSettingsView,
 } from '../../shared/repo-settings';
 import { openSettings } from '../actions';
+import { useUi } from '../ui-store';
 import { api } from '../bridge';
 import { Menu } from '../ui/Menu';
 import { reportFailure, toast } from '../ui/toast';
@@ -138,7 +139,7 @@ function runScriptsFromPairs(pairs: Pair[]): RunScript[] {
   }));
 }
 
-function useRepoSettingsView(repo: Repo) {
+export function useRepoSettingsView(repo: Repo) {
   const [view, setView] = useState<RepoSettingsView | null>(null);
   const reload = useCallback(
     () => void api.repoConfig(repo.id).then(setView),
@@ -623,6 +624,7 @@ function RemoveRepository({ state, repo }: { state: AppState; repo: Repo }) {
 
 export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
   const [view, reload] = useRepoSettingsView(repo);
+  const newUi = useUi((ui) => ui.newUi);
   const [draft, setDraft] = useState<RepoSettingsPatch>({});
   const [confirmComments, setConfirmComments] = useState(false);
   useEffect(() => setDraft({}), [repo.id]);
@@ -726,15 +728,17 @@ export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
       >
         <SwitchField field={field('agentReview')} />
       </RepoField>
-      <RepoField
-        title="Check command"
-        description="Runs in the workspace before each agent review round, e.g. npm test. When it fails, the builder gets the end of its output and fixes it, up to 3 times. Twenty-minute limit."
-        wide
-        field={field('check')}
-        badge={badge('check')}
-      >
-        <TextArea label="Check command" field={field('check')} />
-      </RepoField>
+      {newUi ? null : (
+        <RepoField
+          title="Check command"
+          description="Runs in the workspace before each agent review round, e.g. npm test. When it fails, the builder gets the end of its output and fixes it, up to 3 times. Twenty-minute limit."
+          wide
+          field={field('check')}
+          badge={badge('check')}
+        >
+          <TextArea label="Check command" field={field('check')} />
+        </RepoField>
+      )}
 
       <GroupTitle>New workspaces</GroupTitle>
       <RepoField

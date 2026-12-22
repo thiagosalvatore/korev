@@ -14,6 +14,7 @@ import type {
   EditorId,
   FileChange,
   FileContents,
+  FoundChecks,
   InboxPullRequest,
   IssueSummary,
   ListeningState,
@@ -122,6 +123,8 @@ export interface KorevApi {
   ): Promise<void>;
   runAgentReview(workspaceId: string): Promise<Result>;
   checkOutput(workspaceId: string, runId: string): Promise<string | null>;
+  sendFailedChecks(workspaceId: string): Promise<Result>;
+  findChecks(repoId: string): Promise<FoundChecks>;
   queueUnattended(task: NewUnattendedTask): Promise<void>;
   removeQueuedTask(taskId: string): Promise<void>;
   moveQueuedTask(taskId: string, index: number): Promise<void>;

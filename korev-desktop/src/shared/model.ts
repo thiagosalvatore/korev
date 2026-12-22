@@ -183,6 +183,17 @@ export interface RepoCheck {
   when: RepoCheckTime;
 }
 
+export interface FoundCheck extends RepoCheck {
+  file: string;
+  inCi: boolean;
+}
+
+export interface FoundChecks {
+  read: string[];
+  checks: FoundCheck[];
+  leftOut: string[];
+}
+
 export interface RepoConfig {
   setup: string;
   archive: string;

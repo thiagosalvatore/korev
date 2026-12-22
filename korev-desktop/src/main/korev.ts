@@ -87,6 +87,7 @@ import {
   pendingApprovals,
 } from './command-approval';
 import { enableCommitSigning, signingKey } from './commit-signing';
+import { findChecks } from './find-checks';
 import { createExplainers } from './explainers';
 import { readConductorRepos, readConductorSettings } from './conductor-import';
 import {
@@ -2013,6 +2014,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return workflow.run(workspaceId);
     },
     checkOutput: (workspaceId, runId) => checkRuns.output(workspaceId, runId),
+    sendFailedChecks: (workspaceId) => workflow.sendFailedChecks(workspaceId),
+    findChecks: (repoId) => findChecks(ctx.repo(repoId).path),
     async queueUnattended(task) {
       ctx.repo(task.repoId);
       unattendedQueue.add([task]);

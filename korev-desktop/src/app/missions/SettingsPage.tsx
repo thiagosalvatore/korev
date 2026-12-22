@@ -25,6 +25,7 @@ import {
   type SectionLook,
 } from '../settings/SettingsSections';
 import { useUi } from '../ui-store';
+import { RepoChecks } from './checks/RepoChecks';
 import { closeSettings } from './navigation';
 import { TeamsSettings } from './teams/TeamsSettings';
 
@@ -158,6 +159,7 @@ function RepoPage({ state, repo }: { state: AppState; repo: Repo }) {
         <RepoAvatar repo={repo} />
         <h1 className="m-0 min-w-0 truncate type-h2 text-fg-1">{repo.name}</h1>
       </div>
+      <RepoChecks repo={repo} />
       <RepoSettings state={state} repo={repo} />
     </>
   );

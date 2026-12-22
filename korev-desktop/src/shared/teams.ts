@@ -372,6 +372,18 @@ export interface TeamSteps {
   reviewer: TeamAgent | null;
 }
 
+export function stepsWithoutTeam(
+  config: RepoConfig,
+  unattended: boolean,
+): TeamSteps {
+  return {
+    checks: config.checks,
+    attempts: MAX_CHECK_ROUNDS,
+    review: config.agentReview || unattended,
+    reviewer: null,
+  };
+}
+
 export function stepsFor(team: Team, config: RepoConfig): TeamSteps {
   const repoDecidesReview = config.sources.agentReview !== 'default';
   return {
