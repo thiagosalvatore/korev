@@ -907,7 +907,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
 
   // GitHub moves a pull request to the next base when the branch below it merges.
   function followMovedBase(workspace: Workspace, prs: PrStatus[]) {
-    if (!workspace.buildsOn) return;
+    if (!workspace.buildsOn?.includes(workspace.baseBranch)) return;
     const own = prs.find((pr) => pr.headRefName === workspace.branch);
     if (own?.baseRefName) workspace.baseBranch = own.baseRefName;
   }

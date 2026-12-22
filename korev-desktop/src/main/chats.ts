@@ -195,6 +195,9 @@ const GOAL_LINE = `Korev runs this workspace in goal mode: after each of your tu
 
 const LANES_LINE = `If a plan has parts that can be built at the same time without each other's code, end the plan with a "## Lanes" section: one "### <short-name>" heading per part, followed by what it covers and its PRs. Keep dependent work in the same lane. Write two or more lanes, or no Lanes section. The user can then start each lane in its own linked workspace. If the lanes need results from work that must run first, such as queries or research, leave the Lanes section out: plan and do that work first. When it is done, ask the user to turn on plan mode for the lanes. Then write a plan with the Lanes section and put the results the lanes need in it, because each lane gets the whole plan.`;
 
+const stackedLine = (base: string, fallback: string) =>
+  `${base} is the branch of an earlier task. If origin does not have it yet, compare with the local branch, and push ${base} before you open a pull request. If its pull request is already merged, use origin/${fallback} instead.`;
+
 export function systemPrompt(
   repo: Repo,
   workspace: Workspace,
@@ -212,6 +215,9 @@ export function systemPrompt(
     `If the work needs more than one PR, create the extra branches in this worktree (for example as a stack). Do not create new git worktrees.`,
     ...(team.splitsWithTasks ? [] : [LANES_LINE]),
     `If you start a dev server, use port $KOREV_PORT (ports $KOREV_PORT to $KOREV_PORT+9 are reserved for this workspace).`,
+    ...(workspace.buildsOn?.includes(workspace.baseBranch)
+      ? [stackedLine(workspace.baseBranch, repo.defaultBranch)]
+      : []),
     ...linkedLines(linked),
     ...(korevCli ? [KOREV_CLI_LINE] : []),
     ...(workspace.unattended ? [UNATTENDED_LINE] : []),
@@ -714,6 +720,21 @@ export function createChats(
       .map((other) => ({ repo: ctx.repo(other.repoId), workspace: other }));
   }
 
+  function startedAcrossRepos(
+    { repoId }: Workspace,
+    linked: LinkedWorkspace[],
+  ): boolean {
+    const workers = new Set(
+      ctx.store.state.runs.flatMap((run) =>
+        run.tasks.map((task) => task.workspaceId),
+      ),
+    );
+    return linked.some(
+      ({ workspace }) =>
+        workspace.repoId !== repoId && !workers.has(workspace.id),
+    );
+  }
+
   async function turnTarget(
     owner: Owner,
     session: ChatSession,
@@ -741,7 +762,12 @@ export function createChats(
         linked,
         config.prompts.general,
         korevCli,
-        teamInstructions(team, workspace, session, linked),
+        teamInstructions(
+          team,
+          workspace,
+          session,
+          startedAcrossRepos(workspace, linked),
+        ),
       ),
       readOnly,
       lockedDirs: readOnly

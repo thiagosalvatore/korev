@@ -510,6 +510,52 @@ describe('a mission with a team', () => {
     expect((await start('t1')).output).toContain('Do the work yourself');
   });
 
+  it('asks again when the lead changes a task that has not started', async () => {
+    const { lead, create, start, cli, orchestration, state } = teamSetup();
+    await create('api');
+    await start('t1');
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks);
+    await cli('lead-chat', 'task', 'update', '--id', 't1', '--spec', 'other');
+
+    await start('t1');
+
+    expect(state.workspaces).toHaveLength(1);
+    expect(lead.plan!.tasks).toMatchObject([{ id: 't1', spec: 'other' }]);
+  });
+
+  it('starts a failed worker again after the user allows its new role', async () => {
+    const { lead, create, start, cli, orchestration, state } = teamSetup({
+      roles: [
+        ...autoTeam(defaultSettings('/home')).roles,
+        {
+          id: 'expert',
+          agent: 'codex',
+          model: 'big',
+          effort: 'high',
+          prompt: '',
+          joins: 'when-needed',
+          canEdit: true,
+        },
+      ],
+    });
+    await create('api');
+    await start('t1');
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks);
+    await start('t1');
+    await cli('api-chat', 'done', '--outcome', 'failed', '--summary', 'no');
+    await cli('lead-chat', 'task', 'update', '--id', 't1', '--role', 'expert');
+
+    await start('t1');
+    expect(lead.plan!.tasks).toMatchObject([{ id: 't1', role: 'expert' }]);
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks);
+    await start('t1');
+
+    expect(state.workspaces.at(-1)?.sessions[0]).toMatchObject({
+      role: 'expert',
+      model: 'big',
+    });
+  });
+
   it('starts a task on the branches of the tasks it needs', async () => {
     const { lead, create, start, cli, startedOn, firstMessages } = teamSetup();
     lead.unattended = true;
@@ -528,5 +574,26 @@ describe('a mission with a team', () => {
 
     expect(startedOn.at(-1)).toEqual(['api', 'schema']);
     expect(firstMessages.at(-1)).toContain('on these branches: api, schema');
+  });
+
+  it('looks further back when the task before it left no commits', async () => {
+    const { ctx, lead, create, start, cli, startedOn } = teamSetup();
+    lead.unattended = true;
+    ctx.git.tryRun = async (_cwd, args) =>
+      args.at(-1)?.endsWith('heads/look') ? '0' : '1';
+    await create('api');
+    await create('look', '--deps', 't1');
+    await create('page', '--deps', 't2');
+    for (const [task, chat] of [
+      ['t1', 'api-chat'],
+      ['t2', 'look-chat'],
+    ]) {
+      await start(task);
+      await cli(chat, 'done', '--outcome', 'succeeded', '--summary', 'ok');
+    }
+
+    await start('t3');
+
+    expect(startedOn.at(-1)).toEqual(['api']);
   });
 });

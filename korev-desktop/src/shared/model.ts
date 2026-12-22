@@ -771,6 +771,7 @@ export interface OrchestrationRun {
   paused: boolean;
   heldMessages: string[];
   createdAt: string;
+  lastTask?: number;
 }
 
 export function taskState(

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { approvedTasks, planProblem } from './mission-plan';
-import type { OrchestrationTask, PlannedTask } from './model';
+import { approvePlannedTasks, planProblem } from './mission-plan';
+import type {
+  DecisionGate,
+  OrchestrationRun,
+  OrchestrationTask,
+  PlannedTask,
+} from './model';
 
 function planned(id: string, after: string[] = []): PlannedTask {
   return {
@@ -45,20 +50,46 @@ describe('planProblem', () => {
   });
 });
 
-it('puts the edited tasks in the run, and keeps the tasks that were not in the plan', () => {
-  const before = [
-    { ...task('t1'), status: 'completed' as const },
-    task('t2', ['t1']),
-    task('t3', ['t2']),
-  ];
-  const shown = [planned('t2'), planned('t3', ['t2'])];
-  const edited = [planned('t2'), planned('new', ['t2'])];
+function run(tasks: OrchestrationTask[]): OrchestrationRun {
+  return { tasks, gates: [] as DecisionGate[] } as OrchestrationRun;
+}
 
-  const after = approvedTasks(before, shown, edited);
+describe('approvePlannedTasks', () => {
+  it('puts the edited tasks in the run, in an order that works', () => {
+    const edited = run([
+      { ...task('t1'), status: 'completed' },
+      task('t2', ['t1']),
+      task('t3', ['t2']),
+      task('t4', ['t3']),
+    ]);
+    const gate = { id: 'g1', taskId: 't3' } as DecisionGate;
+    edited.gates.push(gate);
 
-  expect(after.map(({ id, deps }) => [id, deps])).toEqual([
-    ['t1', []],
-    ['t2', ['t1']],
-    ['t4', ['t2']],
-  ]);
+    approvePlannedTasks(
+      edited,
+      [planned('t2'), planned('t3', ['t2'])],
+      [planned('new', ['t2']), planned('t2')],
+    );
+
+    expect(edited.tasks.map(({ id, deps }) => [id, deps])).toEqual([
+      ['t1', []],
+      ['t4', []],
+      ['t2', ['t1']],
+      ['t5', ['t2']],
+    ]);
+    expect(edited.gates).toEqual([]);
+  });
+
+  it('leaves a task alone that started while the plan was open', () => {
+    const started = {
+      ...task('t1'),
+      status: 'dispatched' as const,
+      workspaceId: 'worker',
+    };
+    const moved = run([started]);
+
+    approvePlannedTasks(moved, [planned('t1')], []);
+
+    expect(moved.tasks).toEqual([started]);
+  });
 });

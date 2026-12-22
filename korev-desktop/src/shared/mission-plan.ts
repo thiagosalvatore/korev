@@ -1,21 +1,34 @@
-import type { OrchestrationTask, PlannedTask } from './model';
+import {
+  taskIsRunning,
+  type OrchestrationRun,
+  type OrchestrationTask,
+  type PlannedTask,
+} from './model';
 
 const TASK_ID = /^t(\d+)$/;
 
-export function nextTaskNumber(tasks: { id: string }[]): number {
-  const numbers = tasks.map(({ id }) => Number(TASK_ID.exec(id)?.[1] ?? 0));
-  return Math.max(0, ...numbers) + 1;
+export function nextTaskNumber(
+  run: Pick<OrchestrationRun, 'tasks' | 'lastTask'>,
+): number {
+  const numbers = run.tasks.map(({ id }) => Number(TASK_ID.exec(id)?.[1] ?? 0));
+  return Math.max(run.lastTask ?? 0, ...numbers) + 1;
 }
 
-function hasCircle(tasks: PlannedTask[]): boolean {
+function inOrder<T extends { id: string }>(
+  tasks: T[],
+  needs: (task: T) => string[],
+): T[] | null {
+  const ordered: T[] = [];
   let waiting = tasks;
   while (waiting.length) {
     const ids = new Set(waiting.map(({ id }) => id));
-    const next = waiting.filter(({ after }) => after.some((id) => ids.has(id)));
-    if (next.length === waiting.length) return true;
-    waiting = next;
+    const isFree = (task: T) => !needs(task).some((id) => ids.has(id));
+    const free = waiting.filter(isFree);
+    if (!free.length) return null;
+    ordered.push(...free);
+    waiting = waiting.filter((task) => !free.includes(task));
   }
-  return false;
+  return ordered;
 }
 
 export function planProblem(tasks: PlannedTask[]): string | null {
@@ -24,7 +37,8 @@ export function planProblem(tasks: PlannedTask[]): string | null {
   if (ids.size < tasks.length) return 'Two tasks have the same id';
   if (tasks.some(({ after }) => after.some((id) => !ids.has(id))))
     return 'A task waits for a task that is not in the plan';
-  return hasCircle(tasks) ? 'These tasks wait for each other' : null;
+  const ordered = inOrder(tasks, ({ after }) => after);
+  return ordered ? null : 'These tasks wait for each other';
 }
 
 export function plannedTask(task: OrchestrationTask): PlannedTask {
@@ -39,39 +53,53 @@ export function plannedTask(task: OrchestrationTask): PlannedTask {
   };
 }
 
-export function approvedTasks(
-  tasks: OrchestrationTask[],
+const NOT_STARTED = {
+  status: 'pending' as const,
+  workspaceId: null,
+  sessionId: null,
+  result: null,
+};
+
+export function hasMovedOn(task: OrchestrationTask): boolean {
+  return taskIsRunning(task) || task.status === 'completed';
+}
+
+export function approvePlannedTasks(
+  run: OrchestrationRun,
   shown: PlannedTask[],
   approved: PlannedTask[],
-): OrchestrationTask[] {
+) {
+  const before = new Map(run.tasks.map((task) => [task.id, task]));
   const shownIds = new Set(shown.map(({ id }) => id));
-  const kept = tasks.filter(({ id }) => !shownIds.has(id));
-  let next = nextTaskNumber(tasks);
+  let next = nextTaskNumber(run);
   const finalIds = new Map(
     approved.map(({ id }) => [id, shownIds.has(id) ? id : `t${next++}`]),
   );
-  const keptDeps = (id: string) =>
-    tasks
-      .find((task) => task.id === id)
-      ?.deps.filter((dep) => !shownIds.has(dep)) ?? [];
-  return [
-    ...kept,
-    ...approved.map((task) => ({
-      id: finalIds.get(task.id)!,
+  const edited = approved.map((task): OrchestrationTask => {
+    const id = finalIds.get(task.id)!;
+    const current = before.get(id);
+    if (current && hasMovedOn(current)) return current;
+    const otherDeps = current?.deps.filter((dep) => !shownIds.has(dep)) ?? [];
+    return Object.assign(current ?? { ...NOT_STARTED }, {
+      id,
       title: task.title.trim(),
       spec: task.spec.trim() || task.title.trim(),
-      deps: [
-        ...(shownIds.has(task.id) ? keptDeps(task.id) : []),
-        ...task.after.map((id) => finalIds.get(id)!),
-      ],
+      deps: [...otherDeps, ...task.after.map((dep) => finalIds.get(dep)!)],
       repoId: task.repoId,
       role: task.role ?? undefined,
       doneWhen: task.doneWhen.map((item) => item.trim()).filter(Boolean),
       approved: true,
-      status: 'pending' as const,
-      workspaceId: null,
-      sessionId: null,
-      result: null,
-    })),
-  ];
+    });
+  });
+  const editedIds = new Set(edited.map(({ id }) => id));
+  const kept = run.tasks.filter(
+    (task) =>
+      !editedIds.has(task.id) && (!shownIds.has(task.id) || hasMovedOn(task)),
+  );
+  const ids = new Set([...kept, ...edited].map(({ id }) => id));
+  const tasks = [...kept, ...edited];
+  for (const task of tasks) task.deps = task.deps.filter((dep) => ids.has(dep));
+  run.tasks = inOrder(tasks, ({ deps }) => deps) ?? tasks;
+  run.gates = run.gates.filter(({ taskId }) => ids.has(taskId));
+  run.lastTask = next - 1;
 }

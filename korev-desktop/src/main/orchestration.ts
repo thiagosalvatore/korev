@@ -11,6 +11,7 @@ import {
   type OrchestrationTask,
   type PlanLane,
   type PlannedTask,
+  type Repo,
   type Result,
   type SendOptions,
   type TaskOutcome,
@@ -18,8 +19,10 @@ import {
 } from '../shared/model';
 import { korevMessage } from '../shared/message';
 import {
-  approvedTasks,
+  approvePlannedTasks,
+  hasMovedOn,
   nextTaskNumber,
+  plannedTask,
   planProblem,
 } from '../shared/mission-plan';
 import { missionTeam } from '../shared/missions';
@@ -261,15 +264,20 @@ function doneWhenLines(task: OrchestrationTask) {
   return ['Done when:', ...task.doneWhen.map((item) => `- ${item}`)].join('\n');
 }
 
-function earlierWorkLines(branches: string[]) {
+function earlierWorkLines(branches: string[], canEdit: boolean) {
   if (!branches.length) return null;
-  return `Your branch starts from the work of earlier tasks, on these branches: ${branches.join(', ')}. Before you start, run \`git merge <branch>\` for each one. Korev already did this where it could, so it only has something to do after a conflict. Resolve the conflict and commit.`;
+  const start = `Your branch starts from the work of earlier tasks, on these branches: ${branches.join(', ')}. Korev merged them in where it could.`;
+  const next = canEdit
+    ? 'Before you start, run `git merge <branch>` for each one. It only does something after a conflict: then resolve it and commit.'
+    : 'Before you start, run `git merge-base --is-ancestor <branch> HEAD` for each one. If one fails, its work is missing because of a conflict: report that with `korev done --outcome failed`.';
+  return `${start} ${next}`;
 }
 
 export function workerPreamble(
   run: OrchestrationRun,
   task: OrchestrationTask,
   buildsOn: string[] = [],
+  canEdit = true,
 ): string {
   return [
     `You are a worker in a Korev orchestration run. Another agent, the coordinator, gave you this task.`,
@@ -277,7 +285,7 @@ export function workerPreamble(
     run.objective ? `Objective of the whole run: ${run.objective}` : null,
     task.spec,
     doneWhenLines(task),
-    earlierWorkLines(buildsOn),
+    earlierWorkLines(buildsOn, canEdit),
     decisionLines(run, task),
     [
       `Work only in this workspace and commit on its branch.`,
@@ -343,12 +351,12 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
   }
 
   function createRun(sessionId: string, objective: string): OrchestrationRun {
-    const { workspace } = workspaceChat(sessionId);
-    const parent = workerTask(sessionId)?.run ?? null;
-    if (parent && teamOf(workspace))
+    const { workspace, session } = workspaceChat(sessionId);
+    if (teamOf(workspace) && (!workspace.teamCopy || session.role))
       throw new CliError(
-        'Only the lead adds agents in this mission. Ask it with `korev ask`.',
+        'Only the lead adds agents in this mission. Do this work yourself.',
       );
+    const parent = workerTask(sessionId)?.run ?? null;
     const depth = parent ? parent.depth + 1 : 0;
     if (depth > MAX_RUN_DEPTH)
       throw new CliError(
@@ -374,6 +382,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       heldMessages: [],
       createdAt: ctx.deps.now().toISOString(),
     };
+    if (workspace.plan?.approvedAt === null) delete workspace.plan;
     runs().push(run);
     saveAndEmit();
     return run;
@@ -506,6 +515,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
   ): CliReply {
     const isShown =
       lead.plan?.approvedAt === null &&
+      lead.plan.runId === run.id &&
       JSON.stringify(lead.plan.tasks) === JSON.stringify(tasks);
     if (!isShown) {
       lead.plan = { runId: run.id, tasks, approvedAt: null };
@@ -520,32 +530,66 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     return done(PLAN_SHOWN);
   }
 
+  async function openBranch(
+    repo: Repo,
+    task: OrchestrationTask,
+  ): Promise<string | null> {
+    const workspace = ctx.store.state.workspaces.find(
+      ({ id }) => id === task.workspaceId,
+    );
+    if (workspace?.repoId !== repo.id) return null;
+    const { branch, baseBranch } = workspace;
+    const isMerged = ctx
+      .runtime(workspace.id)
+      .prs.some((pr) => pr.state === 'MERGED' && pr.headRefName === branch);
+    if (isMerged) return null;
+    return (await hasOwnCommits(ctx.git, repo.path, branch, baseBranch))
+      ? branch
+      : null;
+  }
+
   async function earlierBranches(
-    lead: Workspace,
+    repo: Repo,
     run: OrchestrationRun,
     task: OrchestrationTask,
   ): Promise<string[]> {
-    const repo = ctx.repo(task.repoId ?? lead.repoId);
-    const earlier = run.tasks
-      .filter(({ id }) => task.deps.includes(id))
-      .flatMap(({ workspaceId }) =>
-        ctx.store.state.workspaces.filter(
-          ({ id, repoId, archivedAt }) =>
-            id === workspaceId && repoId === repo.id && !archivedAt,
-        ),
-      )
-      .filter(
-        ({ id }) =>
-          !ctx.runtime(id).prs.some(({ state }) => state === 'MERGED'),
-      );
-    const withWork = await Promise.all(
-      earlier.map(({ branch, baseBranch }) =>
-        hasOwnCommits(ctx.git, repo.path, branch, baseBranch),
-      ),
+    const earlier = run.tasks.filter(({ id }) => task.deps.includes(id));
+    const branches = await Promise.all(
+      earlier.map(async (needed) => {
+        const branch = await openBranch(repo, needed);
+        return branch ? [branch] : earlierBranches(repo, run, needed);
+      }),
     );
-    return earlier
-      .filter((_, index) => withWork[index])
-      .map(({ branch }) => branch);
+    return [...new Set(branches.flat())];
+  }
+
+  function refuseUnlessReady(run: OrchestrationRun, task: OrchestrationTask) {
+    const state = taskState(run, task);
+    if (state === 'pending')
+      throw new CliError(`${task.id} waits for ${task.deps.join(', ')}.`);
+    if (state === 'blocked')
+      throw new CliError(
+        `${task.id} waits for the user to resolve a decision gate.`,
+      );
+    if (taskIsRunning(task) || state === 'completed')
+      throw new CliError(`${task.id} is already ${state}.`);
+  }
+
+  function needsNewAnswer(task: OrchestrationTask, before: PlannedTask) {
+    if (task.workspaceId) return (task.role ?? null) !== before.role;
+    return JSON.stringify(plannedTask(task)) !== JSON.stringify(before);
+  }
+
+  function closePlanOf(lead: Workspace, task: OrchestrationTask) {
+    if (lead.plan?.approvedAt !== null) return;
+    const tasks = lead.plan.tasks
+      .filter(({ id }) => id !== task.id)
+      .map((planned) => ({
+        ...planned,
+        after: planned.after.filter((id) => id !== task.id),
+      }));
+    if (tasks.length) lead.plan = { ...lead.plan, tasks };
+    else delete lead.plan;
   }
 
   function linkedWorkspace(origin: Workspace, name: string) {
@@ -652,7 +696,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       const run =
         coordinatedRun(call.sessionId) ?? createRun(call.sessionId, '');
       const task: OrchestrationTask = {
-        id: `${TASK_ID_PREFIX}${nextTaskNumber(run.tasks)}`,
+        id: `${TASK_ID_PREFIX}${nextTaskNumber(run)}`,
         title: required(values.title, 'title'),
         spec: required(values.spec, 'spec'),
         deps: checkedDeps(run, list(values.deps), run.tasks.length),
@@ -693,8 +737,8 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       const run = requireRun(call.sessionId);
       const task = findTask(run, values.id);
       const role = checkedRole(call.sessionId, values.role);
-      if (role && role !== task.role)
-        Object.assign(task, { role, approved: false });
+      const before = plannedTask(task);
+      if (role) task.role = role;
       if (values.title) task.title = values.title.trim();
       if (values.spec) task.spec = values.spec.trim();
       if (values.deps !== undefined)
@@ -703,6 +747,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
           list(values.deps),
           run.tasks.indexOf(task),
         );
+      if (needsNewAnswer(task, before)) task.approved = false;
       if (values.status) {
         if (taskIsRunning(task))
           throw new CliError(
@@ -728,18 +773,22 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       const task = findTask(run, values.task);
       const coordinator = workspaceChat(call.sessionId);
       const team = teamOf(coordinator.workspace);
+      refuseUnlessReady(run, task);
       const buildsOn = team
-        ? await earlierBranches(coordinator.workspace, run, task)
+        ? await earlierBranches(
+            ctx.repo(task.repoId ?? coordinator.workspace.repoId),
+            run,
+            task,
+          )
         : [];
-      const state = taskState(run, task);
-      if (state === 'pending')
-        throw new CliError(`${task.id} waits for ${task.deps.join(', ')}.`);
-      if (state === 'blocked')
-        throw new CliError(
-          `${task.id} waits for the user to resolve a decision gate.`,
-        );
-      if (taskIsRunning(task) || state === 'completed')
-        throw new CliError(`${task.id} is already ${state}.`);
+      const reused = values.workspace
+        ? await reuseWorkspace(
+            coordinator.workspace,
+            values.workspace,
+            values['allow-stale'] ?? false,
+          )
+        : null;
+      refuseUnlessReady(run, task);
       if (team) {
         const mission = { team, lead: coordinator.workspace, runs: runs() };
         const problem = startProblem(mission, task);
@@ -748,31 +797,34 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
           return showPlan(
             coordinator.workspace,
             run,
-            tasksToApprove(team, run),
+            tasksToApprove(team, run, task),
           );
       }
-      const preamble = workerPreamble(run, task, buildsOn);
+      const preamble = workerPreamble(
+        run,
+        task,
+        buildsOn,
+        team ? (roleOfTask(team, task)?.canEdit ?? true) : true,
+      );
       const options = team
         ? teamOptions(team, task, values, preamble)
         : agentOptions(coordinator.session, values, preamble);
-      const workspace = values.workspace
-        ? await reuseWorkspace(
-            coordinator.workspace,
-            values.workspace,
-            values['allow-stale'] ?? false,
-          )
-        : deps.startWorker(
-            coordinator.workspace,
-            {
-              name: task.title,
-              body: task.spec,
-              repoId: task.repoId ?? undefined,
-            },
-            options,
-            buildsOn,
-          );
-      const role = team && roleOfTask(team, task);
-      if (role) workspace.sessions[0].role = role.id;
+      const workspace =
+        reused ??
+        deps.startWorker(
+          coordinator.workspace,
+          {
+            name: task.title,
+            body: task.spec,
+            repoId: task.repoId ?? undefined,
+          },
+          options,
+          buildsOn,
+        );
+      if (team) {
+        workspace.sessions[0].role = roleOfTask(team, task)?.id;
+        closePlanOf(coordinator.workspace, task);
+      }
       Object.assign(task, {
         status: 'dispatched',
         result: null,
@@ -780,7 +832,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         sessionId: workspace.sessions[0].id,
       });
       saveAndEmit();
-      if (values.workspace) {
+      if (reused) {
         const sent = await deps.send(workspace.sessions[0].id, options);
         if (!sent.ok) {
           task.status = 'failed';
@@ -1219,14 +1271,14 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         return { ok: false, message: 'There is no plan to approve' };
       const problem = planProblem(tasks) ?? unknownPlace(lead, tasks);
       if (problem) return { ok: false, message: problem };
-      run.tasks = approvedTasks(run.tasks, plan.tasks, tasks);
+      approvePlannedTasks(run, plan.tasks, tasks);
       lead.plan = {
         ...plan,
         tasks,
         approvedAt: ctx.deps.now().toISOString(),
       };
       const approved = run.tasks.filter(
-        (task) => task.approved && task.status === 'pending',
+        (task) => task.approved && !hasMovedOn(task),
       );
       const text = tasks.length
         ? [

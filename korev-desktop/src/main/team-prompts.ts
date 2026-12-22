@@ -1,4 +1,4 @@
-import type { ChatSession, Repo, Workspace } from '../shared/model';
+import type { ChatSession, Workspace } from '../shared/model';
 import {
   REVIEWER_ROLE,
   type Joins,
@@ -71,15 +71,14 @@ export function teamInstructions(
   team: Team | null,
   workspace: Workspace,
   session: ChatSession,
-  linked: { repo: Repo }[],
+  startedAcrossRepos: boolean,
 ): TeamInstructions {
   if (!team) return NO_TEAM;
-  const inOneRepo = linked.every(({ repo }) => repo.id === workspace.repoId);
+  const role = roleOf(team, session);
   const instructions = (...lines: string[]) => ({
     lines: lines.filter(Boolean),
-    splitsWithTasks: inOneRepo,
+    splitsWithTasks: role !== null || !startedAcrossRepos,
   });
-  const role = roleOf(team, session);
   if (role)
     return instructions(
       role.prompt,
@@ -88,6 +87,6 @@ export function teamInstructions(
   if (!workspace.teamCopy) return instructions();
   if (team.addAgents === 'never')
     return instructions(WORKS_ALONE, team.lead.prompt);
-  const lead = inOneRepo ? leadLines(team, workspace) : [];
+  const lead = startedAcrossRepos ? [] : leadLines(team, workspace);
   return instructions(...lead, team.lead.prompt);
 }

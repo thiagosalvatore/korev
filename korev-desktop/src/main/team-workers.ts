@@ -93,12 +93,17 @@ export function needsApproval(
   return builders.length >= AGENTS_WITHOUT_ASKING;
 }
 
-export function tasksToApprove(team: Team, run: OrchestrationRun) {
+export function tasksToApprove(
+  team: Team,
+  run: OrchestrationRun,
+  starting: OrchestrationTask,
+) {
   const open = run.tasks.filter(
     (task) =>
-      task.status === 'pending' &&
-      !task.approved &&
-      !onlyExplores(roleOfTask(team, task)),
+      task === starting ||
+      (task.status === 'pending' &&
+        !task.approved &&
+        !onlyExplores(roleOfTask(team, task))),
   );
   const ids = new Set(open.map(({ id }) => id));
   return open.map((task) => {
