@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn, Icon, Switch } from '../../design-system';
 import type { AppState } from '../../shared/model';
-import { settingRow } from '../../shared/settings-registry';
 import {
   toggleCompactNav,
   toggleHideIdleRepos,
@@ -16,8 +15,7 @@ import {
   LIGHT_THEMES,
 } from '../appearance';
 import { useUi } from '../ui-store';
-import { Row, update } from './controls';
-import { EXTRA_ROWS } from './layout';
+import { Row, update, useRowText } from './controls';
 
 function ThemeCard({
   mode,
@@ -242,7 +240,7 @@ function AccentPicker({ accent }: { accent: string }) {
 }
 
 export function DarkThemeRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('darkTheme');
+  const { label, description } = useRowText('darkTheme');
   return (
     <ThemePicker
       title={label}
@@ -257,7 +255,7 @@ export function DarkThemeRow({ state }: { state: AppState }) {
 }
 
 export function LightThemeRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('lightTheme');
+  const { label, description } = useRowText('lightTheme');
   return (
     <ThemePicker
       title={label}
@@ -272,7 +270,7 @@ export function LightThemeRow({ state }: { state: AppState }) {
 }
 
 export function AccentRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('accentColor');
+  const { label, description } = useRowText('accentColor');
   return (
     <Row title={label} description={description}>
       <AccentPicker accent={state.settings.accentColor} />
@@ -282,7 +280,7 @@ export function AccentRow({ state }: { state: AppState }) {
 
 export function CompactNavRow() {
   const compact = useUi((ui) => ui.compactNav);
-  const { label, description } = EXTRA_ROWS.compactNav;
+  const { label, description } = useRowText('compactNav');
   return (
     <Row title={label} description={description}>
       <Switch checked={compact} onChange={toggleCompactNav} />
@@ -292,7 +290,7 @@ export function CompactNavRow() {
 
 export function HideIdleReposRow() {
   const hidden = useUi((ui) => ui.hideIdleRepos);
-  const { label, description } = EXTRA_ROWS.hideIdleRepos;
+  const { label, description } = useRowText('hideIdleRepos');
   return (
     <Row title={label} description={description}>
       <Switch checked={hidden} onChange={toggleHideIdleRepos} />
@@ -302,7 +300,7 @@ export function HideIdleReposRow() {
 
 export function WideChatRow() {
   const wide = useUi((ui) => ui.wideChat);
-  const { label, description } = EXTRA_ROWS.wideChat;
+  const { label, description } = useRowText('wideChat');
   return (
     <Row title={label} description={description}>
       <Switch checked={wide} onChange={toggleWideChat} />

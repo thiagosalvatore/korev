@@ -191,6 +191,7 @@ export const SETTING_DEFINITIONS = {
     },
   },
   defaultEffort: { default: DEFAULT_EFFORT },
+  defaultTeam: { default: null, valid: isNullOrString },
   defaultPlanMode: {
     default: false,
     row: {

@@ -12,14 +12,13 @@ import {
   type AppState,
   type ModelSetting,
 } from '../../shared/model';
-import { settingRow } from '../../shared/settings-registry';
 import {
   accountName,
   CLAUDE_LOGIN_LABEL,
   LOGIN_ITEM_ID,
 } from '../chat/ClaudeAccountPicker';
 import { languageName, useVoiceLanguages } from '../explainer/speech';
-import { BlockRow, Row, update } from './controls';
+import { BlockRow, Row, update, useRowText } from './controls';
 
 const SAME_AS_CHATS = '';
 
@@ -98,7 +97,7 @@ function TaskModel({
   state: AppState;
   setting: ModelSettingKey;
 }) {
-  const { label, description } = settingRow(setting);
+  const { label, description } = useRowText(setting);
   const { defaultAgent, defaultEffort } = state.settings;
   const current = state.settings[setting];
   const choices = modelChoices(
@@ -171,7 +170,7 @@ export function ExplainModelRow({ state }: { state: AppState }) {
 }
 
 export function BriefingLanguageRow({ state }: { state: AppState }) {
-  const { label, description } = settingRow('briefingLanguage');
+  const { label, description } = useRowText('briefingLanguage');
   const value = state.settings.briefingLanguage;
   const voices = useVoiceLanguages();
   const languages =

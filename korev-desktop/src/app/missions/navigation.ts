@@ -1,7 +1,17 @@
 import { getUi, setUi, type MissionRoute } from '../ui-store';
 
 export function openMissionPage(missionPage: MissionRoute) {
-  setUi({ missionPage });
+  setUi((ui) => ({
+    missionPage,
+    pageBeforeSettings:
+      missionPage.kind === 'settings' && ui.missionPage.kind !== 'settings'
+        ? ui.missionPage
+        : ui.pageBeforeSettings,
+  }));
+}
+
+export function closeSettings() {
+  openMissionPage(getUi().pageBeforeSettings);
 }
 
 export function openMission(id: string) {

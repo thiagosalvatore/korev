@@ -17,6 +17,7 @@ import {
   selectWorkspace,
 } from '../actions';
 import { CommandPalette } from '../CommandPalette';
+import { defaultSettings } from '../../shared/settings-registry';
 import { runCommand, useCommands } from '../useCommands';
 import { getUi, resetUiForTests, setUi } from '../ui-store';
 import { MissionsApp } from './MissionsApp';
@@ -61,7 +62,9 @@ const state = {
     billing: { status: 'waiting', prs: [] },
   },
   agents: [],
-  settings: { theme: 'dark' },
+  editors: [],
+  dictation: { status: 'missing' },
+  settings: defaultSettings('/home'),
 } as unknown as AppState;
 
 beforeEach(() => {
@@ -125,7 +128,7 @@ describe('MissionsApp', () => {
     ['Pull requests', 'Pull requests'],
     ['Scheduled', 'Scheduled'],
     ['All missions', 'All missions'],
-    ['Settings', 'Settings'],
+    ['Settings', 'General'],
   ])('opens %s from the sidebar', (entry, title) => {
     setUi({ newUi: true, missionPage: { kind: 'mission', id: 'billing' } });
     render(<MissionsApp state={state} />);

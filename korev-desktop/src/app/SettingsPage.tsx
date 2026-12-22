@@ -3,7 +3,7 @@ import { cn, Icon, Input, type IconName } from '../design-system';
 import { type AppState } from '../shared/model';
 import { DRAG_REGION, TRAFFIC_LIGHT_GUTTER } from './layout';
 import { RepoSettings } from './settings/RepoSettings';
-import { SETTINGS_SECTIONS } from './settings/layout';
+import { rowText, searchSections, SETTINGS_SECTIONS } from './settings/layout';
 import {
   SettingsSearchResults,
   SettingsSectionBody,
@@ -75,7 +75,14 @@ export function SettingsPage({
   }, []);
 
   let body: ReactNode = null;
-  if (searching) body = <SettingsSearchResults query={query} state={state} />;
+  if (searching)
+    body = (
+      <SettingsSearchResults
+        query={query}
+        sections={searchSections(query, SETTINGS_SECTIONS, rowText)}
+        state={state}
+      />
+    );
   else if (repo) body = <RepoSettings state={state} repo={repo} />;
   else if (current)
     body = <SettingsSectionBody section={current} state={state} />;
