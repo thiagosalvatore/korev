@@ -5,6 +5,7 @@ import type {
   WorkspaceFolder,
 } from '../../korev-desktop/src/shared/model';
 import type { KorevApi } from '../../korev-desktop/src/shared/api';
+import { folderTakes } from '../../korev-desktop/src/shared/workspaces';
 import { attempt } from './attempt';
 import { chooseOption } from './chooseOption';
 import { succeeded } from './haptics';
@@ -15,7 +16,7 @@ export const NEW_FOLDER = 'new-folder';
 export function folderMoves(state: AppState, workspace: Workspace) {
   const current = workspace.folderId ?? null;
   const folders = state.workspaceFolders.filter(
-    (folder) => folder.repoId === workspace.repoId && folder.id !== current,
+    (folder) => folderTakes(folder, workspace) && folder.id !== current,
   );
   const keys = [
     ...folders.map((folder) => folder.id),

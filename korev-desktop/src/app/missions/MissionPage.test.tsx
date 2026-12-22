@@ -10,7 +10,12 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, Workspace } from '../../shared/model';
 import { defaultSettings } from '../../shared/settings-registry';
-import { openDiff, selectWorkspace, sendDiffComments } from '../actions';
+import {
+  openDiff,
+  openFoundChat,
+  selectWorkspace,
+  sendDiffComments,
+} from '../actions';
 import { getUi, resetUiForTests, setUi, updateWorkspaceUi } from '../ui-store';
 import { runCommand } from '../useCommands';
 import { MissionsApp } from './MissionsApp';
@@ -147,6 +152,19 @@ describe('mission page', () => {
     fireEvent.click(confirm);
 
     expect(call).toHaveBeenCalledWith('archiveMission', [['lead', 'worker']]);
+  });
+
+  it('shows the chat of a worker that a search found in an archived mission', () => {
+    const workspaces = ledByRun.workspaces.map((ws) => ({
+      ...ws,
+      archivedAt: '2026-01-05',
+    }));
+    const archived = { ...ledByRun, workspaces };
+    setUi({ newUi: true });
+    openFoundChat(archived, workspaces[1], 'worker-chat');
+    render(<MissionsApp state={archived} />);
+    expect(call).toHaveBeenCalledWith('transcript', ['worker-chat']);
+    expect(call).not.toHaveBeenCalledWith('transcript', ['lead-chat']);
   });
 
   it('reopens an archived mission from its page', () => {

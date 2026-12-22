@@ -22,6 +22,7 @@ import {
   type Result,
   type Workspace,
 } from '../../korev-desktop/src/shared/model';
+import { findMission, missions } from '../../korev-desktop/src/shared/missions';
 import { remoteState } from '../../korev-desktop/src/shared/remote-state';
 import {
   movedFolder,
@@ -649,6 +650,19 @@ export function createDemoConnection(): Connection {
           folderId,
         })),
       );
+    },
+    async moveMission(missionId, folderId) {
+      const inFolder = <Part extends { id: string }>(part: Part) =>
+        part.id === missionId ? { ...part, folderId } : part;
+      const parts = findMission(missions(state), missionId)?.workspaces ?? [];
+      setState({
+        ...state,
+        askChats: state.askChats.map(inFolder),
+        unattendedQueue: state.unattendedQueue.map(inFolder),
+        workspaces: state.workspaces.map((workspace) =>
+          parts.includes(workspace) ? { ...workspace, folderId } : workspace,
+        ),
+      });
     },
     async archiveMission(workspaceIds) {
       for (const id of workspaceIds) await api.archiveWorkspace(id);

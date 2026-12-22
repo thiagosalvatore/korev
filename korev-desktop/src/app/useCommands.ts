@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { missionGroups } from '../shared/mission-labels';
 import {
   primaryPr,
   type AppCommand,
@@ -42,6 +43,7 @@ import {
   CHANGES_TAB,
   hideWork,
   isWorkOnScreen,
+  openMission,
   openMissionPage,
   openWork,
   showWork,
@@ -49,11 +51,47 @@ import {
 } from './missions/navigation';
 import { workspaceOnScreen, workTabOnScreen } from './missions/shown-workspace';
 import { openMergeDialog } from './missions/review/MergeDialog';
+import { isOnPage, sidebarGroups } from './missions/sidebar-groups';
 import { toast } from './ui/toast';
 import { EMPTY_WORKSPACE_UI, getUi, setUi, tabKey } from './ui-store';
 
+function openMissions(state: AppState) {
+  return missions(state).filter(({ status }) => status !== 'archived');
+}
+
+function stepMission(state: AppState, step: number) {
+  const all = missionGroups(openMissions(state)).flatMap(
+    (group) => group.missions,
+  );
+  if (!all.length) return;
+  const { missionPage } = getUi();
+  const index = all.findIndex((mission) => isOnPage(mission, missionPage));
+  const from = index < 0 && step < 0 ? 0 : index;
+  openMission(all[(from + step + all.length) % all.length].id);
+}
+
+function openSidebarRow(state: AppState, command: AppCommand) {
+  const { missionPage, unfoldedGroups } = getUi();
+  const rows = sidebarGroups(
+    openMissions(state),
+    missionPage,
+    unfoldedGroups,
+  ).flatMap((group) => group.rows);
+  const mission =
+    rows[Number(command.slice(SELECT_WORKSPACE_PREFIX.length)) - 1];
+  if (mission) openMission(mission.id);
+}
+
 function runMissionCommand(state: AppState, command: AppCommand) {
+  if (command.startsWith(SELECT_WORKSPACE_PREFIX))
+    return openSidebarRow(state, command);
   switch (command) {
+    case 'previous-workspace':
+      return stepMission(state, -1);
+    case 'next-workspace':
+      return stepMission(state, 1);
+    case 'review-pr':
+      return openMissionPage({ kind: 'pull-requests' });
     case 'new-workspace':
       return openMissionPage({ kind: 'home' });
     case 'show-settings':
@@ -327,10 +365,7 @@ export function useCommands(state: AppState | null) {
     if (!loaded) return undefined;
     const openLinks = async () => {
       for (const link of await api.takeLinks())
-        if (latest.current) {
-          setUi({ newUi: false });
-          openNewWorkspaceLink(latest.current, link);
-        }
+        if (latest.current) openNewWorkspaceLink(latest.current, link);
     };
     void openLinks();
     return on('open-link', () => void openLinks());
