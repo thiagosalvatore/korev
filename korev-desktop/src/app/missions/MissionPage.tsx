@@ -18,7 +18,8 @@ import { MissionWork } from './MissionWork';
 import { openMissionPage, showWork } from './navigation';
 import { Page } from './Page';
 import { MissionActions } from './review/MissionActions';
-import { shownWorkspaces } from './shown-workspace';
+import { shownWorkspaces, showsTasks } from './shown-workspace';
+import { TaskList } from './TaskList';
 
 export interface MissionPageProps {
   state: AppState;
@@ -110,6 +111,31 @@ export function MissionPage(props: MissionPageProps) {
   return <StartedMission {...props} lead={lead} focused={focused} />;
 }
 
+function Work({
+  state,
+  mission,
+  lead,
+  focused,
+}: {
+  state: AppState;
+  mission: Mission;
+  lead: Workspace;
+  focused: Workspace | null;
+}) {
+  if (showsTasks(mission, focused))
+    return <TaskList state={state} mission={mission} lead={lead} />;
+  const workspace = focused ?? lead;
+  return (
+    <MissionWork
+      key={workspace.id}
+      state={state}
+      mission={mission}
+      workspace={workspace}
+      isWorker={workspace !== lead}
+    />
+  );
+}
+
 function StartedMission({
   state,
   mission,
@@ -147,12 +173,11 @@ function StartedMission({
         }
         work={
           archived ? null : (
-            <MissionWork
-              key={(focused ?? lead).id}
+            <Work
               state={state}
               mission={mission}
-              workspace={focused ?? lead}
-              isWorker={focused !== null && focused !== lead}
+              lead={lead}
+              focused={focused}
             />
           )
         }

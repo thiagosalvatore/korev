@@ -329,6 +329,7 @@ export function ChatView({
           laneRepos={pending.laneRepos}
           repoUrl={repoUrl}
           wide={wide}
+          autoFocus={autoFocus}
           footer={
             <>
               {textPlan ? (

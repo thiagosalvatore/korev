@@ -47,7 +47,7 @@ import {
   showWork,
   TERMINAL_TAB,
 } from './missions/navigation';
-import { workspaceOnScreen } from './missions/shown-workspace';
+import { workspaceOnScreen, workTabOnScreen } from './missions/shown-workspace';
 import { openMergeDialog } from './missions/review/MergeDialog';
 import { toast } from './ui/toast';
 import { EMPTY_WORKSPACE_UI, getUi, setUi, tabKey } from './ui-store';
@@ -96,12 +96,12 @@ function runShownWorkspaceCommand(
   workspace: Workspace,
   command: AppCommand,
 ) {
-  const ui = getUi().workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI;
+  const workTab = workTabOnScreen(state, getUi().missionPage);
   switch (command) {
     case 'new-chat':
       return void newChatInMission(state, workspace);
     case 'close-tab':
-      return closeShownTab(workspace);
+      return closeShownTab(workspace, workTab);
     case 'archive-workspace': {
       const mission = findMission(missions(state), workspace.id);
       return mission && requestArchiveMission(mission);
@@ -111,9 +111,7 @@ function runShownWorkspaceCommand(
     case 'toggle-terminal':
       return openWork(
         workspace.id,
-        isWorkOnScreen() && ui.workKey === TERMINAL_TAB
-          ? CHANGES_TAB
-          : TERMINAL_TAB,
+        workTab === TERMINAL_TAB ? CHANGES_TAB : TERMINAL_TAB,
       );
     case 'run-script':
       openWork(workspace.id, TERMINAL_TAB);
@@ -123,13 +121,12 @@ function runShownWorkspaceCommand(
   }
 }
 
-function closeShownTab(workspace: Workspace) {
+function closeShownTab(workspace: Workspace, workTab: string | null) {
   if (!isWorkOnScreen())
     return void closeTab(workspace, `chat:${activeSessionId(workspace)}`);
-  const { extraTabs, workKey } =
-    getUi().workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI;
+  const { extraTabs } = getUi().workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI;
   const openTab = extraTabs.find(
-    (tab) => tabKey(tab) === workKey && workKey !== CHANGES_TAB,
+    (tab) => tabKey(tab) === workTab && workTab !== CHANGES_TAB,
   );
   if (openTab) return void closeTab(workspace, tabKey(openTab));
   hideWork();

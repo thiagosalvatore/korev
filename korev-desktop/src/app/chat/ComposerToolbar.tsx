@@ -155,13 +155,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
     props.effort,
   );
   return (
-    <div className="flex items-end gap-1 px-2 pb-2">
-      <div
-        className={cn(
-          'flex min-w-0 flex-1 items-center gap-1',
-          props.controls && 'flex-wrap',
-        )}
-      >
+    <div className="@container flex items-end gap-1 px-2 pb-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
         <Menu
           label="Composer options"
           side="top"
@@ -267,7 +262,11 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             limits={props.usage.limits}
           />
         ) : null}
-        {hint ? <span className="mr-1 text-2xs text-fg-4">{hint}</span> : null}
+        {hint ? (
+          <span className="mr-1 hidden text-2xs text-fg-4 @xl:inline">
+            {hint}
+          </span>
+        ) : null}
         {props.dictation}
         {props.running && props.onStop ? (
           <button
@@ -287,6 +286,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           <button
             type="button"
             aria-label="Send"
+            title={hint ?? undefined}
             disabled={!props.canSend}
             className="flex size-7 cursor-pointer items-center justify-center rounded-full border-0 bg-accent text-fg-on-accent disabled:cursor-default disabled:bg-active disabled:text-fg-4"
             onClick={props.onSend}

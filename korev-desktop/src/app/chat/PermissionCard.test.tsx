@@ -185,3 +185,25 @@ describe('PermissionCard after a plan is resolved', () => {
     expect(screen.getByRole('dialog').textContent).toContain('Step one.');
   });
 });
+
+it('takes the focus for a command only when the chat may take it', () => {
+  const item = {
+    id: 'p',
+    kind: 'permission',
+    tool: 'Bash',
+    summary: 'npm test',
+    detail: '',
+    plan: null,
+    questions: null,
+    status: 'pending',
+  } as const;
+  const hasFocus = () =>
+    document.activeElement === screen.getByRole('button', { name: 'Allow' });
+  const { unmount } = render(
+    <PermissionCard item={item} onRespond={vi.fn()} />,
+  );
+  expect(hasFocus()).toBe(true);
+  unmount();
+  render(<PermissionCard item={item} autoFocus={false} onRespond={vi.fn()} />);
+  expect(hasFocus()).toBe(false);
+});

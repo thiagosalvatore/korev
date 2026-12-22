@@ -1,6 +1,6 @@
 import { findMission, missions, type Mission } from '../../shared/missions';
 import type { AppState, Workspace } from '../../shared/model';
-import type { MissionRoute } from '../ui-store';
+import { getUi, type MissionRoute } from '../ui-store';
 import { isWorkOnScreen } from './navigation';
 
 type OpenMission = Extract<MissionRoute, { kind: 'mission' }>;
@@ -37,10 +37,25 @@ export function shownWorkspaces(
   return { lead, focused: opened };
 }
 
+export function showsTasks(mission: Mission, focused: Workspace | null) {
+  return !focused && mission.tasks.length > 0;
+}
+
 function shownOnRoute(state: AppState, route: MissionRoute) {
   if (route.kind !== 'mission') return null;
   const mission = findMission(missions(state), route.id);
-  return mission ? shownWorkspaces(mission, route) : null;
+  return mission ? { mission, ...shownWorkspaces(mission, route) } : null;
+}
+
+export function workTabOnScreen(
+  state: AppState,
+  route: MissionRoute,
+): string | null {
+  const shown = shownOnRoute(state, route);
+  if (!shown || !isWorkOnScreen() || showsTasks(shown.mission, shown.focused))
+    return null;
+  const workspace = shown.focused ?? shown.lead;
+  return (workspace && getUi().workspaces[workspace.id]?.workKey) ?? null;
 }
 
 export function workspaceOnScreen(
