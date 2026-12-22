@@ -128,6 +128,40 @@ it('opens a pull request of a teammate on its own page', async () => {
   });
 });
 
+it('opens a pull request of an archived mission on its own page', async () => {
+  const state = {
+    ...STATE,
+    workspaces: STATE.workspaces.map((workspace) => ({
+      ...workspace,
+      archivedAt: '2026-01-02',
+    })),
+  };
+  render(<PullRequestsPage state={state} missions={missions(state)} />);
+  await screen.findByRole('region', { name: 'Yours' });
+  fireEvent.click(rowIn('Yours', '#8 Export menu'));
+  expect(getUi().missionPage).toMatchObject({
+    kind: 'pull-request',
+    number: 8,
+  });
+});
+
+it('keeps the actions when GitHub does not give the changes', async () => {
+  answers.pullRequest = () => ({
+    ok: true,
+    value: {
+      ...pr('web', 5, 'Rate limits'),
+      body: 'Why',
+      patch: '',
+      patchError: 'diff too large',
+    },
+  });
+  render(<PullRequestPage state={STATE} repoId="web" number={5} />);
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'diff too large',
+  );
+  expect(screen.getByRole('button', { name: 'Check out' })).toBeTruthy();
+});
+
 it('says why it cannot read a pull request, and tries again', async () => {
   answers.pullRequest = () => ({ ok: false, message: 'diff too large' });
   render(<PullRequestPage state={STATE} repoId="web" number={5} />);
@@ -137,6 +171,7 @@ it('says why it cannot read a pull request, and tries again', async () => {
     value: {
       ...pr('web', 5, 'Rate limits'),
       body: '',
+      patchError: null,
       patch:
         'diff --git a/limits.ts b/limits.ts\n--- a/limits.ts\n+++ b/limits.ts\n@@ -1 +1,2 @@\n a\n+const limit = 10;',
     },

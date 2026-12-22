@@ -367,12 +367,36 @@ export function parseExplainer(reply: string): Result<ExplainerContent> {
 
 const FILE_HEADER = /^diff --git a\/(.+) b\/(.+)$/;
 const NEW_PATH = /^\+\+\+ b\/(.+)$/m;
+const QUOTED_HEADER = /^(diff --git|---|\+\+\+) .*"[ab]\/.*$/gm;
+const QUOTED_PATH = /"((?:[^"\\]|\\.)*)"/g;
+const PATH_ESCAPE = /\\(?:([0-7]{3})|(.))/g;
 const DELETED_FILE = /^deleted file mode/m;
 const ADDED_FILE = /^new file mode/m;
 
 const FILE_OR_SECTION = /^(?=diff --git |### Pull request #|### Part \d)/m;
 const LAYER_HEADER = /^### Pull request #(\d+)/;
 const PART_HEADER = /^### Part (\d+)/;
+
+function unquotePath(quoted: string): string {
+  const percentEncoded = quoted
+    .replace(/%/g, '%25')
+    .replace(PATH_ESCAPE, (_, octal?: string, char?: string) =>
+      octal
+        ? `%${parseInt(octal, 8).toString(16).padStart(2, '0')}`
+        : (char ?? ''),
+    );
+  try {
+    return decodeURIComponent(percentEncoded);
+  } catch {
+    return quoted;
+  }
+}
+
+function withPlainPaths(patch: string): string {
+  return patch.replace(QUOTED_HEADER, (header) =>
+    header.replace(QUOTED_PATH, (_, path: string) => unquotePath(path)),
+  );
+}
 
 function filePatch(
   patch: string,
@@ -408,7 +432,7 @@ export function changedFiles(patch: string): FilePatch[] {
   let pr: number | null = null;
   let partNumber: number | null = null;
   const files: FilePatch[] = [];
-  for (const part of patch.split(FILE_OR_SECTION)) {
+  for (const part of withPlainPaths(patch).split(FILE_OR_SECTION)) {
     const layer = LAYER_HEADER.exec(part);
     const missionPart = PART_HEADER.exec(part);
     if (layer) pr = Number(layer[1]);
@@ -423,8 +447,9 @@ export function fileChangeOf(
   file: FilePatch,
   patch: string = file.patch,
 ): FileChange {
+  const rows = parseUnifiedDiff(patch);
   const count = (type: DiffRow['type']) =>
-    parseUnifiedDiff(patch).filter((row) => row.type === type).length;
+    rows.filter((row) => row.type === type).length;
   const added = ADDED_FILE.test(file.patch);
   const status: FileStatus = file.deleted ? 'D' : added ? 'A' : 'M';
   return {

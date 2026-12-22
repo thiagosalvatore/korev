@@ -2282,8 +2282,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     listIssues: (repoId, query) =>
       listIssues(deps.run, deps.env, ctx.repo(repoId).path, query),
     pullRequestInbox,
-    pullRequest: (repoId, prNumber) =>
-      readPullRequest(deps.run, deps.env, ctx.repo(repoId), prNumber),
+    pullRequest: (repoId, prNumber) => readPullRequest(ctx, repoId, prNumber),
     reviewPullRequest,
     async setBaseBranch(workspaceId, branch) {
       const workspace = ctx.workspace(workspaceId);

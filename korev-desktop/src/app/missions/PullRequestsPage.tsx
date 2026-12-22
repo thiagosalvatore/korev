@@ -52,7 +52,10 @@ export function byMission(
   const groups = new Map<string, MissionPrs>();
   for (const pr of prs) {
     const workspace = workspaceOfPr(state, pr.url);
-    const mission = workspace && findMission(missions, workspace.id);
+    const mission =
+      workspace && !workspace.archivedAt
+        ? findMission(missions, workspace.id)
+        : undefined;
     const key = mission?.id ?? pr.url;
     const group = groups.get(key) ?? { mission, prs: [] };
     groups.set(key, { mission, prs: [...group.prs, pr] });
@@ -64,10 +67,11 @@ function reviewStatus(state: AppState, pr: InboxPullRequest): InboxStatus {
   const review = reviewChatOf(state, pr.url);
   if (review && state.runningSessions.includes(review.session.id))
     return { label: 'An agent is reading it', tone: 'neutral' };
+  const status = primaryStatus(pr);
+  if (status.tone !== 'success') return status;
   if (pr.reviewDecision === 'APPROVED')
     return { label: 'Approved', tone: 'success' };
-  if (pr.reviewDecision === 'CHANGES_REQUESTED')
-    return { label: 'Changes requested', tone: 'warning' };
+  if (review?.error) return { label: 'The agent failed', tone: 'danger' };
   return {
     label: review ? 'An agent read it' : 'Needs your review',
     tone: 'neutral',

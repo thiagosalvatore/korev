@@ -302,6 +302,7 @@ export interface PullRequestDetails {
   headRefName: string;
   baseRefName: string;
   patch: string;
+  patchError: string | null;
 }
 
 export const INBOX_GROUPS: {

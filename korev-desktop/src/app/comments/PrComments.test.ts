@@ -15,4 +15,12 @@ describe('readableBody', () => {
       'use a < b and `Array<string>`',
     );
   });
+
+  it('keeps tags in code, and links to images', () => {
+    expect(
+      readableBody(
+        'Use `<ul>`, not <b>`<table>`</b> <img src="https://x/a.png" width="9">',
+      ),
+    ).toBe('Use `<ul>`, not `<table>` [Image](https://x/a.png)');
+  });
 });
