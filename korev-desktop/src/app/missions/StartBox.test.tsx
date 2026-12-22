@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -9,8 +10,14 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState } from '../../shared/model';
 import { Toaster } from '../ui/toast';
-import { getUi, resetUiForTests, setUi, type MissionRoute } from '../ui-store';
-import { StartBox } from './StartBox';
+import {
+  getUi,
+  resetUiForTests,
+  setUi,
+  useUi,
+  type MissionRoute,
+} from '../ui-store';
+import { HomePage } from './HomePage';
 
 const ISSUE = {
   number: 415,
@@ -62,13 +69,25 @@ afterEach(() => {
   call.mockClear();
 });
 
-function show(start: Partial<Extract<MissionRoute, { kind: 'home' }>> = {}) {
-  render(
+function Home() {
+  const page = useUi((ui) => ui.missionPage);
+  return (
     <>
-      <StartBox state={state} start={{ kind: 'home', ...start }} />
+      {page.kind === 'home' ? (
+        <HomePage state={state} missions={[]} start={page} />
+      ) : null}
       <Toaster />
-    </>,
+    </>
   );
+}
+
+function open(start: Partial<Extract<MissionRoute, { kind: 'home' }>>) {
+  setUi({ missionPage: { kind: 'home', ...start } });
+}
+
+function show(start: Partial<Extract<MissionRoute, { kind: 'home' }>> = {}) {
+  open(start);
+  render(<Home />);
 }
 
 function message() {
@@ -208,5 +227,49 @@ describe('StartBox', () => {
     expect(message().value).toBe('Finish it');
     expect(argsOf('queueUnattended')).toBeUndefined();
     expect(argsOf('createWorkspaces')).toBeUndefined();
+  });
+
+  it('keeps your choices when Home opens again, and takes new ones it is given', () => {
+    show();
+    addFromMenu('Work without asking me');
+    act(() => open({}));
+    expect(screen.getByText('Works alone')).toBeTruthy();
+
+    act(() => open({ repoIds: ['api'] }));
+    expect(screen.queryByText('Works alone')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Repositories' }).textContent,
+    ).toBe('acme-api');
+    expect(getUi().missionPage).toEqual({ kind: 'home' });
+  });
+
+  it('ignores a repository that is gone', async () => {
+    show({ repoIds: ['removed'] });
+    send('Add a note');
+    await waitFor(() => expect(message().value).toBe('Add a note'));
+    expect(argsOf('createWorkspaces')).toBeUndefined();
+  });
+
+  it('keeps "No repository" when you confirm it with Enter', () => {
+    show({ mode: 'ask' });
+    fireEvent.click(screen.getByRole('button', { name: 'Repositories' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /acme-web/ }));
+    fireEvent.keyDown(
+      screen.getByRole('textbox', { name: 'Search repositories' }),
+      { key: 'Enter' },
+    );
+    expect(
+      screen.getByRole('button', { name: 'Repositories' }).textContent,
+    ).toBe('No repository');
+  });
+
+  it('gives the text back when Korev cannot start the work', async () => {
+    show();
+    call.mockImplementationOnce(async () => {
+      throw new Error('The disk is full');
+    });
+    send('Add a note');
+    await screen.findByText('Could not send: The disk is full');
+    expect(message().value).toBe('Add a note');
   });
 });

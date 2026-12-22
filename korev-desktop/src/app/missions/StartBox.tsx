@@ -95,7 +95,7 @@ export function StartBox({
   start: Extract<MissionRoute, { kind: 'home' }>;
 }) {
   const [mode, setMode] = useState<StartMode>(start.mode ?? 'build');
-  const [repoIds, setRepoIds] = useState(() =>
+  const [chosenRepoIds, setRepoIds] = useState(() =>
     firstRepoIds(state, start.repoIds),
   );
   const [team, setTeam] = useState<string | null>(null);
@@ -112,6 +112,9 @@ export function StartBox({
   useDismiss(root, picking !== null, closePicker);
 
   const building = mode === 'build';
+  const repoIds = state.repos
+    .map((repo) => repo.id)
+    .filter((id) => chosenRepoIds.includes(id));
   const acrossRepos = repoIds.length > 1;
   const onlyRepoId = repoIds.length === 1 ? repoIds[0] : null;
   const plansFirst = building && !worksAlone && (planMode || acrossRepos);

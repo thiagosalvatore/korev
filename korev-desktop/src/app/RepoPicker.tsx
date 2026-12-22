@@ -42,7 +42,8 @@ export function RepoPicker({
   }
 
   function proceed() {
-    if (!selected.length && visible[active]) toggle(visible[active].repo.id);
+    if (!picked.length && !emptyLabel && visible[active])
+      toggle(visible[active].repo.id);
     close();
     focusComposer();
   }
