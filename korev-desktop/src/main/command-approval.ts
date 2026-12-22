@@ -414,6 +414,33 @@ export function approveTypedCommands(
   if (commands.length) approve(ctx, repoId, commands);
 }
 
+export function rememberCopied(
+  ctx: Context,
+  repoId: string | null,
+  commands: string[],
+) {
+  const { ids } = approvedIn(ctx, repoId ?? '');
+  const copied = commands.map(idOf).filter((id) => !ids.includes(id));
+  const { state } = ctx.store;
+  state.copiedCommands = [
+    ...new Set([...(state.copiedCommands ?? []), ...copied]),
+  ];
+  ctx.store.save();
+}
+
+export function approveYourCommands(
+  ctx: Context,
+  repoId: string,
+  commands: { name: string; value: string }[],
+) {
+  const copied = ctx.store.state.copiedCommands ?? [];
+  approveTypedCommands(
+    ctx,
+    repoId,
+    commands.filter(({ value }) => !copied.includes(idOf(value.trim()))),
+  );
+}
+
 export function forgetApprovals(ctx: Context, repoId: string) {
   delete ctx.store.state.approvedCommands?.[repoId];
 }

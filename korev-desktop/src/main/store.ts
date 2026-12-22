@@ -52,6 +52,7 @@ export interface PersistedState {
   unattendedQueue: UnattendedTask[];
   settings: Settings;
   approvedCommands?: Record<string, ApprovedCommands>;
+  copiedCommands?: string[];
 }
 
 type AutomationBeforeSchedules = Automation & { intervalMinutes?: number };
@@ -203,6 +204,7 @@ function sanitize(raw: unknown, home: string): PersistedState {
       : [],
     settings,
     approvedCommands: value.approvedCommands,
+    copiedCommands: value.copiedCommands,
   };
 }
 

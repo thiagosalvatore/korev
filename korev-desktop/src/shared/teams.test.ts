@@ -5,7 +5,10 @@ import type { Table } from './repo-settings';
 import { defaultSettings } from './settings-registry';
 import {
   autoTeam,
+  copyOfTeam,
+  countChanges,
   lineOfKey,
+  loadout,
   soloTeam,
   stepsFor,
   teamFromTable,
@@ -140,8 +143,70 @@ describe('built-in teams', () => {
     });
   });
 
-  it('never adds agents to One agent', () => {
-    expect(soloTeam(settings)).toMatchObject({ addAgents: 'never', roles: [] });
+  it('gives Auto the choices you made for it, but not One agent', () => {
+    const builder = {
+      agent: 'claude' as const,
+      model: 'haiku',
+      effort: 'low',
+      claudeAccount: 'work',
+    };
+    const chosen = {
+      ...settings,
+      autoTeam: { addAgents: 'freely' as const, agents: 2, cost: 5, builder },
+    };
+
+    const team = autoTeam(chosen);
+
+    expect(team).toMatchObject({
+      addAgents: 'freely',
+      limits: { agents: 2, cost: 5 },
+    });
+    const role = team.roles.find(({ id }) => id === 'builder');
+    expect(loadout(role!, chosen)).toEqual(builder);
+    expect(soloTeam(chosen)).toMatchObject({
+      addAgents: 'never',
+      roles: [],
+      limits: { cost: null },
+    });
+  });
+});
+
+describe('editing a team', () => {
+  const entry = () => {
+    const reading = read(FEATURE);
+    if (!reading.ok) throw new Error(reading.message);
+    const prompts = { '.korev/roles/reviewer.md': 'Review.' };
+    return { team: reading.value, prompts };
+  };
+
+  it('counts each thing that you changed once', () => {
+    const { team, prompts } = entry();
+    const [reviewer] = team.roles;
+    const steps = { ...team.steps, review: false };
+
+    expect(countChanges(entry(), { team, prompts: {} })).toBe(0);
+    expect(
+      countChanges(entry(), {
+        team: { ...team, steps, roles: [{ ...reviewer, model: 'x' }] },
+        prompts: { '.korev/roles/reviewer.md': 'Read.' },
+      }),
+    ).toBe(3);
+    expect(
+      countChanges(entry(), { team: { ...team, roles: [] }, prompts }),
+    ).toBe(1);
+    const checks = [...team.checks, ...team.checks];
+    expect(countChanges(entry(), { team: { ...team, checks }, prompts })).toBe(
+      1,
+    );
+  });
+
+  it('puts the prompts in the copy, because a copy has no prompt files', () => {
+    const { team, prompts } = entry();
+    const copy = copyOfTeam(team, 'Mine', prompts);
+    expect(copy).toMatchObject({
+      name: 'Mine',
+      roles: [{ prompt: 'Review.' }],
+    });
   });
 });
 
