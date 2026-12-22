@@ -741,6 +741,7 @@ export interface WorkflowState {
   checkFixes?: number;
   unchecked?: boolean;
   goalTurns?: number;
+  opens?: 'draft' | 'ready';
 }
 
 export const MAX_REVIEW_ROUNDS = 2;

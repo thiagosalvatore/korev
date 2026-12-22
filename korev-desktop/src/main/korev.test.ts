@@ -31,7 +31,7 @@ import {
   type Workspace,
   type WorkspaceSource,
 } from '../shared/model';
-import { DEFAULT_AUTO_TEAM } from '../shared/teams';
+import { autoTeam, DEFAULT_AUTO_TEAM } from '../shared/teams';
 import { AUTOMATION_TICK_MS } from './automations';
 import {
   createKorev,
@@ -1289,6 +1289,55 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       ok: true,
       value: 'merged',
     });
+  });
+
+  async function approval() {
+    return (await korev.api.getState()).commandApprovals?.[0];
+  }
+
+  async function answerApproval(allow: boolean) {
+    await waitFor(async () => Boolean(await approval()));
+    const { repoId, commands } = (await approval())!;
+    await korev.api.answerCommands(
+      repoId,
+      commands.map(({ id }) => id),
+      allow,
+    );
+    return commands;
+  }
+
+  it('merges nothing when a check before the merge fails', async () => {
+    await addRepo();
+    git(repoPath, 'branch', 'dev/one');
+    const headRefOid = git(repoPath, 'rev-parse', 'dev/one');
+    const url = fakePr(8, 'OPEN', new Date().toISOString(), 'dev/one');
+    Object.assign(prsByUrl[url], { mergeable: 'MERGEABLE', headRefOid });
+    const created = await workspaceWithPrs(url);
+    const state = await korev.api.getState();
+    const workspace = state.workspaces.find(({ id }) => id === created.id)!;
+    const team = autoTeam(state.settings);
+    const size = { name: 'size', when: 'before-merge' } as const;
+    workspace.teamCopy = { ...team, checks: [{ ...size, run: 'exit 1' }] };
+
+    const refused = korev.api.mergePr(workspace.id, 8);
+    await answerApproval(true);
+    const single = await refused;
+    expect(single.ok || single.message).toContain('this failed: exit 1');
+    const { ready } = mergePlan(state, missions(state)[0]);
+    expect(await korev.api.mergeMission(workspace.id, ready)).toMatchObject({
+      ok: true,
+    });
+    await waitFor(async () => Boolean(workspace.merge?.stoppedAt));
+    expect(workspace.merge?.error).toContain('this failed: exit 1');
+    expect(ghMerges).toEqual([]);
+
+    workspace.teamCopy = { ...team, checks: [{ ...size, run: 'true' }] };
+    const merged = korev.api.mergePr(workspace.id, 8);
+    await answerApproval(true);
+    expect((await merged).ok).toBe(true);
+    expect(ghMerges).toEqual([
+      ['pr', 'merge', '8', '--squash', '--match-head-commit', headRefOid],
+    ]);
   });
 
   async function workspaceWithUnlinkedStack(lowerState: string) {
@@ -5643,21 +5692,6 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     async function writeRepoSettings(toml: string) {
       await mkdir(path.join(repoPath, '.korev'), { recursive: true });
       await writeFile(path.join(repoPath, '.korev', 'settings.toml'), toml);
-    }
-
-    async function approval() {
-      return (await korev.api.getState()).commandApprovals?.[0];
-    }
-
-    async function answerApproval(allow: boolean) {
-      await waitFor(async () => Boolean(await approval()));
-      const { repoId, commands } = (await approval())!;
-      await korev.api.answerCommands(
-        repoId,
-        commands.map(({ id }) => id),
-        allow,
-      );
-      return commands;
     }
 
     const started = () => spawned.map(({ args }) => args.at(-1));

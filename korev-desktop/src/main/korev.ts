@@ -124,6 +124,7 @@ import {
   originGithubUrl,
   originOwner,
   repoRoot,
+  whyOtherCode,
 } from './git';
 import {
   createPrPrompt,
@@ -961,7 +962,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     retarget: (workspace, pr, base) =>
       retargetPr(deps.run, deps.env, repoPath(workspace), pr.number, base),
     merge: (workspace, pr) =>
-      mergePr(deps.run, deps.env, repoPath(workspace), pr, pr.headRefOid),
+      afterChecks(workspace, pr, () =>
+        mergePr(deps.run, deps.env, repoPath(workspace), pr, pr.headRefOid),
+      ),
     isBusy: (workspace) =>
       hasRunningSession(workspace) ||
       (workspace.workflow?.stage ?? 'idle') !== 'idle',
@@ -993,6 +996,19 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   });
   missionMerges.interruptAll();
 
+  function checkedCommit(workspace: Workspace, pr: PrStatus) {
+    return missionTeam(store.state, workspace.id) ? pr.headRefOid : undefined;
+  }
+
+  async function afterChecks(
+    workspace: Workspace,
+    pr: PrStatus,
+    merge: () => Promise<string | null>,
+  ): Promise<string | null> {
+    askAgain(ctx, workspace.repoId);
+    return (await workflow.checkBeforeMerge(workspace.id, pr)) ?? merge();
+  }
+
   async function mergeInto(
     workspace: Workspace,
     pr: PrStatus,
@@ -1001,7 +1017,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const target = await mergeTarget(workspace, pr);
     if (!target.ok) return target.message;
     if (target.value === pr.baseRefName)
-      return mergePr(deps.run, deps.env, cwd, pr);
+      return mergePr(deps.run, deps.env, cwd, pr, checkedCommit(workspace, pr));
     const refused = await retargetPr(
       deps.run,
       deps.env,
@@ -1597,6 +1613,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         (files) => files.length > 0,
         () => true,
       ),
+    whyOtherCode: (workspace, pr) => whyOtherCode(git, workspace.path, pr),
     taskChecked: (workspace, problem) =>
       orchestration.taskChecked(workspace.id, problem),
   });
@@ -2622,7 +2639,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const workspace = workspacePath(workspaceId);
       const pr = trackedPr(workspaceId, prNumber);
       if (!pr) return fail(`Pull request #${prNumber} is not tracked here`);
-      const problem = await mergeInto(workspace, pr);
+      const problem = await afterChecks(workspace, pr, () =>
+        mergeInto(workspace, pr),
+      );
       const refreshed = await refreshPrs(workspaceId);
       if (problem) return fail(problem);
       const now = refreshed.find((entry) => entry.url === pr.url);
@@ -2635,6 +2654,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     async createPr(workspaceId, sessionId) {
       const workspace = ctx.workspace(workspaceId);
+      askAgain(ctx, workspace.repoId);
+      const checked = await workflow.createPr(workspaceId, sessionId);
+      if (checked) return checked;
       return sendToActiveSession(
         workspaceId,
         sessionId,

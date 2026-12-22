@@ -38,6 +38,8 @@ function failing(output = 'FAIL'): ChecksResult {
   return { kind: 'failed', failures: [{ command: UNIT_TESTS.run, output }] };
 }
 
+const E2E = { name: 'e2e', run: 'npm run e2e', when: 'before-pr' } as const;
+
 const GOAL_DONE = 'Done.\n```korev-goal\n{"done": true}\n```';
 
 function turn(overrides: Partial<TurnOutcome> = {}): TurnOutcome {
@@ -107,6 +109,7 @@ function setup() {
       output: vi.fn(async () => 'saved output'),
     },
     hasChanges: vi.fn(async () => true),
+    whyOtherCode: vi.fn(async (): Promise<string | null> => null),
     taskChecked: vi.fn(
       async (_workspace: Workspace, problem: string | null) => {
         for (const task of state.runs.flatMap((run) => run.tasks))
@@ -138,6 +141,7 @@ function setup() {
     running,
     workflow,
     finishTurn,
+    settled,
     reviewId,
     checkResults,
   };
@@ -589,6 +593,141 @@ describe('a mission with a team', () => {
     expect(t.workspace.workflow?.reason).toMatchObject({
       code: 'check-blocked',
       detail: 'You did not allow it',
+    });
+  });
+
+  describe('before the pull request', () => {
+    function setupPr() {
+      const t = setupTeam();
+      t.config.checks = [UNIT_TESTS, E2E];
+      return t;
+    }
+    const ranChecks = (t: ReturnType<typeof setup>) =>
+      t.host.checks.run.mock.calls.map((call) => (call as unknown[])[1]);
+
+    it('asks for the pull request after its checks pass', async () => {
+      const t = setupPr();
+      expect(await t.workflow.createPr('ws', 'builder')).toEqual(OK);
+      await t.settled();
+      expect(ranChecks(t)).toEqual([[E2E]]);
+      expect(t.sent).toHaveLength(1);
+      expect(t.sent[0].text).toContain('pull request');
+      expect(t.workspace.workflow).toMatchObject({ stage: 'idle' });
+    });
+
+    it('lets the agent fix a failure, and checks all of it again', async () => {
+      const t = setupPr();
+      t.checkResults.push(failing('e2e is red'));
+      await t.workflow.createPr('ws', 'builder');
+      await t.settled();
+      expect(t.sent[0].text).toContain('e2e is red');
+      await t.finishTurn('builder', turn());
+      expect(ranChecks(t)).toEqual([[E2E], [UNIT_TESTS, E2E]]);
+      expect(t.sent).toHaveLength(2);
+      expect(t.sent[1].text).toContain('pull request');
+    });
+
+    it('asks for no pull request after you write to the agent', async () => {
+      const t = setupPr();
+      t.checkResults.push(failing());
+      await t.workflow.createPr('ws', 'builder');
+      await t.settled();
+      t.workflow.userSent('builder');
+      await t.finishTurn('builder', turn());
+      expect(ranChecks(t)).toEqual([[E2E], [UNIT_TESTS]]);
+      expect(t.sent).toHaveLength(1);
+    });
+
+    it('leaves it to the caller when there is nothing to check, and waits for a busy agent', async () => {
+      const t = setupPr();
+      t.running.add('builder');
+      expect(await t.workflow.createPr('ws', 'builder')).toMatchObject({
+        ok: false,
+      });
+      t.config.checks = [UNIT_TESTS];
+      expect(await t.workflow.createPr('ws', 'builder')).toBeNull();
+    });
+
+    it('keeps the review result, and never asks the reviewer for the pull request', async () => {
+      const t = setupPr();
+      t.workspace.sessions.push(chat('review-1'));
+      t.workspace.workflow = {
+        stage: 'idle',
+        round: 2,
+        builderSessionId: 'builder',
+        reviewSessionId: 'review-1',
+        reason: { code: 'findings-left', detail: '2' },
+        paused: false,
+        armed: false,
+      };
+      await t.workflow.createPr('ws', 'review-1');
+      await t.settled();
+      expect(t.sent.map(({ sessionId }) => sessionId)).toEqual(['builder']);
+      expect(t.workspace.workflow.reason).toMatchObject({
+        code: 'findings-left',
+        seen: true,
+      });
+    });
+
+    it('runs a failed check again after you send it back', async () => {
+      const t = setupPr();
+      t.workspace.checkRuns = [
+        { id: 'run-1', command: E2E.run, when: E2E.when, state: 'failed' },
+      ] as Workspace['checkRuns'];
+      expect(await t.workflow.sendFailedChecks('ws')).toEqual(OK);
+      await t.settled();
+      await t.finishTurn('builder', turn());
+      expect(ranChecks(t)).toEqual([[UNIT_TESTS, E2E]]);
+      expect(t.sent.at(-1)?.text).toContain('pull request');
+    });
+
+    it('runs them before the draft of an unattended workspace', async () => {
+      const t = setupPr();
+      t.workspace.unattended = true;
+      await t.finishTurn('builder', turn());
+      expect(ranChecks(t)).toEqual([[UNIT_TESTS], [E2E]]);
+      expect(t.workspace.workflow?.stage).toBe('opening-pr');
+      expect(t.sent.at(-1)?.text).toContain('draft');
+    });
+  });
+
+  describe('before the merge', () => {
+    const size = { ...E2E, name: 'size', when: 'before-merge' } as const;
+    const pr = { number: 7, headRefName: 'yen', headRefOid: 'abc' };
+    const setupMerge = () => setupTeam((team) => ({ ...team, checks: [size] }));
+
+    it('stops the merge when a check fails or the agent works', async () => {
+      const t = setupMerge();
+      t.checkResults.push(failing());
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain('npm test');
+      expect(t.host.checks.run).toHaveBeenCalledWith(t.workspace, [size]);
+      expect(t.sent).toEqual([]);
+      expect(t.workspace.workflow?.stage).toBe('idle');
+
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toBeNull();
+      t.running.add('builder');
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain(
+        'still working',
+      );
+    });
+
+    it('runs nothing when the workspace has other code than the pull request', async () => {
+      const t = setupMerge();
+      t.host.whyOtherCode.mockResolvedValueOnce('Push your commits first');
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toBe(
+        'Push your commits first',
+      );
+      expect(t.host.checks.run).not.toHaveBeenCalled();
+    });
+
+    it('leaves the checks alone that replaced its own', async () => {
+      const t = setupMerge();
+      t.host.checks.run.mockImplementationOnce(async () => {
+        t.workspace.workflow!.stage = 'checking';
+        return { kind: 'cancelled' };
+      });
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain('stopped');
+      expect(t.workspace.workflow?.stage).toBe('checking');
     });
   });
 
