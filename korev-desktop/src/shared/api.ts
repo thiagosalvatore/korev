@@ -62,7 +62,7 @@ export interface KorevApi {
   addRepo(): Promise<Result<Repo | null>>;
   cloneRepo(url: string): Promise<Result<Repo>>;
   importFromConductor(): Promise<{ repos: number; settings: number }>;
-  chooseNotificationSound(): Promise<void>;
+  chooseNotificationSound(): Promise<boolean>;
   removeRepo(repoId: string): Promise<void>;
   updateRepo(repoId: string, patch: { defaultBranch?: string }): Promise<void>;
   saveRepoSettings(

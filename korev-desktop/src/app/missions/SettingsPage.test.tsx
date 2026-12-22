@@ -4,10 +4,19 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLAUDE_MODELS, type AppState } from '../../shared/model';
+import {
+  CLAUDE_MODELS,
+  EMPTY_SCRIPTS,
+  type AppState,
+  type ModelSetting,
+  type Repo,
+  type Settings,
+} from '../../shared/model';
+import { resolveRepoConfig } from '../../main/repo-config';
 import { defaultSettings } from '../../shared/settings-registry';
 import { openSettings } from '../actions';
 import { getUi, resetUiForTests, setUi, useUi } from '../ui-store';
@@ -64,7 +73,91 @@ afterEach(() => {
   resetUiForTests();
 });
 
+function withSettings(settings: Partial<Settings>): AppState {
+  return { ...STATE, settings: { ...STATE.settings, ...settings } };
+}
+
+const saved = (patch: Partial<Settings>) =>
+  expect(window.korev.call).toHaveBeenCalledWith('updateSettings', [patch]);
+
+const labels = (select: HTMLElement) =>
+  within(select)
+    .getAllByRole('option')
+    .map((option) => option.textContent);
+
 describe('Settings in the new UI', () => {
+  it('has one menu for the sound', () => {
+    renderSettings(
+      'general',
+      withSettings({ notificationSoundFile: '/Music/ding.mp3' }),
+    );
+    const sound = screen.getByLabelText('Sound') as HTMLSelectElement;
+
+    expect(labels(sound)).toEqual([
+      'Glass',
+      'ding.mp3',
+      'Off',
+      'Choose a file…',
+    ]);
+    expect(sound.selectedOptions[0].textContent).toBe('ding.mp3');
+    fireEvent.change(sound, { target: { value: 'off' } });
+    saved({ notificationSound: false });
+    fireEvent.change(sound, { target: { value: 'glass' } });
+    saved({ notificationSound: true, notificationSoundFile: '' });
+  });
+
+  it('turns the sound on when you choose a file, not when you cancel', async () => {
+    renderSettings('general', withSettings({ notificationSound: false }));
+    const chooseFile = async (chosen: boolean) => {
+      vi.mocked(window.korev.call).mockResolvedValue(chosen);
+      await act(async () =>
+        fireEvent.change(screen.getByLabelText('Sound'), {
+          target: { value: 'choose' },
+        }),
+      );
+    };
+
+    await chooseFile(false);
+    expect(window.korev.call).not.toHaveBeenCalledWith(
+      'updateSettings',
+      expect.anything(),
+    );
+
+    await chooseFile(true);
+    saved({ notificationSound: true });
+  });
+
+  it('has one model for reviews and explanations', () => {
+    const explainModel: ModelSetting = {
+      agent: 'claude',
+      model: CLAUDE_MODELS[0].id,
+      effort: 'high',
+    };
+    renderSettings('pull-requests', withSettings({ explainModel }));
+    const model = screen.getByLabelText(
+      'Model for reviews and explanations',
+    ) as HTMLSelectElement;
+
+    expect(model.value).toBe(`claude:${explainModel.model}`);
+    fireEvent.change(model, { target: { value: '' } });
+
+    saved({ reviewModel: null, explainModel: null });
+  });
+
+  it('imports from Conductor where you add a repository', () => {
+    vi.mocked(window.korev.call).mockResolvedValue({ repos: 1, settings: 0 });
+    renderSettings('repositories');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add repository' }));
+    fireEvent.click(
+      screen.getByRole('menuitem', {
+        name: 'Import repositories and settings from Conductor',
+      }),
+    );
+
+    expect(window.korev.call).toHaveBeenCalledWith('importFromConductor', []);
+  });
+
   it('goes from page to page, and back to where you came from', () => {
     setUi({ missionPage: { kind: 'mission', id: 'm1' } });
     renderSettings('general');
@@ -129,6 +222,37 @@ describe('Settings in the new UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All repositories' }));
     expect(title()).toBe('Repositories');
   });
+
+  it.each([
+    [null, 0],
+    [true, 1],
+  ])(
+    'shows the agent review of a repository only when it has its own (%s)',
+    async (agentReview, rows) => {
+      const repo = {
+        ...REPOS[0],
+        scripts: EMPTY_SCRIPTS,
+        ...(agentReview === null ? {} : { agentReview }),
+      } as Repo;
+      vi.mocked(window.korev.call).mockResolvedValue(
+        resolveRepoConfig(
+          repo,
+          {
+            sharedToml: null,
+            localToml: null,
+            conductorSharedToml: null,
+            conductorLocalToml: null,
+          },
+          STATE.settings,
+        ),
+      );
+      renderSettings('repo:web', { ...STATE, repos: [repo] });
+
+      await screen.findByLabelText('Setup command');
+
+      expect(screen.queryAllByText('Review every change')).toHaveLength(rows);
+    },
+  );
 
   it('shows the list when the repository is gone', () => {
     renderSettings('repo:removed');
