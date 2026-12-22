@@ -53,6 +53,7 @@ import type {
   Workspace,
   WorkspaceFolder,
 } from './model';
+import type { CostLimitAnswer } from './mission-cost';
 import type { Explainer, ExplainerOpened, ExplainerTarget } from './explainer';
 import type { NewWorkspaceLink } from './korev-link';
 import type {
@@ -186,6 +187,10 @@ export interface KorevApi {
   restoreMission(workspaceIds: string[]): Promise<Result>;
   pauseMission(workspaceId: string): Promise<Result>;
   resumeMission(workspaceId: string): Promise<Result>;
+  answerCostLimit(
+    workspaceId: string,
+    answer: CostLimitAnswer,
+  ): Promise<Result>;
   retryWorkspace(workspaceId: string): Promise<Result>;
   restoreWorkspace(workspaceId: string): Promise<Result>;
   deleteWorkspace(workspaceId: string): Promise<void>;
@@ -354,6 +359,7 @@ export const REMOTE_METHODS = [
   'restoreMission',
   'pauseMission',
   'resumeMission',
+  'answerCostLimit',
   'retryWorkspace',
   'restoreWorkspace',
   'deleteWorkspace',

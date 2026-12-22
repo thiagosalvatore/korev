@@ -10,6 +10,7 @@ import { missions } from '../../../shared/missions';
 import type {
   AppState,
   MissionMerge,
+  PauseReason,
   PrStatus,
   Workspace,
 } from '../../../shared/model';
@@ -121,6 +122,25 @@ describe('MissionActions', () => {
         expect.objectContaining({ number: 92, headRefOid: 'menu-1' }),
       ],
     ]);
+  });
+
+  it('offers no next step at the cost limit, until you stop there', () => {
+    const pausedBy = (by: PauseReason, prs: (PrStatus | null)[]) =>
+      actions(
+        app(prs, {
+          pause: { by, at: '', stopped: [], waiting: [] },
+          costLimit: 1,
+        }),
+      );
+    const { rerender } = render(pausedBy('cost-limit', [null]));
+    expect(screen.queryAllByRole('button')).toEqual([]);
+
+    rerender(pausedBy('stopped-at-limit', [null]));
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Review' })).toBeTruthy();
+
+    rerender(pausedBy('stopped-at-limit', [pr(214, 'endpoint')]));
+    expect(screen.getByRole('button', { name: 'Merge' })).toBeTruthy();
   });
 
   it('keeps the list you read while the dialog is open', () => {

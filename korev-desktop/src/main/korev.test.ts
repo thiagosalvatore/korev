@@ -1831,6 +1831,82 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect((await firstTask()).status).toBe('dispatched');
   });
 
+  async function withCostLimit(workspaceId: string, cost: number) {
+    const { settings, workspaces } = await korev.api.getState();
+    const team = soloTeam(settings);
+    workspaces.find(({ id }) => id === workspaceId)!.teamCopy = {
+      ...team,
+      limits: { ...team.limits, cost },
+    };
+  }
+
+  it('asks at the cost limit, and only when a new turn wants to start', async () => {
+    const { id, sessions } = await createWorkspace();
+    await withCostLimit(id, 2);
+    windowFocused = false;
+    const chat = sessions[0].id;
+    const mission = async () => missions(await korev.api.getState())[0];
+    const lastMessage = async () =>
+      (await korev.api.transcript(chat)).findLast(
+        (item) => item.kind === 'user',
+      );
+
+    await sendAndWait(chat, 'total-cost-2.5');
+    expect(await mission()).toMatchObject({ pause: null, costLimit: 2 });
+
+    await korev.api.markRead(id);
+    await korev.api.send(chat, task('total-cost-3'));
+    await korev.api.send(chat, task('total-cost-3'));
+    expect(await lastMessage()).toMatchObject({ queued: true });
+    expect(await mission()).toMatchObject({
+      status: 'needs-you',
+      needs: [
+        { kind: 'cost-limit', text: expect.stringContaining('$2 limit') },
+      ],
+    });
+    expect(
+      notify.mock.calls.filter(([{ title }]) => title.includes('cost limit')),
+    ).toHaveLength(1);
+
+    expect((await korev.api.answerCostLimit('', 'stop')).ok).toBe(false);
+    await korev.api.answerCostLimit(id, 'stop');
+    expect(await mission()).toMatchObject({ status: 'paused', needs: [] });
+    await korev.api.resumeMission(id);
+    expect(await mission()).toMatchObject({ status: 'needs-you' });
+
+    await Promise.all([
+      korev.api.answerCostLimit(id, 'add'),
+      korev.api.answerCostLimit(id, 'add'),
+    ]);
+    await waitFor(async () => (await lastMessage())?.queued === false);
+    expect(await mission()).toMatchObject({ pause: null, costLimit: 7.5 });
+  });
+
+  it('stops the other agents when one turn reaches the cost limit', async () => {
+    const { id, sessions } = await createWorkspace();
+    await withCostLimit(id, 2);
+    await korev.api.send(sessions[0].id, task('hold-turn'));
+    const other = await korev.api.newSession(id, 'claude');
+    await sendAndWait(other.id, 'total-cost-2.5');
+
+    expect((await workspaceState(id)).workspace.pause).toMatchObject({
+      by: 'cost-limit',
+      stopped: [sessions[0].id],
+    });
+    await korev.api.answerCostLimit(id, 'stop');
+    await korev.api.resumeMission(id);
+    expect((await workspaceState(id)).workspace.pause).toMatchObject({
+      by: 'cost-limit',
+      stopped: [sessions[0].id],
+    });
+
+    await korev.api.answerCostLimit(id, 'no-limit');
+    expect(missions(await korev.api.getState())[0]).toMatchObject({
+      pause: null,
+      costLimit: null,
+    });
+  });
+
   it('gives an agent the message that it did not get before the pause', async () => {
     const workspace = await createWorkspace(task('Add a note'));
     const [session] = workspace.sessions;
@@ -4820,7 +4896,10 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
         .filter((ws) => all.includes(ws.id) && ws.archivedAt)
         .map((ws) => ws.id);
 
-    expect(await korev.api.archiveMission(all)).toMatchObject({ ok: true });
+    expect(await korev.api.archiveMission(all)).toEqual({
+      ok: true,
+      value: undefined,
+    });
     expect(await archived()).toHaveLength(3);
 
     expect(await korev.api.restoreMission(all)).toMatchObject({ ok: true });
@@ -4857,7 +4936,10 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await archived()).not.toContain(blocked.id);
 
     await rm(unsaved);
-    expect(await korev.api.archiveMission(all)).toMatchObject({ ok: true });
+    expect(await korev.api.archiveMission(all)).toEqual({
+      ok: true,
+      value: undefined,
+    });
     expect(await archived()).toHaveLength(3);
 
     expect(await korev.api.restoreMission(all)).toMatchObject({ ok: true });

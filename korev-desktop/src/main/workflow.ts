@@ -13,6 +13,7 @@ import {
   type WorkflowChat,
   type WorkflowReasonCode,
   type WorkflowStage,
+  type PauseReason,
   type WorkflowState,
   type Workspace,
 } from '../shared/model';
@@ -798,8 +799,12 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     return null;
   }
 
-  function whyBusy(workspace: Workspace): string | null {
-    if (pauseOf(workspace)) return PAUSED_MESSAGE;
+  function whyBusy(
+    workspace: Workspace,
+    allowedPause?: PauseReason,
+  ): string | null {
+    const pause = pauseOf(workspace);
+    if (pause && pause.by !== allowedPause) return PAUSED_MESSAGE;
     if (anyChatRuns(workspace)) return AGENT_WORKS;
     const { stage = 'idle' } = workspace.workflow ?? {};
     return stage === 'idle' ? null : 'Korev is still checking this change';
@@ -993,9 +998,9 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       const { checks } = checksAt(workspace, config, ['before-merge']);
       if (!checks.length || workspace.archivedAt) return null;
       const problem =
-        whyBusy(workspace) ??
+        whyBusy(workspace, 'stopped-at-limit') ??
         (await host.whyOtherCode(workspace, pr)) ??
-        whyBusy(workspace);
+        whyBusy(workspace, 'stopped-at-limit');
       if (problem) return problem;
       const workflow = (workspace.workflow ??= idleWorkflow());
       workflow.stage = 'checking';

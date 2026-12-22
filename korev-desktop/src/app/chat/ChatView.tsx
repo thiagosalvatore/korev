@@ -31,7 +31,8 @@ import { AGENT_ICONS } from '../agentIcons';
 import { api } from '../bridge';
 import { loadoutChoices, modelChoices } from '../../shared/format';
 import { toWorkspaceRelative } from '../../shared/fileRefs';
-import { missionPause } from '../../shared/missions';
+import { missionPause, missionWorkspaces } from '../../shared/missions';
+import { CostLimitBar } from '../missions/teams/CostLimit';
 import { useRepoGithubUrl, useTranscript } from '../hooks';
 import { reportFailure, toast } from '../ui/toast';
 import {
@@ -193,7 +194,7 @@ export function ChatView({
   const agent = state.agents.find((entry) => entry.agent === session.agent);
   const claudeAccount = chatClaudeAccount(session, state.settings);
   const archived = Boolean(workspace?.archivedAt);
-  const paused = workspace && missionPause(state, workspace.id) !== null;
+  const pause = workspace && missionPause(state, workspace.id);
   const chatRepoId = workspace?.repoId ?? repoId ?? null;
   const repoUrl = useRepoGithubUrl(chatRepoId);
   const wide = useUi((ui) => ui.wideChat);
@@ -387,13 +388,19 @@ export function ChatView({
                 onRespond={(response) => pending.respond(question.id, response)}
               />
             ) : null}
-            {workspace && paused ? (
-              <PausedBar workspaceId={workspace.id} />
+            {pause?.by === 'you' ? (
+              <PausedBar workspaceId={workspace!.id} />
+            ) : null}
+            {pause && pause.by !== 'you' ? (
+              <CostLimitBar
+                pause={pause}
+                workspaces={missionWorkspaces(state, workspace!.id)}
+              />
             ) : null}
             <QueuedMessages
               messages={queued}
               onSendNow={
-                paused ? undefined : (itemId) => void sendQueuedNow(itemId)
+                pause ? undefined : (itemId) => void sendQueuedNow(itemId)
               }
               onRemove={(itemId) => void removeQueued(itemId)}
             />

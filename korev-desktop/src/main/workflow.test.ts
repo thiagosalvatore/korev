@@ -830,6 +830,16 @@ describe('a mission with a team', () => {
       expect(t.workspace.workflow?.stage).toBe('checking');
     });
 
+    it('still runs when you stopped the mission at its cost limit', async () => {
+      const t = setupMerge();
+      const pause = { at: '', stopped: [], waiting: [] };
+      t.workspace.pause = { ...pause, by: 'cost-limit' };
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain('paused');
+      t.workspace.pause = { ...pause, by: 'stopped-at-limit' };
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toBeNull();
+      expect(t.host.checks.run).toHaveBeenCalledTimes(1);
+    });
+
     it('ends when the mission is paused, and does not start again by itself', async () => {
       const t = setupMerge();
       t.host.checks.run.mockImplementationOnce(async () => {

@@ -8,7 +8,7 @@ const FIRST_COST_LIMIT = 10;
 const COST_LIMIT_OFF =
   'Off. A mission runs until it is done, and you still see what it costs.';
 const COST_LIMIT_ON =
-  'When a mission costs this much, all agents pause and Korev asks you.';
+  'When a mission costs this much, all agents pause and Korev asks you. Codex and Antigravity do not report a cost, so their work does not count.';
 
 export function SectionTitle({
   title,
