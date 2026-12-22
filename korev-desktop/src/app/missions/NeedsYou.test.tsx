@@ -236,6 +236,8 @@ describe('Needs you', () => {
       }),
     );
     await within(region('Needs you')).findByText('Passkeys work now.');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
+    expect(call).toHaveBeenCalledWith('markRead', ['login']);
     fireEvent.click(screen.getByRole('button', { name: 'login' }));
     expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'login' });
   });

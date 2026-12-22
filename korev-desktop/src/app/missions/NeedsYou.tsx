@@ -18,6 +18,7 @@ import { usePendingAnswer } from '../chat/usePendingAnswer';
 import { useTranscript } from '../hooks';
 import { RunDecisions } from '../RunsPage';
 import { reportFailure } from '../ui/toast';
+import { setUi } from '../ui-store';
 import { MissionIcon } from './MissionIcon';
 import { MissionRepos } from './MissionRepos';
 import { openMission } from './navigation';
@@ -98,19 +99,21 @@ function NeedText({ text }: { text: string }) {
   return <p className="m-0 line-clamp-3 text-sm text-fg-2">{text}</p>;
 }
 
-function InterruptedTask({ need }: { need: MissionNeed }) {
-  const { runId, taskId } = need;
+function OneAction({
+  text,
+  label,
+  onClick,
+}: {
+  text: string;
+  label: string;
+  onClick(): void;
+}) {
   return (
     <div className="flex items-center gap-2">
-      <NeedText text={need.text} />
-      {runId && taskId ? (
-        <Button
-          size="sm"
-          onClick={() => api.resumeTask(runId, taskId).then(reportFailure)}
-        >
-          Resume
-        </Button>
-      ) : null}
+      <NeedText text={text} />
+      <Button size="sm" onClick={onClick}>
+        {label}
+      </Button>
     </div>
   );
 }
@@ -130,8 +133,24 @@ function NeedAnswer({
   mission,
   need,
 }: HomeItemProps & { need: MissionNeed }) {
-  if (need.taskId) return <InterruptedTask need={need} />;
-  const run = mission.runs.find(({ id }) => id === need.runId);
+  const { runId, taskId } = need;
+  if (need.kind === 'approval')
+    return (
+      <OneAction
+        text={need.text}
+        label="Review commands"
+        onClick={() => setUi({ approvalsLater: [] })}
+      />
+    );
+  if (runId && taskId)
+    return (
+      <OneAction
+        text={need.text}
+        label="Resume"
+        onClick={() => void api.resumeTask(runId, taskId).then(reportFailure)}
+      />
+    );
+  const run = mission.runs.find(({ id }) => id === runId);
   if (run) return <RunDecisions run={run} />;
   const workspace =
     mission.workspaces.find(({ id }) => id === need.workspaceId) ?? null;
@@ -185,6 +204,7 @@ export function NeedsYouItem({ state, mission }: HomeItemProps) {
   const inSeveral = mission.workspaces.length > 1;
   const nameOf = (need: MissionNeed) =>
     mission.workspaces.find(({ id }) => id === need.workspaceId);
+  const finished = mission.needs.filter(({ kind }) => kind === 'finished');
   const canShip = mission.needs.every(
     ({ kind }) => kind === 'finished' || kind === 'pull-request',
   );
@@ -205,7 +225,24 @@ export function NeedsYouItem({ state, mission }: HomeItemProps) {
           </Fragment>
         );
       })}
-      {canShip ? <MissionActions state={state} mission={mission} /> : null}
+      <div className="flex items-center gap-1.5 empty:hidden">
+        {canShip ? <MissionActions state={state} mission={mission} /> : null}
+        {finished.length ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void Promise.all(
+                finished.map(
+                  ({ workspaceId }) => workspaceId && api.markRead(workspaceId),
+                ),
+              )
+            }
+          >
+            Mark as read
+          </Button>
+        ) : null}
+      </div>
     </MissionItem>
   );
 }
