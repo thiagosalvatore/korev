@@ -3,7 +3,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fakeGithub, type FakePr } from './fake-gh';
-import { appState, createRepo, git, launch, openNewUi } from './helpers';
+import {
+  closeApp,
+  appState,
+  createRepo,
+  git,
+  launch,
+  openNewUi,
+} from './helpers';
 import {
   CALL_TIMEOUT_MS,
   snapEverySize,
@@ -149,7 +156,7 @@ test('lists pull requests, and reviews the change of a teammate without a worksp
       }),
     ]);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

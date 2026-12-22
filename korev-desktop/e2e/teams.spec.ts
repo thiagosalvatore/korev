@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { KorevBridge } from '../src/shared/api';
 import {
   appState,
+  closeApp,
   createRepo,
   launch,
   openNewUi,
@@ -155,7 +156,7 @@ test('makes a team, starts a mission with it, and shows a wrong file', async () 
       lead: { prompt: 'Write short sentences.' },
     });
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

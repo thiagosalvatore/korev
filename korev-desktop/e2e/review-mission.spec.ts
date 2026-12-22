@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   appState,
+  closeApp,
   createRepo,
   launch,
   openNewUi,
@@ -86,7 +87,7 @@ test('reviews a mission by file and by step, and sends comments to the right age
     await window.getByRole('button', { name: /^I understand/ }).click();
     await expect(steps).toContainText('1 of');
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

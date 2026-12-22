@@ -74,7 +74,7 @@ case "$message" in
     korev worker start --task t2 > .context/t2-start 2>&1
     korev worker start --task t1 > .context/t1-start 2>&1
     ;;
-  *make-lanes*"lane of the plan below"*)
+  *"lane of the plan below"*)
     echo "written by the fake agent" > agent-note.txt
     ;;
   *make-lanes*)

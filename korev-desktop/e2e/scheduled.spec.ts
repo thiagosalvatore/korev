@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   appState,
+  closeApp,
   createRepo,
   launch,
   openNewUi,
@@ -67,7 +68,7 @@ test('schedules a mission, runs it now, and changes and deletes the schedule', a
     await dialog.getByRole('button', { name: 'Delete it' }).click();
     await expect(row).toBeHidden();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

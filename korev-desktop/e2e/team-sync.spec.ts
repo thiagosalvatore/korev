@@ -9,7 +9,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createRepo, launch, openNewUi, snap } from './helpers';
+import { closeApp, createRepo, launch, openNewUi, snap } from './helpers';
 
 test.setTimeout(120_000);
 
@@ -80,7 +80,7 @@ test('syncs personal teams with GitHub, and asks when both sides changed', async
       team('Night shift'),
     );
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

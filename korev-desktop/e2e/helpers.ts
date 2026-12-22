@@ -218,3 +218,12 @@ export async function openNewUi(window: Page) {
   await search.fill('Try the new Korev');
   await search.press('Enter');
 }
+
+// Quitting keeps Korev alive in the background while an agent works.
+export async function closeApp(app: ElectronApplication) {
+  const closed = app.waitForEvent('close');
+  await app
+    .evaluate(({ app: electronApp }) => electronApp.exit())
+    .catch(() => undefined);
+  await closed;
+}

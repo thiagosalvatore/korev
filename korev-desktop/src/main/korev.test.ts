@@ -4914,13 +4914,11 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     const lanes = (await korev.api.getState()).workspaces.filter(
       (ws) => ws.id !== coordinator.id,
     );
-    for (const lane of lanes)
-      await waitFor(
-        async () => (await userMessages(lane.sessions[0].id)).length === 2,
-      );
-    await waitFor(
-      async () => (await korev.api.getState()).runningSessions.length === 0,
-    );
+    await waitFor(async () => {
+      const { runtime, runningSessions } = await korev.api.getState();
+      const finished = lanes.every(({ id }) => runtime[id].lastTurn);
+      return finished && runningSessions.length === 0;
+    });
     return { coordinator, lanes };
   }
 
