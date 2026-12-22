@@ -157,6 +157,23 @@ describe('the checks of a repository', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('ENOENT');
   });
 
+  it('removes a check that you remove as soon as it shows', async () => {
+    serve([TESTS]);
+    const button = () => screen.queryByRole('button', { name: 'Remove tests' });
+    const leftAfterClick = new Promise((resolve) => {
+      const watcher = new MutationObserver(() => {
+        const remove = button();
+        if (!remove) return;
+        watcher.disconnect();
+        fireEvent.click(remove);
+        resolve(button());
+      });
+      watcher.observe(document.body, { childList: true, subtree: true });
+    });
+    render(<RepoChecks repo={REPO} />);
+    expect(await leftAfterClick).toBeNull();
+  });
+
   it('changes and removes checks in the file they come from', async () => {
     serve([TESTS, LINT], 'settings.toml');
     render(<RepoChecks repo={REPO} />);
