@@ -1,3 +1,4 @@
+import { missionPause } from '../shared/missions';
 import { holdsUnattendedSlot } from '../shared/workspaces';
 import type {
   NewUnattendedTask,
@@ -45,8 +46,10 @@ export function createUnattendedQueue(
   }
 
   function freeSlots(): number {
-    const held = state().workspaces.filter((workspace) =>
-      holdsUnattendedSlot(workspace, ctx.runtime(workspace.id)),
+    const held = state().workspaces.filter(
+      (workspace) =>
+        holdsUnattendedSlot(workspace, ctx.runtime(workspace.id)) &&
+        !missionPause(state(), workspace.id),
     ).length;
     return state().settings.maxUnattended - held;
   }

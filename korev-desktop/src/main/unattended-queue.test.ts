@@ -14,6 +14,7 @@ function setup(maxUnattended: number) {
   const state = {
     repos: [{ id: 'repo' }],
     workspaces: [] as Workspace[],
+    runs: [],
     unattendedQueue: [] as UnattendedTask[],
     settings: { ...defaultSettings('/home'), maxUnattended },
   };

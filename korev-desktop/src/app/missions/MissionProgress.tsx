@@ -11,6 +11,7 @@ const COLORS: Record<MissionTaskStatus, string> = {
   stopped: 'bg-warning',
   failed: 'bg-danger',
   waiting: 'bg-active',
+  paused: 'bg-active',
   idle: 'bg-active',
 };
 

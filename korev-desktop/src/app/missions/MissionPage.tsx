@@ -4,6 +4,7 @@ import { askRepoNames, timeAgo } from '../../shared/format';
 import { costText, missionCost } from '../../shared/mission-cost';
 import { MISSION_GROUPS } from '../../shared/mission-labels';
 import {
+  agentsWork,
   isQuestion,
   type Mission,
   type MissionStatus,
@@ -12,8 +13,10 @@ import type { AppState, AskChat, Workspace } from '../../shared/model';
 import { explainerOfReview } from '../../shared/workspaces';
 import {
   archiveQuestion,
+  pauseMission,
   reopenMission,
   restoreAsk,
+  resumeMission,
   startFromAsk,
 } from '../actions';
 import { api } from '../bridge';
@@ -96,6 +99,31 @@ function ShowWorkButton() {
   );
 }
 
+function PauseButton({
+  state,
+  mission,
+}: {
+  state: AppState;
+  mission: Mission;
+}) {
+  if (mission.status === 'archived') return null;
+  if (!mission.pause && !agentsWork(state, mission)) return null;
+  const [icon, label, onClick] = mission.pause
+    ? (['play', 'Resume', resumeMission] as const)
+    : (['pause', 'Pause', pauseMission] as const);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon={icon}
+      className={NO_DRAG}
+      onClick={() => void onClick(mission.id)}
+    >
+      {label}
+    </Button>
+  );
+}
+
 function InHistory({ what, onReopen }: { what: string; onReopen: () => void }) {
   return (
     <div className="flex items-center gap-3 rounded-lg bg-raised px-3.5 py-3 text-sm text-fg-2">
@@ -169,6 +197,7 @@ function StartedMission({
       beside={<MissionFacts state={state} mission={mission} />}
       actions={
         <>
+          <PauseButton state={state} mission={mission} />
           <MissionActions state={state} mission={mission} />
           {archived ? null : <ShowWorkButton />}
           <FolderMenu state={state} mission={mission} />

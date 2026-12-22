@@ -11,6 +11,7 @@ export const TASK_LABELS: Record<MissionTaskStatus, string> = {
   'ready-to-merge': 'Ready to merge',
   'in-review': 'Waits for a review',
   waiting: 'Waiting',
+  paused: 'Paused',
   idle: 'Nothing is running',
   merged: 'Merged',
   done: 'Done',

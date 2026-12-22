@@ -16,6 +16,7 @@ import { mergeLabel, openMergeDialog } from './MergeDialog';
 
 const NOT_TO_REVIEW: ReadonlySet<MissionStatus> = new Set([
   'working',
+  'paused',
   'merged',
 ]);
 
@@ -105,7 +106,7 @@ function NextStep({
         {mergeLabel(mergePlan(state, mission).ready.length)}
       </Button>
     );
-  if (mission.status === 'working') return null;
+  if (mission.status === 'working' || mission.status === 'paused') return null;
   const missing = open.filter((workspace) =>
     withoutPullRequest(state, workspace),
   );

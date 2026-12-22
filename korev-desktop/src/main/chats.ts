@@ -19,6 +19,7 @@ import {
   type FileChange,
   type ChatMatch,
   type ChatSession,
+  type MissionPause,
   type Checkpoint,
   type PermissionResponse,
   type PermissionStatus,
@@ -69,6 +70,7 @@ import {
   restoreCheckpoint,
 } from './git';
 import { rangeFiles } from './git-review';
+import { PAUSED_MESSAGE } from './mission-pause';
 import { findPrUrls, GOAL_DONE_RULE } from './pull-requests';
 import type { Attention } from './voice-commands';
 import { withPrompt } from './repo-config';
@@ -303,6 +305,8 @@ interface ActiveTurn {
   start: Checkpoint | null;
   startedAt: string;
   resumedId: string | null;
+  isFinishing: boolean;
+  ended: Promise<void>;
 }
 
 export interface TurnOutcome {
@@ -314,14 +318,18 @@ export interface TurnOutcome {
   limitResetsAt?: number | null;
 }
 
+type PausedTurns = Pick<MissionPause, 'stopped' | 'waiting'>;
+
 export interface LoopHooks {
   isLoopTurn(sessionId: string): boolean;
   userSent(sessionId: string): void;
+  holdsTurn(workspaceId: string): boolean;
 }
 
 const NO_LOOP: LoopHooks = {
   isLoopTurn: () => false,
   userSent: () => undefined,
+  holdsTurn: () => false,
 };
 
 export interface TurnPrLinks {
@@ -370,6 +378,9 @@ export interface Chats {
   transcript(sessionId: string): Promise<ChatItem[]>;
   isRunning(sessionId: string): boolean;
   waitingSessions(): string[];
+  pauseTurn(sessionId: string): keyof PausedTurns | null;
+  turnEnded(sessionId: string): Promise<void>;
+  continueHeld(sessionId: string, text: string | null): Promise<void>;
   send(sessionId: string, options: SendOptions): Promise<Result>;
   seed(sessionId: string, history: ChatItem[]): Promise<void>;
   stop(sessionId: string): void;
@@ -896,8 +907,10 @@ export function createChats(
     if (updates.some(isFailedSigning)) nudgeAboutSigning(session, items, turn);
     const allConsumed =
       turn.acknowledged >= turn.written || turn.acknowledged === 0;
-    if (event.type === 'result' && allConsumed && turn.backgroundTasks === 0)
+    if (event.type === 'result' && allConsumed && turn.backgroundTasks === 0) {
+      turn.isFinishing = true;
       turn.process?.closeInput();
+    }
     return updates.length;
   }
 
@@ -991,6 +1004,7 @@ export function createChats(
       if (agent.input === 'stream-json') turn.written = 1;
       else process.closeInput();
       const exit = await process.done;
+      turn.isFinishing = true;
       if (exit.stopped) notice('Stopped');
       else if (exit.exitCode !== 0 && !turnResult(items, turn)) {
         notice(
@@ -1024,8 +1038,18 @@ export function createChats(
     return Boolean(holder.archivedAt);
   }
 
+  function isHeld(sessionId: string) {
+    const { owner } = locate(sessionId);
+    return owner.kind === 'workspace' && loop.holdsTurn(owner.workspace.id);
+  }
+
   function canStartTurn(sessionId: string) {
-    return !closing && !turns.has(sessionId) && !isArchived(sessionId);
+    return (
+      !closing &&
+      !turns.has(sessionId) &&
+      !isArchived(sessionId) &&
+      !isHeld(sessionId)
+    );
   }
 
   function track(task: Promise<void>) {
@@ -1116,13 +1140,16 @@ export function createChats(
       start,
       startedAt: ctx.deps.now().toISOString(),
       resumedId: session.agentSessionId,
+      isFinishing: false,
+      ended: Promise.resolve(),
     };
     turns.set(sessionId, turn);
     ctx.runningSessions.add(sessionId);
     refreshStatus(owner);
     ctx.store.save();
     ctx.emitState();
-    track(runTurn(session, options, items, turn));
+    turn.ended = runTurn(session, options, items, turn);
+    track(turn.ended);
   }
 
   function steer(
@@ -1168,6 +1195,7 @@ export function createChats(
     const items = await transcript(sessionId);
     const queued = findQueued(items, itemId);
     if (!queued) return { ok: false, message: NOT_QUEUED_MESSAGE };
+    if (isHeld(sessionId)) return { ok: false, message: PAUSED_MESSAGE };
     const turn = turns.get(sessionId);
     if (!turn)
       track(sendQueued(sessionId, sessionOptions(locate(sessionId).session)));
@@ -1297,6 +1325,7 @@ export function createChats(
         return replyToQuestion(sessionId, items, questionId, options);
       if (!options.fromKorev) loop.userSent(sessionId);
       if (
+        active.stopRequested ||
         queuesUserMessage(options) ||
         !steer(sessionId, items, active, options)
       )
@@ -1319,8 +1348,15 @@ export function createChats(
     session.model = options.model;
     session.effort = options.effort;
     session.fast = options.fast;
-    session.planMode = options.planMode;
-    startTurn(sessionId, items, options, checkpoint);
+    const waits = isHeld(sessionId) || turns.has(sessionId);
+    const keepsPlanMode = waits && options.fromKorev && !firstMessage;
+    if (!keepsPlanMode) session.planMode = options.planMode;
+    if (waits) {
+      upsert(sessionId, items, { ...message, queued: true });
+      persist(sessionId, items);
+      ctx.store.save();
+      ctx.emitState();
+    } else startTurn(sessionId, items, options, checkpoint);
     if (workspace && firstMessage && session === workspace.sessions[0]) {
       ctx.background(autoRenameBranch(workspace, session, options.text));
     }
@@ -1394,6 +1430,38 @@ export function createChats(
     turn.process?.stop();
   }
 
+  function pauseTurn(sessionId: string): keyof PausedTurns | null {
+    const turn = turns.get(sessionId);
+    if (!turn || turn.isFinishing || turn.stopRequested) return null;
+    if (turn.permissions.size) return 'waiting';
+    queueUnanswered(sessionId);
+    stop(sessionId);
+    return 'stopped';
+  }
+
+  function queueUnanswered(sessionId: string) {
+    const items = transcripts.get(sessionId) ?? [];
+    const answered = items.findLastIndex((item) => item.kind !== 'user');
+    for (const item of items.slice(answered + 1))
+      if (item.kind === 'user')
+        upsert(sessionId, items, { ...item, queued: true });
+  }
+
+  async function continueHeld(sessionId: string, text: string | null) {
+    const items = await transcript(sessionId);
+    const options = sessionOptions(locate(sessionId).session);
+    const [firstHeld] = items.filter(
+      (item) => item.kind === 'user' && item.queued,
+    );
+    if (
+      firstHeld?.kind === 'user' &&
+      firstHeld.text.startsWith(SLASH_COMMAND_PREFIX)
+    )
+      await sendQueued(sessionId, options);
+    if (text) queue(sessionId, items, { ...options, text, fromKorev: true });
+    await sendQueued(sessionId, options);
+  }
+
   function nextModeAfterPlan(): string {
     return ctx.store.state.settings.toolApprovals
       ? 'default'
@@ -1431,6 +1499,7 @@ export function createChats(
   ): Result {
     const pending = pendingPermission(sessionId, itemId);
     if (!pending) return { ok: false, message: NOT_WAITING_MESSAGE };
+    if (isHeld(sessionId)) return { ok: false, message: PAUSED_MESSAGE };
     const { request } = pending;
     const body = response.allow
       ? allowResponse(
@@ -1467,6 +1536,7 @@ export function createChats(
     const pending = itemId ? pendingPermission(sessionId, itemId) : null;
     if (pending?.item.plan == null)
       return { ok: false, message: NO_PLAN_WAITING_MESSAGE };
+    if (isHeld(sessionId)) return { ok: false, message: PAUSED_MESSAGE };
     resolvePermission(
       sessionId,
       pending,
@@ -1566,6 +1636,9 @@ export function createChats(
     send,
     seed,
     stop,
+    pauseTurn,
+    turnEnded: async (sessionId) => turns.get(sessionId)?.ended,
+    continueHeld,
     sendQueuedNow,
     removeQueued,
     stopWorkspace: (workspace) =>
