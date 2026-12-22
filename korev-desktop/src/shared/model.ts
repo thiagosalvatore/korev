@@ -175,11 +175,12 @@ export interface RepoGitSettings {
 }
 
 export const REPO_CHECK_TIMES = ['each-task', 'before-pr'] as const;
+export type RepoCheckTime = (typeof REPO_CHECK_TIMES)[number];
 
 export interface RepoCheck {
   name: string;
   run: string;
-  when: (typeof REPO_CHECK_TIMES)[number];
+  when: RepoCheckTime;
 }
 
 export interface RepoConfig {
@@ -660,6 +661,7 @@ export type WorkflowReasonCode =
   | 'clean'
   | 'findings-left'
   | 'check-failed'
+  | 'check-blocked'
   | 'pr-opened'
   | 'pr-not-opened'
   | 'goal-unfinished'
@@ -679,6 +681,7 @@ export interface WorkflowReason {
   code: WorkflowReasonCode;
   detail?: string;
   chat?: WorkflowChat;
+  fixes?: number;
   seen?: boolean;
 }
 
@@ -691,6 +694,7 @@ export interface WorkflowState {
   paused: boolean;
   armed: boolean;
   checkFixes?: number;
+  unchecked?: boolean;
   goalTurns?: number;
 }
 
@@ -811,6 +815,7 @@ export interface AskChat {
   archivedAt?: string;
   reReview?: ReReview;
   unread?: boolean;
+  error?: string;
   korev?: boolean;
 }
 
@@ -872,6 +877,7 @@ export interface Settings {
   workspacesRoot: string;
   defaultEffort: Record<AgentKind, string>;
   defaultPlanMode: boolean;
+  defaultTeam: string | null;
   reviewModel: ModelSetting | null;
   explainModel: ModelSetting | null;
   briefingFocus: string;
@@ -1040,6 +1046,7 @@ export interface GitWorktree {
 export interface WorkspaceRuntime {
   status: WorkspaceStatus;
   unread: boolean;
+  lastTurn?: { sessionId: string; error: string | null };
   stats: DiffStats | null;
   prs: PrStatus[];
   strayWorktrees: GitWorktree[];

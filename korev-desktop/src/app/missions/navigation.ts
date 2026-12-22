@@ -10,7 +10,19 @@ export const CHANGES_TAB = 'diff';
 export const TERMINAL_TAB = 'terminal';
 
 export function openMissionPage(missionPage: MissionRoute) {
-  setUi({ missionPage, missionPane: null, archivingMission: false });
+  setUi((ui) => ({
+    missionPage,
+    missionPane: null,
+    archivingMission: false,
+    pageBeforeSettings:
+      missionPage.kind === 'settings' && ui.missionPage.kind !== 'settings'
+        ? ui.missionPage
+        : ui.pageBeforeSettings,
+  }));
+}
+
+export function closeSettings() {
+  openMissionPage(getUi().pageBeforeSettings);
 }
 
 export function openMission(id: string) {

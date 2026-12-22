@@ -66,13 +66,15 @@ export function useDismiss(
       if (!root.current?.contains(event.target as Node)) dismiss();
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dismiss();
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      dismiss();
     };
     window.addEventListener('mousedown', close);
-    window.addEventListener('keydown', escape);
+    window.addEventListener('keydown', escape, true);
     return () => {
       window.removeEventListener('mousedown', close);
-      window.removeEventListener('keydown', escape);
+      window.removeEventListener('keydown', escape, true);
     };
   }, [root, open, dismiss]);
 }

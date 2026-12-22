@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { cn } from '../../design-system';
 import { findMission, missions, type Mission } from '../../shared/missions';
 import type { AppState } from '../../shared/model';
 import { api } from '../bridge';
 import { CommandPalette, type PaletteItem } from '../CommandPalette';
+import { useFocusNowAndOnReturn } from '../hooks';
 import { setUi, useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
 import { HomePage } from './HomePage';
@@ -52,7 +53,7 @@ function CurrentPage({
   const page = useUi((ui) => ui.missionPage);
   switch (page.kind) {
     case 'home':
-      return <HomePage state={state} missions={open} start={page} />;
+      return <HomePage state={state} missions={all} start={page} />;
     case 'mission': {
       const ask = state.askChats.find((entry) => entry.id === page.id);
       if (ask) return <QuestionPage key={ask.id} state={state} ask={ask} />;
@@ -82,7 +83,12 @@ function CurrentPage({
         />
       );
     case 'missions':
-      return <AllMissionsPage missions={open} repos={state.repos} />;
+      return (
+        <AllMissionsPage
+          missions={page.layout === 'list' ? all : open}
+          repos={state.repos}
+        />
+      );
     case 'pull-requests':
       return <PullRequestsPage state={state} />;
     case 'scheduled':
@@ -109,12 +115,11 @@ function useFocusOnOpenMission(state: AppState, all: Mission[]) {
   const workspaceIds = openWorkspaceIds(mission, shownId).join(',');
   const askChatId =
     state.askChats.find((ask) => ask.id === shownId)?.id ?? null;
-  useEffect(() => {
-    void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []);
-  }, [page, workspaceIds]);
-  useEffect(() => {
-    void api.focusAsk(askChatId);
-  }, [page, askChatId]);
+  useFocusNowAndOnReturn(
+    () => void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []),
+    [page, workspaceIds],
+  );
+  useFocusNowAndOnReturn(() => void api.focusAsk(askChatId), [page, askChatId]);
 }
 
 function useFilesWorkspaceId(state: AppState): string | null {
@@ -125,7 +130,9 @@ function useFilesWorkspaceId(state: AppState): string | null {
 }
 
 export function MissionsApp({ state }: { state: AppState }) {
-  const sidebar = useUi((ui) => ui.sidebar);
+  const sidebar = useUi(
+    (ui) => ui.sidebar && ui.missionPage.kind !== 'settings',
+  );
   const all = useMemo(() => missions(state), [state]);
   const open = useMemo(
     () => all.filter((mission) => mission.status !== 'archived'),

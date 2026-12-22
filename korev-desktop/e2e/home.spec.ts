@@ -102,3 +102,47 @@ test('starts, asks and queues work from Home', async () => {
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test('answers from Home, and shows what runs and what is new', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    const message = window.getByRole('textbox', { name: 'Message' });
+    const missions = window.getByRole('navigation', { name: 'Missions' });
+    const needsYou = window.getByRole('region', { name: 'Needs you' });
+    const requests = [
+      ['Build', 'ask-two-questions'],
+      ['Build', 'make-plan'],
+      ['Ask', 'needs-approval'],
+    ];
+    for (const [index, [mode, prompt]] of requests.entries()) {
+      await window.getByRole('tab', { name: mode }).click();
+      await message.fill(prompt);
+      await message.press('Enter');
+      await expect(missions.getByRole('button')).toHaveCount(index + 1);
+      await window.getByRole('button', { name: 'Home', exact: true }).click();
+      await expect(needsYou.getByRole('article')).toHaveCount(index + 1);
+    }
+    await expect(message).toBeFocused();
+    await snapEverySize(window, '54-home-needs-you');
+
+    await needsYou.getByRole('button', { name: 'Postgres' }).click();
+    await needsYou.getByRole('button', { name: 'Unit' }).click();
+    await needsYou.getByRole('button', { name: 'Send answer' }).click();
+    await needsYou.getByRole('button', { name: 'Approve plan' }).click();
+    await needsYou.getByRole('button', { name: 'Allow' }).click();
+    await waitForAgentsToFinish(window);
+    await expect(needsYou.getByRole('article')).toHaveCount(2);
+    await snapEverySize(window, '55-home-finished');
+
+    await expect(missions.getByText('Your questions')).toBeVisible();
+    await missions.getByRole('button', { name: /Answered/ }).click();
+    await expect(missions.getByText('Your questions')).toBeHidden();
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

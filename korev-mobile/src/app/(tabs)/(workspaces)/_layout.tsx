@@ -66,6 +66,14 @@ export default function WorkspacesStack() {
         }}
       />
       <Stack.Screen
+        name="chats"
+        options={{
+          title: 'Other chats',
+          headerLargeTitleEnabled: false,
+          headerStyle: { backgroundColor: theme.bgApp },
+        }}
+      />
+      <Stack.Screen
         name="repos"
         options={{
           title: 'By repository',

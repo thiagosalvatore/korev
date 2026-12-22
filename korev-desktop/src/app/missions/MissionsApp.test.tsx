@@ -5,6 +5,7 @@ import {
   render,
   renderHook,
   screen,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, Workspace } from '../../shared/model';
@@ -67,8 +68,8 @@ const state = {
   claudeAccountModels: {},
   editors: [],
   agents: [],
-  settings: defaultSettings('/home'),
   dictation: { status: 'missing' },
+  settings: defaultSettings('/home'),
 } as unknown as AppState;
 
 beforeEach(() => {
@@ -122,7 +123,7 @@ describe('MissionsApp', () => {
     expect(list.textContent).toMatch(/Needs you.*billing.*Working.*dark-mode/);
     expect(list.textContent).not.toContain('old');
 
-    fireEvent.click(screen.getByRole('button', { name: /billing/ }));
+    fireEvent.click(within(list).getByRole('button', { name: /billing/ }));
     expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'billing' });
     expect(screen.getByRole('heading', { name: 'billing' })).toBeTruthy();
   });
@@ -132,7 +133,7 @@ describe('MissionsApp', () => {
     ['Pull requests', 'Pull requests'],
     ['Scheduled', 'Scheduled'],
     ['All missions', 'All missions'],
-    ['Settings', 'Settings'],
+    ['Settings', 'General'],
   ])('opens %s from the sidebar', (entry, title) => {
     setUi({ newUi: true, missionPage: { kind: 'mission', id: 'billing' } });
     render(<MissionsApp state={state} />);
