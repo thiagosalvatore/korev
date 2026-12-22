@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { findMission, missions } from '../../korev-desktop/src/shared/missions';
 import type { AppState, Workspace } from '../../korev-desktop/src/shared/model';
 import { demoWorld } from './demoContent';
-import { folderMoves, NEW_FOLDER, NO_FOLDER } from './workspaceFolders';
+import {
+  folderMoves,
+  missionFolderMoves,
+  NEW_FOLDER,
+  NO_FOLDER,
+} from './workspaceFolders';
 
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('./chooseOption', () => ({ chooseOption: vi.fn() }));
@@ -38,6 +44,26 @@ describe('folderMoves', () => {
     const inDesign: Workspace = { ...workspace, folderId: 'design' };
     expect(folderMoves(withFolders, inDesign).keys).toEqual([
       'infra',
+      NO_FOLDER,
+      NEW_FOLDER,
+    ]);
+  });
+});
+
+describe('missionFolderMoves', () => {
+  it('offers the folders of every repository, without those Korev made', () => {
+    const inInfra: AppState = {
+      ...withFolders,
+      workspaceFolders: [
+        ...withFolders.workspaceFolders,
+        { id: 'lanes', repoId: null, name: 'Lanes', forLanes: true },
+      ],
+      workspaces: [{ ...workspace, folderId: 'infra' }],
+    };
+    const mission = findMission(missions(inInfra), workspace.id)!;
+    expect(missionFolderMoves(inInfra, mission).keys).toEqual([
+      'design',
+      'elsewhere',
       NO_FOLDER,
       NEW_FOLDER,
     ]);
