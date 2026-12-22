@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   Button,
   cn,
@@ -35,6 +35,7 @@ import { api } from '../../bridge';
 import { useRepoSettingsView } from '../../settings/useRepoSettingsView';
 import { reportFailure } from '../../ui/toast';
 import { settled } from './check-times';
+import { OutputBox } from './OutputBox';
 
 export interface MissionChecksProps {
   state: AppState;
@@ -140,7 +141,6 @@ function CheckOutput({
   run: CheckRun;
 }) {
   const [output, setOutput] = useState<string | null>(null);
-  const box = useRef<HTMLPreElement>(null);
   useEffect(() => {
     let closed = false;
     void api.checkOutput(workspaceId, run.id).then((text) => {
@@ -150,20 +150,7 @@ function CheckOutput({
       closed = true;
     };
   }, [workspaceId, run.id]);
-  useEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [output]);
-  if (!output) return null;
-  return (
-    <pre
-      ref={box}
-      tabIndex={0}
-      aria-label={`Output of ${run.name}`}
-      className="my-2 max-h-64 overflow-auto rounded-md border border-border-1 bg-inset p-3 font-mono text-xs whitespace-pre-wrap text-fg-1"
-    >
-      {output}
-    </pre>
-  );
+  return output ? <OutputBox name={run.name} output={output} /> : null;
 }
 
 function couldNotTell({ name, state }: CheckRun): boolean {

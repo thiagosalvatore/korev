@@ -12,6 +12,7 @@ import {
   CONTEXT_DIR,
   removeWorktree,
   slugify,
+  startPoint,
   type Git,
 } from './git';
 import { copyLocalFiles, repoConfig, scriptEnv } from './workspaces';
@@ -218,13 +219,29 @@ async function undoSetup(ctx: Context, repo: Repo, base: Workspace) {
   await runCheckCommand(ctx, base.path, archive, { env });
 }
 
-export async function removeBaseWorktree(ctx: Context, repo: Repo) {
-  const base = baseWorkspace(ctx, repo, {
-    id: `${repo.id}-base`,
+function withoutMission(repo: Repo): Workspace {
+  return {
     repoId: repo.id,
     baseBranch: repo.defaultBranch,
     port: 0,
-  } as Workspace);
+  } as Workspace;
+}
+
+export async function tryOnMainBranch(
+  ctx: Context,
+  repo: Repo,
+  command: string,
+  signal: AbortSignal,
+): Promise<CommandOutcome> {
+  const from = await startPoint(ctx.git, repo.path, repo.defaultBranch);
+  const commit = (await ctx.git.run(repo.path, ['rev-parse', from])).trim();
+  return withBaseWorktree(ctx, withoutMission(repo), commit, signal, (base) =>
+    base.run(command),
+  );
+}
+
+export async function removeBaseWorktree(ctx: Context, repo: Repo) {
+  const base = baseWorkspace(ctx, repo, withoutMission(repo));
   if (!existsSync(base.path)) return;
   await undoSetup(ctx, repo, base).catch((error) =>
     console.warn(`[checks] ${repo.name}: ${error}`),

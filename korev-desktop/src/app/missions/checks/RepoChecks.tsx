@@ -2,8 +2,10 @@ import { useEffect, useId, useState } from 'react';
 import {
   Badge,
   Button,
+  cn,
   IconButton,
   Input,
+  LoadingRing,
   Select,
 } from '../../../design-system';
 import {
@@ -11,6 +13,7 @@ import {
   type Repo,
   type RepoCheck,
   type RepoCheckTime,
+  type TriedCheck,
 } from '../../../shared/model';
 import {
   FILE_LAYERS,
@@ -22,6 +25,7 @@ import { useRepoSettingsView } from '../../settings/useRepoSettingsView';
 import { reportFailure, toast } from '../../ui/toast';
 import { CHECK_TIME_LABELS, counted, settled } from './check-times';
 import { FindChecks } from './FindChecks';
+import { OutputBox } from './OutputBox';
 
 export interface RepoChecksProps {
   repo: Repo;
@@ -35,7 +39,7 @@ const TIME_OPTIONS = REPO_CHECK_TIMES.map((value) => ({
 }));
 const ACTIONS = 'flex flex-wrap items-center gap-1.5 p-3';
 const ROW =
-  'grid grid-cols-[minmax(80px,140px)_minmax(0,1fr)_150px_28px] items-center gap-3 border-b border-border-1 px-3 py-2.5';
+  'grid grid-cols-[minmax(80px,140px)_minmax(0,1fr)_150px_60px] items-center gap-3 px-3 py-2.5';
 
 function isReadOnly(view: RepoSettingsView): boolean {
   const layer = view.sources.checks;
@@ -80,47 +84,99 @@ function CheckField({
 }
 
 function CheckRow({
+  repo,
   check,
   readOnly,
   onChange,
   onRemove,
 }: {
+  repo: Repo;
   check: RepoCheck;
   readOnly: boolean;
   onChange: (check: RepoCheck) => void;
   onRemove: () => void;
 }) {
+  const [isTrying, setIsTrying] = useState(false);
+  const [tried, setTried] = useState<TriedCheck | null>(null);
+  useEffect(() => setTried(null), [check.run]);
+
+  const tryIt = async () => {
+    setIsTrying(true);
+    setTried(null);
+    const result = await settled(api.tryCheck(repo.id, check));
+    setIsTrying(false);
+    if (result.ok) setTried(result.value);
+    else reportFailure(result);
+  };
+
   return (
-    <li className={ROW}>
-      <CheckField
-        label="Name"
-        value={check.name}
-        readOnly={readOnly}
-        onSave={(name) => onChange({ ...check, name })}
-      />
-      <CheckField
-        label="Command"
-        mono
-        value={check.run}
-        readOnly={readOnly}
-        onSave={(run) => onChange({ ...check, run })}
-      />
-      <Select
-        ariaLabel="When"
-        options={TIME_OPTIONS}
-        value={check.when}
-        disabled={readOnly}
-        onChange={(when) => onChange({ ...check, when: when as RepoCheckTime })}
-      />
-      {readOnly ? null : (
-        <IconButton
-          icon="x"
-          size="sm"
-          label={`Remove ${check.name}`}
-          onClick={onRemove}
+    <li className="border-b border-border-1">
+      <div className={ROW}>
+        <CheckField
+          label="Name"
+          value={check.name}
+          readOnly={readOnly}
+          onSave={(name) => onChange({ ...check, name })}
         />
-      )}
+        <CheckField
+          label="Command"
+          mono
+          value={check.run}
+          readOnly={readOnly}
+          onSave={(run) => onChange({ ...check, run })}
+        />
+        <Select
+          ariaLabel="When"
+          options={TIME_OPTIONS}
+          value={check.when}
+          disabled={readOnly}
+          onChange={(when) =>
+            onChange({ ...check, when: when as RepoCheckTime })
+          }
+        />
+        <span className="flex items-center justify-end">
+          {isTrying ? (
+            <LoadingRing size={14} className="mx-1.5 text-accent-text" />
+          ) : (
+            <IconButton
+              icon="play"
+              size="sm"
+              label={`Try ${check.name} on the main branch`}
+              onClick={() => void tryIt()}
+            />
+          )}
+          {readOnly ? null : (
+            <IconButton
+              icon="x"
+              size="sm"
+              label={`Remove ${check.name}`}
+              onClick={onRemove}
+            />
+          )}
+        </span>
+      </div>
+      {tried ? <TryResult name={check.name} tried={tried} /> : null}
     </li>
+  );
+}
+
+function TryResult({ name, tried }: { name: string; tried: TriedCheck }) {
+  return (
+    <div className="px-3 pb-3" role="status">
+      <p
+        className={cn(
+          'm-0 text-xs',
+          tried.passed ? 'text-success-text' : 'text-danger-text',
+        )}
+      >
+        {tried.passed
+          ? 'This command passes on the main branch.'
+          : 'This command fails on the main branch.'}
+      </p>
+      {tried.passed || !tried.output ? null : (
+        <OutputBox name={name} output={tried.output} />
+      )}
+    </div>
   );
 }
 
@@ -286,6 +342,7 @@ function ChecksTable({
           {checks.map((check, index) => (
             <CheckRow
               key={index}
+              repo={repo}
               check={check}
               readOnly={readOnly}
               onChange={(changed) => void save(checks.with(index, changed))}

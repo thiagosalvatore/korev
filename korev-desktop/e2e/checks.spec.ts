@@ -96,6 +96,11 @@ test('finds the checks of a repository, small and large, light and dark', async 
       { name: 'e2e', run: 'npm run e2e', when: 'before-pr' },
     ]);
 
+    const tryTest = { name: 'Try test on the main branch' };
+    await checks.getByRole('button', tryTest).click();
+    await expect(
+      checks.getByText('This command fails on the main branch.'),
+    ).toBeVisible();
     await inEachLook(window, async (look) => {
       await expect(checks.getByLabel('Command')).toHaveCount(3);
       await snap(window, `60-checks-repo-${look}`);

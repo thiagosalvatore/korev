@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FAILS_WITHOUT_FIX, PASSES_WITHOUT_FIX } from '../shared/bug-fix';
-import type { Workspace } from '../shared/model';
+import type { Repo, RepoCheck, Workspace } from '../shared/model';
 import { defaultSettings } from '../shared/settings-registry';
 import { createCheckRuns } from './check-runs';
 import { runProcess } from './command-runner';
@@ -75,7 +75,8 @@ describe('a test without the fix', () => {
       name: 'acme',
       path: repoPath,
       scripts: { run: [] },
-    };
+      defaultBranch: 'main',
+    } as unknown as Repo;
     const ctx = {
       deps: {
         run: runProcess,
@@ -91,7 +92,7 @@ describe('a test without the fix', () => {
       repo: () => repo,
       workspace: () => workspace,
     } as unknown as Context;
-    return { workspace, checks: createCheckRuns(ctx) };
+    return { workspace, checks: createCheckRuns(ctx), repo };
   }
 
   it('is confirmed when only the fix makes it pass, and leaves the agent alone', async () => {
@@ -149,6 +150,16 @@ describe('a test without the fix', () => {
     const run = 'test "$(ls tests | wc -l)" -eq 1';
     await checks.runWithoutFix(workspace, [{ ...TESTS, run }]);
     expect(workspace.checkRuns).toMatchObject([{ state: 'warned' }]);
+  });
+
+  it('tries a command on the main branch, not on the work of an agent', async () => {
+    const { workspace, checks, repo } = setup();
+    await write(workspace.path, 'price', '1200');
+    const check = { name: 'price', run: 'cat price; exit 1' } as RepoCheck;
+    expect(await checks.tryOut(repo, check)).toEqual({
+      ok: true,
+      value: { passed: false, output: '12' },
+    });
   });
 
   it('does not run the hooks of the repository', async () => {

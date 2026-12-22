@@ -2290,6 +2290,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return workflow.sendFailedChecks(workspaceId);
     },
     findChecks: (repoId) => findChecks(ctx.repo(repoId).path),
+    tryCheck(repoId, check) {
+      askAgain(ctx, repoId);
+      return checkRuns.tryOut(ctx.repo(repoId), check);
+    },
     async queueUnattended(task) {
       ctx.repo(task.repoId);
       unattendedQueue.add([task]);

@@ -183,6 +183,11 @@ export interface RepoCheck {
   when: RepoCheckTime;
 }
 
+export interface TriedCheck {
+  passed: boolean;
+  output: string;
+}
+
 export interface FoundCheck extends RepoCheck {
   file: string;
   inCi: boolean;

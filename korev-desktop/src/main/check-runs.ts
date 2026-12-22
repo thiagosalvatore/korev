@@ -1,12 +1,21 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { CheckRun, CheckRunState, Workspace } from '../shared/model';
+import type {
+  CheckRun,
+  CheckRunState,
+  Repo,
+  RepoCheck,
+  Result,
+  TriedCheck,
+  Workspace,
+} from '../shared/model';
 import type { TeamCheck } from '../shared/teams';
 import {
   FAILS_WITHOUT_FIX,
   PASSES_WITHOUT_FIX,
   testChecks,
 } from '../shared/bug-fix';
+import { tryOnMainBranch } from './base-worktree';
 import { runCheckCommand } from './check-command';
 import { requireApproved } from './command-approval';
 import { errorMessage, type Context } from './context';
@@ -19,6 +28,7 @@ import { scriptEnv } from './workspaces';
 
 const SAVED_OUTPUT_CHARS = 200_000;
 const OUTPUT_DIR = 'check-output';
+const TRY_STOPPED = 'Korev stopped this check, because another one started';
 
 export interface FailedCheck {
   command: string;
@@ -34,6 +44,7 @@ export type ChecksResult =
 export interface CheckRuns {
   run(workspace: Workspace, checks: TeamCheck[]): Promise<ChecksResult>;
   runWithoutFix(workspace: Workspace, checks: TeamCheck[]): Promise<void>;
+  tryOut(repo: Repo, check: RepoCheck): Promise<Result<TriedCheck>>;
   cancel(workspaceId: string): void;
   cancelAll(): void;
   output(workspaceId: string, runId: string): Promise<string | null>;
@@ -244,6 +255,24 @@ export function createCheckRuns(ctx: Context): CheckRuns {
       ).catch((error) =>
         console.warn(`[checks] ${workspace.id}: ${errorMessage(error)}`),
       );
+    },
+    tryOut(repo, { name, run }) {
+      return alone(repo.id, async (signal) => {
+        const approved = await requireApproved(ctx, repo, run, {
+          name,
+          signal,
+        });
+        if (!approved.ok) return approved;
+        const { passed, output } = await tryOnMainBranch(
+          ctx,
+          repo,
+          run,
+          signal,
+        ).catch((error) => ({ passed: false, output: errorMessage(error) }));
+        if (signal.aborted) return { ok: false, message: TRY_STOPPED };
+        const end = output.slice(-SAVED_OUTPUT_CHARS);
+        return { ok: true, value: { passed, output: end } };
+      });
     },
     cancel(workspaceId) {
       active.get(workspaceId)?.abort();
