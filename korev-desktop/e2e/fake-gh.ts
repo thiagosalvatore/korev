@@ -39,6 +39,7 @@ else if (args[0] === 'api' && args[1].endsWith('/reviews')) {
   const url = 'https://github.com/' + owner + '/' + name + '/pull/' + number;
   if (github.refuse[url]) {
     console.log(JSON.stringify({ errors: [github.refuse[url]] }));
+    console.error('gh: Unprocessable Entity (HTTP 422)');
     process.exit(1);
   }
   github.reviews.push({ url, ...JSON.parse(fs.readFileSync(0, 'utf8')) });
@@ -57,10 +58,16 @@ else if (args[0] === 'api' && args[1].endsWith('/reviews')) {
     data[alias] = github.prs[url] || null;
   for (const alias of ['review', 'mine'])
     if (query.includes(alias + ': search')) data[alias] = { nodes: github.inbox[alias] };
-  if (query.includes('viewerDidAuthor')) {
+  if (query.includes('viewerLatestReview {')) {
     const states = { APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED', COMMENT: 'COMMENTED' };
-    const last = github.reviews.at(-1);
-    data.resource = { viewerDidAuthor: false, viewerLatestReview: last ? { state: states[last.event] } : null };
+    const url = args.find((arg) => arg.startsWith('url=')).slice('url='.length);
+    const reviews = github.reviews.filter((review) => review.url === url);
+    const last = reviews.at(-1);
+    data.resource = {
+      state: 'OPEN',
+      headRefOid: github.prs[url].headRefOid,
+      viewerLatestReview: last ? { id: 'review-' + reviews.length, state: states[last.event], commit: { oid: last.commit_id } } : null,
+    };
   }
   console.log(JSON.stringify({ data }));
 } else process.exit(1);

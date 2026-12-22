@@ -6,7 +6,12 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { AppState, PullRequestDetails } from '../../../shared/model';
+import type {
+  AppState,
+  PrComment,
+  PrThread,
+  PullRequestDetails,
+} from '../../../shared/model';
 import type { PrReview } from '../../../shared/pr-review';
 import { getUi, resetUiForTests, setUi } from '../../ui-store';
 import { PullRequestPage } from './PullRequestPage';
@@ -37,8 +42,8 @@ const PR: PullRequestDetails = {
     'diff --git a/limits.ts b/limits.ts\n--- a/limits.ts\n+++ b/limits.ts\n@@ -1 +1,2 @@\n a\n+const limit = 10;',
   patchError: null,
   threads: [],
-  viewerDidAuthor: false,
-  viewerReview: null,
+  isYours: false,
+  yourReview: null,
 };
 
 const STATE = {
@@ -115,8 +120,58 @@ it('keeps your comments when GitHub does not accept the review', async () => {
   expect(getUi().prDrafts[URL]).toHaveLength(1);
 });
 
+it('keeps the lines of your comments when it cannot read the changes', async () => {
+  const draft = { ...OTHER_DRAFT, file: 'limits.ts' };
+  setUi({ prDrafts: { [URL]: [draft] } });
+  pr = { ...PR, patch: '', patchError: 'timeout' };
+  render(<PullRequestPage state={STATE} repoId="web" number={5} />);
+  const ask = await screen.findByRole<HTMLButtonElement>('button', {
+    name: 'Ask for changes',
+  });
+  expect(ask.disabled).toBe(true);
+  expect(screen.queryByText(/The code of these comments changed/)).toBeNull();
+});
+
+it('shows a thread on a removed line at that line', async () => {
+  const patch = PR.patch.replace('+1,2 @@\n a', '+1 @@\n-old limit');
+  const comment = {
+    id: 'c1',
+    author: 'ana',
+    body: 'Why remove it?',
+    createdAt: '2026-12-01T10:00:00Z',
+  } as PrComment;
+  const thread: PrThread = {
+    id: 't1',
+    path: 'limits.ts',
+    line: 1,
+    isOnOldLine: true,
+    diffHunk: '',
+    isResolved: false,
+    isOutdated: false,
+    comments: [comment],
+  };
+  pr = { ...PR, patch, threads: [thread] };
+  render(<PullRequestPage state={STATE} repoId="web" number={5} />);
+  const note = await screen.findByText('Why remove it?');
+  const added = screen.getByRole('button', { name: '1' });
+  expect(
+    note.compareDocumentPosition(added) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it('lets you approve again after new commits', async () => {
+  const review = { id: 'r1', state: 'APPROVED', commitOid: 'older' };
+  pr = { ...PR, yourReview: review };
+  render(<PullRequestPage state={STATE} repoId="web" number={5} />);
+  await screen.findByText(/You approved, but the code changed after that/);
+  click('Approve');
+  await waitFor(() =>
+    expect(reviews()[0][2]).toMatchObject({ previousReviewId: 'r1' }),
+  );
+});
+
 it('does not offer to approve your own pull request', async () => {
-  pr = { ...PR, viewerDidAuthor: true };
+  pr = { ...PR, isYours: true };
   await openAndComment();
   expect(screen.getByRole('button', { name: 'Post 1 comment' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();

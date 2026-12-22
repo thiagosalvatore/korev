@@ -21,9 +21,16 @@ const POSTED: Record<ReviewVerdict, string> = {
   APPROVE: 'Approved',
 };
 
-export function usePlacedDrafts(url: string, files: FilePatch[]): PlacedDrafts {
-  const drafts = useUi((ui) => ui.prDrafts[url] ?? NO_DRAFTS);
-  return useMemo(() => placeDrafts(drafts, files), [drafts, files]);
+export function usePlacedDrafts(
+  pr: PullRequestDetails | null,
+  files: FilePatch[],
+): PlacedDrafts {
+  const drafts = useUi((ui) => ui.prDrafts[pr?.url ?? ''] ?? NO_DRAFTS);
+  const unread = Boolean(pr?.patchError);
+  return useMemo(
+    () => (unread ? { onLines: drafts, lost: [] } : placeDrafts(drafts, files)),
+    [drafts, files, unread],
+  );
 }
 
 export function addDraft(url: string, draft: DiffComment) {
@@ -82,41 +89,43 @@ export function LostDrafts({
 export function ReviewButtons({
   pr,
   drafts,
-  onPosted,
+  writing,
+  onRefresh,
 }: {
   pr: PullRequestDetails;
   drafts: PlacedDrafts;
-  onPosted: () => Promise<void>;
+  writing: boolean;
+  onRefresh: () => Promise<void>;
 }) {
   const [posting, setPosting] = useState(false);
   const sent = [...drafts.onLines, ...drafts.lost];
   const post = async (verdict: ReviewVerdict) => {
     setPosting(true);
     const posted = await api
-      .postPrReview(
-        pr.repoId,
-        pr.number,
-        prReview(verdict, pr.headRefOid, drafts),
-      )
+      .postPrReview(pr.repoId, pr.number, prReview(verdict, pr, drafts))
       .then(reportFailure, reportSendError);
+    if (posted) {
+      deleteDrafts(
+        pr.url,
+        sent.map(({ id }) => id),
+      );
+      toast(POSTED[verdict], 'success');
+    }
+    await onRefresh();
     setPosting(false);
-    if (!posted) return;
-    deleteDrafts(
-      pr.url,
-      sent.map(({ id }) => id),
-    );
-    toast(POSTED[verdict], 'success');
-    await onPosted();
   };
-  const canJudge = pr.state === 'OPEN' && !pr.viewerDidAuthor;
-  const approved = pr.viewerReview === 'APPROVED';
+  const canJudge = pr.state === 'OPEN' && !pr.isYours;
+  const approved =
+    pr.yourReview?.state === 'APPROVED' &&
+    pr.yourReview.commitOid === pr.headRefOid;
+  const blocked = posting || writing || Boolean(pr.patchError && sent.length);
   return (
     <>
       {sent.length ? (
         <Button
           size="sm"
           variant="ghost"
-          disabled={posting}
+          disabled={blocked}
           onClick={() => post('COMMENT')}
         >
           Post {draftCount(sent.length)}
@@ -126,7 +135,7 @@ export function ReviewButtons({
         <>
           <Button
             size="sm"
-            disabled={posting || !sent.length}
+            disabled={blocked || !sent.length}
             title={sent.length ? undefined : 'Add a comment first'}
             onClick={() => post('REQUEST_CHANGES')}
           >
@@ -135,7 +144,7 @@ export function ReviewButtons({
           <Button
             size="sm"
             variant="primary"
-            disabled={posting || (approved && !sent.length)}
+            disabled={blocked || (approved && !sent.length)}
             onClick={() => post('APPROVE')}
           >
             Approve

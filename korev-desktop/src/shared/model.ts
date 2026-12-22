@@ -304,16 +304,15 @@ export interface PullRequestDetails {
   patch: string;
   patchError: string | null;
   threads: PrThread[];
-  viewerDidAuthor: boolean;
-  viewerReview: ViewerReview | null;
+  isYours: boolean;
+  yourReview: YourReview | null;
 }
 
-export type ViewerReview =
-  | 'APPROVED'
-  | 'CHANGES_REQUESTED'
-  | 'COMMENTED'
-  | 'DISMISSED'
-  | 'PENDING';
+export interface YourReview {
+  id: string;
+  state: string;
+  commitOid: string;
+}
 
 export const INBOX_GROUPS: {
   reason: InboxReason;
@@ -1966,6 +1965,7 @@ export interface PrThread {
   id: string;
   path: string | null;
   line: number | null;
+  isOnOldLine?: boolean;
   diffHunk: string;
   isResolved: boolean;
   isOutdated: boolean;

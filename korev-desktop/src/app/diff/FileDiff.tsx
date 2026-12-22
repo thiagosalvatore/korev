@@ -45,6 +45,7 @@ export interface PatchDiffProps {
   onViewedChange?: (viewed: boolean) => void;
   onComment?: (comment: DiffComment) => void;
   onDeleteComment: (id: string) => void;
+  onWriting?: (writing: boolean) => void;
   onAddThreadToChat?: (thread: PrThread, code: string) => void;
   actions?: ReactNode;
 }
@@ -269,6 +270,7 @@ export function PatchDiff({
   onViewedChange,
   onComment,
   onDeleteComment,
+  onWriting,
   onAddThreadToChat,
   actions,
 }: PatchDiffProps) {
@@ -282,6 +284,13 @@ export function PatchDiff({
 
   useEffect(() => setCollapsed(viewed), [viewed]);
 
+  const writing = draftLine !== null;
+  useEffect(() => {
+    if (!writing) return;
+    onWriting?.(true);
+    return () => onWriting?.(false);
+  }, [writing, onWriting]);
+
   function addComment(row: DiffRow, body: string) {
     onComment?.({
       id: newId(),
@@ -294,7 +303,7 @@ export function PatchDiff({
   }
 
   function notesFor(row: DiffRow, colSpan: number, key: string): ReactNode[] {
-    if (row.newLine === null || row.type === 'hunk') return [];
+    if (row.type === 'hunk') return [];
     const notes: ReactNode[] = [];
     for (const comment of fileComments.filter(
       (entry) => entry.line === row.newLine,
@@ -311,7 +320,8 @@ export function PatchDiff({
       );
     }
     for (const thread of reviewThreads.filter(
-      (entry) => entry.line === row.newLine,
+      ({ line, isOnOldLine }) =>
+        line !== null && line === (isOnOldLine ? row.oldLine : row.newLine),
     )) {
       notes.push(
         <tr key={`${key}-gh-${thread.id}`} className="kv-diff__note">
@@ -399,6 +409,9 @@ export function PatchDiff({
                 {splitCell(pair.left, 'old')}
                 {splitCell(pair.right, 'new')}
               </tr>,
+              ...(pair.left?.type === 'del'
+                ? notesFor(pair.left, 4, `${index}-old`)
+                : []),
               ...(pair.right ? notesFor(pair.right, 4, String(index)) : []),
             ];
           })}

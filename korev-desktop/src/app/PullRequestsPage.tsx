@@ -587,9 +587,11 @@ function InboxTable({
 
 export function RefreshButton({
   refreshing,
+  disabled = false,
   onRefresh,
 }: {
   refreshing: boolean;
+  disabled?: boolean;
   onRefresh: () => void;
 }) {
   return (
@@ -598,7 +600,7 @@ export function RefreshButton({
       label="Refresh"
       size="sm"
       className={NO_DRAG}
-      disabled={refreshing}
+      disabled={refreshing || disabled}
       aria-busy={refreshing || undefined}
       onClick={onRefresh}
     />

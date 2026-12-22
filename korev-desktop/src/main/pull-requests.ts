@@ -8,6 +8,7 @@ import {
   type PrComment,
   type PrStatus,
   type PrThread,
+  type YourReview,
   type ReReview,
   type RepoPrompts,
   type ReviewReplies,
@@ -87,7 +88,7 @@ const PR_THREADS_QUERY = `query($url: URI!) {
     ... on PullRequest {
       reviewThreads(first: ${THREADS_PAGE_SIZE}) {
         nodes {
-          id isResolved isOutdated path line
+          id isResolved isOutdated path line diffSide
           comments(first: ${THREAD_REPLIES_PAGE_SIZE}) { nodes { ${COMMENT_FIELDS} diffHunk } }
         }
       }
@@ -513,8 +514,9 @@ export async function githubRepo(
 export interface ReviewStatus {
   state: PrStatus['state'];
   headRefOid: string;
-  latestReview: { id: string; state: string; commitOid: string } | null;
+  latestReview: YourReview | null;
   lastReplyAt: string;
+  viewer: string;
 }
 
 interface ReviewStatusReply {
@@ -570,6 +572,7 @@ export function parseReviewStatus(json: string): ReviewStatus | null {
   const viewer = response.data?.viewer?.login;
   const review = pr.viewerLatestReview;
   return {
+    viewer: str(viewer),
     state: pr.state as PrStatus['state'],
     headRefOid: str(pr.headRefOid),
     latestReview: review
@@ -1069,6 +1072,7 @@ function toReviewThread(node: JsonRecord): PrThread {
     id: str(node.id),
     path: str(node.path),
     line: typeof node.line === 'number' ? node.line : null,
+    isOnOldLine: node.diffSide === 'LEFT',
     diffHunk: str(comments[0]?.diffHunk),
     isResolved: node.isResolved === true,
     isOutdated: node.isOutdated === true,

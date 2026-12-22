@@ -1,12 +1,14 @@
 import type { DiffComment } from './comments';
 import { parseUnifiedDiff } from './diff';
 import { findFilePatch, type FilePatch } from './explainer';
+import type { PullRequestDetails } from './model';
 
 export type ReviewVerdict = 'COMMENT' | 'REQUEST_CHANGES' | 'APPROVE';
 
 export interface PrReview {
   verdict: ReviewVerdict;
   headRefOid: string;
+  previousReviewId: string | null;
   body: string;
   comments: DiffComment[];
 }
@@ -15,6 +17,8 @@ export interface PlacedDrafts {
   onLines: DiffComment[];
   lost: DiffComment[];
 }
+
+const DISTINCT_CODE_CHARS = 15;
 
 const DEFAULT_BODY: Record<ReviewVerdict, string> = {
   COMMENT: '',
@@ -29,7 +33,8 @@ function lineOf(draft: DiffComment, files: FilePatch[]): number | null {
       newLine !== null && type !== 'hunk' && code === draft.code,
   );
   if (sameCode.some(({ newLine }) => newLine === draft.line)) return draft.line;
-  return sameCode.length === 1 ? sameCode[0].newLine : null;
+  const isDistinct = draft.code.trim().length >= DISTINCT_CODE_CHARS;
+  return isDistinct && sameCode.length === 1 ? sameCode[0].newLine : null;
 }
 
 export function placeDrafts(
@@ -47,7 +52,10 @@ export function placeDrafts(
 
 export function prReview(
   verdict: ReviewVerdict,
-  headRefOid: string,
+  {
+    headRefOid,
+    yourReview,
+  }: Pick<PullRequestDetails, 'headRefOid' | 'yourReview'>,
   { onLines, lost }: PlacedDrafts,
 ): PrReview {
   const lostText = lost.map(
@@ -56,6 +64,7 @@ export function prReview(
   return {
     verdict,
     headRefOid,
+    previousReviewId: yourReview?.id ?? null,
     body: lostText.join('\n\n') || DEFAULT_BODY[verdict],
     comments: onLines,
   };

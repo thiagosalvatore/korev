@@ -18,7 +18,6 @@ import type {
   FileChange,
   PullRequestDetails,
   Result,
-  ViewerReview,
 } from '../../../shared/model';
 import type { PlacedDrafts } from '../../../shared/pr-review';
 import { reviewChatOf, workspaceOfPr } from '../../../shared/workspaces';
@@ -174,7 +173,7 @@ function Description({ pr }: { pr: PullRequestDetails }) {
   );
 }
 
-const REVIEWED: Partial<Record<ViewerReview, string>> = {
+const REVIEWED: Partial<Record<string, string>> = {
   APPROVED: 'You approved',
   CHANGES_REQUESTED: 'You asked for changes',
   COMMENTED: 'You commented',
@@ -188,7 +187,12 @@ function YourReview({
   drafts: PlacedDrafts;
 }) {
   const count = drafts.onLines.length + drafts.lost.length;
-  const reviewed = pr.viewerReview && REVIEWED[pr.viewerReview];
+  const review = pr.yourReview;
+  const said = review && REVIEWED[review.state];
+  const reviewed =
+    said && review.commitOid !== pr.headRefOid
+      ? `${said}, but the code changed after that`
+      : said;
   if (!count && !reviewed) return null;
   return (
     <p className="m-0 px-2.5 pt-3 text-xs text-fg-3">
@@ -205,11 +209,13 @@ function FileOfPullRequest({
   file,
   change,
   comments,
+  onWriting,
 }: {
   pr: PullRequestDetails;
   file: FilePatch;
   change: FileChange;
   comments: DiffComment[];
+  onWriting: (writing: boolean) => void;
 }) {
   const layout = useUi((ui) => ui.diffLayout);
   return (
@@ -224,6 +230,7 @@ function FileOfPullRequest({
       viewed={false}
       onComment={(draft) => addDraft(pr.url, draft)}
       onDeleteComment={(id) => deleteDrafts(pr.url, [id])}
+      onWriting={onWriting}
     />
   );
 }
@@ -233,11 +240,13 @@ function Changes({
   pr,
   patches,
   drafts,
+  onWriting,
 }: {
   state: AppState;
   pr: PullRequestDetails;
   patches: FilePatch[];
   drafts: PlacedDrafts;
+  onWriting: (writing: boolean) => void;
 }) {
   const files = useMemo(
     () => patches.map((file) => ({ file, change: fileChangeOf(file) })),
@@ -292,7 +301,12 @@ function Changes({
       footer={<OtherActions state={state} pr={pr} />}
     >
       {shown ? (
-        <FileOfPullRequest pr={pr} comments={drafts.onLines} {...shown} />
+        <FileOfPullRequest
+          pr={pr}
+          comments={drafts.onLines}
+          onWriting={onWriting}
+          {...shown}
+        />
       ) : (
         <Description pr={pr} />
       )}
@@ -313,7 +327,8 @@ export function PullRequestPage({
   const pr = loaded?.ok ? loaded.value : null;
   const patch = pr?.patch ?? '';
   const patches = useMemo(() => changedFiles(patch), [patch]);
-  const drafts = usePlacedDrafts(pr?.url ?? '', patches);
+  const drafts = usePlacedDrafts(pr, patches);
+  const [writing, setWriting] = useState(false);
   return (
     <Page
       title={`#${number} ${pr?.title ?? ''}`}
@@ -327,9 +342,18 @@ export function PullRequestPage({
       }
       actions={
         <>
-          <RefreshButton refreshing={refreshing} onRefresh={refresh} />
+          <RefreshButton
+            refreshing={refreshing}
+            disabled={writing}
+            onRefresh={refresh}
+          />
           {pr ? (
-            <ReviewButtons pr={pr} drafts={drafts} onPosted={refresh} />
+            <ReviewButtons
+              pr={pr}
+              drafts={drafts}
+              writing={writing}
+              onRefresh={refresh}
+            />
           ) : null}
         </>
       }
@@ -344,7 +368,13 @@ export function PullRequestPage({
         />
       ) : null}
       {pr ? (
-        <Changes state={state} pr={pr} patches={patches} drafts={drafts} />
+        <Changes
+          state={state}
+          pr={pr}
+          patches={patches}
+          drafts={drafts}
+          onWriting={setWriting}
+        />
       ) : null}
     </Page>
   );
