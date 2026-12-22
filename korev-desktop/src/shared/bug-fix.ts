@@ -10,7 +10,7 @@ const BUG_WORDS =
 const PASTED_ERROR = /\b\w*(Error|Exception): |^Traceback |^panic: /m;
 
 const TEST_PATHS = [
-  /(^|\/)(tests?|__tests__|__snapshots__|specs?|e2e|cypress)\//i,
+  /(^|\/)(tests?|specs?|e2e|cypress|testdata|fixtures|__(tests|mocks|fixtures|snapshots)__)\//i,
   /[._-](test|tests|spec|cy)\.\w+(\.snap)?$/i,
   /(^|\/)(test_[^/]+|conftest)\.py$/,
   /[a-z0-9](Test|Tests|Spec)\.\w+$/,
@@ -18,6 +18,15 @@ const TEST_PATHS = [
 
 const TEST_COMMAND =
   /(?<!@la|\bla)test|\b(rspec|jest|mocha|phpunit|tox|nox|playwright|cypress)\b/i;
+
+const OTHER_CHECK =
+  /\b(tsc|typecheck|mypy|pyright|\w*lint|clippy|rubocop|flake8|ruff|biome|prettier|oxfmt|black)\b/i;
+
+function runsTests(command: string): boolean {
+  return command
+    .split(/&&|\|\||;/)
+    .some((part) => TEST_COMMAND.test(part) && !OTHER_CHECK.test(part));
+}
 
 export function describesBug(request: string): boolean {
   const start = request.slice(0, START_OF_REQUEST_CHARS);
@@ -32,6 +41,6 @@ export function testChecks(checks: TeamCheck[]): TeamCheck[] {
   return checks.filter(
     ({ name, run, when }) =>
       when === 'each-task' &&
-      (TEST_COMMAND.test(run) || /\btests?\b/i.test(name)),
+      (runsTests(run) || (/\btests?\b/i.test(name) && !OTHER_CHECK.test(run))),
   );
 }

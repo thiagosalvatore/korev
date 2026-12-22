@@ -123,6 +123,34 @@ describe('a test without the fix', () => {
     ]);
   });
 
+  it('keeps what the setup made, and removes what an earlier run made', async () => {
+    await write(repoPath, '.gitignore', 'dist/\n');
+    await write(repoPath, 'tests/exists.sh', 'test -f generated');
+    await write(
+      repoPath,
+      '.korev/settings.toml',
+      '[scripts]\nsetup = "touch generated"\n',
+    );
+    git(repoPath, 'add', '-A');
+    git(repoPath, 'commit', '-q', '-m', 'build the tests');
+    const { workspace, checks } = setup();
+    await write(workspace.path, 'price', '1200');
+    await write(workspace.path, 'tests/yen.sh', 'grep -q 1200 price');
+    const run =
+      'mkdir -p dist && cp tests/*.sh dist && for t in dist/*.sh; do sh "$t" || exit 1; done';
+    await checks.runWithoutFix(workspace, [{ ...TESTS, run }]);
+    expect(workspace.checkRuns).toMatchObject([{ state: 'passed' }]);
+  });
+
+  it('does not run a test that the agent renamed or deleted', async () => {
+    const { workspace, checks } = setup();
+    await write(workspace.path, 'price', '1200');
+    git(workspace.path, 'mv', 'tests/exists.sh', 'tests/présent.sh');
+    const run = 'test "$(ls tests | wc -l)" -eq 1';
+    await checks.runWithoutFix(workspace, [{ ...TESTS, run }]);
+    expect(workspace.checkRuns).toMatchObject([{ state: 'warned' }]);
+  });
+
   it('does not run the hooks of the repository', async () => {
     const { workspace, checks } = setup();
     const hook = path.join(repoPath, '.git/hooks/post-checkout');

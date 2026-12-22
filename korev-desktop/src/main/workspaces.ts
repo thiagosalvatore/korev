@@ -630,10 +630,10 @@ export async function copyLocalFiles(
   ctx: Context,
   repo: Repo,
   workspace: Workspace,
-) {
+): Promise<string[]> {
   const config = await repoConfig(ctx, repo);
   const patterns = await includePatterns(repo.path, config.fileIncludeGlobs);
-  await copyIncludedFiles(ctx.git, repo.path, workspace.path, patterns).catch(
+  return copyIncludedFiles(ctx.git, repo.path, workspace.path, patterns).catch(
     () => [],
   );
 }

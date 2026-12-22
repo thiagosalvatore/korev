@@ -24,6 +24,7 @@ describe('bug fixes', () => {
       'app/test_money.py',
       'pkg/money_test.go',
       'src/MoneyTest.java',
+      'pkg/testdata/yen.golden',
     ];
     expect(tests.filter((file) => !isTestFile(file))).toEqual([]);
     const code = ['src/latest.ts', 'src/contest/index.ts', 'src/testimony.ts'];
@@ -36,13 +37,17 @@ describe('bug fixes', () => {
     const checks = [
       check('types', 'tsc'),
       check('lint', 'npx eslint@latest .'),
+      check('style', 'eslint src tests'),
+      check('test types', 'npm run typecheck:test'),
       check('unit', 'npm test'),
+      check('all', 'npm run lint && npm run test:unit'),
       check('go', 'go test ./...'),
       check('Tests', 'make verify'),
       { name: 'e2e', run: 'npm run test:e2e', when: 'before-pr' } as const,
     ];
     expect(testChecks(checks).map(({ name }) => name)).toEqual([
       'unit',
+      'all',
       'go',
       'Tests',
     ]);

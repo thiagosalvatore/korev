@@ -326,6 +326,7 @@ export async function whyOtherCode(
     : `This workspace has commits that are not in #${pr.number}. Push them, then merge`;
 }
 
+const PLAIN_PATHS = ['-c', 'core.quotePath=false'];
 const REMOTE_PREFIX = 'refs/remotes/origin/';
 const LOCAL_PREFIX = 'refs/heads/';
 
@@ -461,6 +462,7 @@ function countLines(text: string): number {
 
 async function untrackedFiles(git: Git, worktree: string): Promise<string[]> {
   const output = await git.run(worktree, [
+    ...PLAIN_PATHS,
     'ls-files',
     '--others',
     '--exclude-standard',
@@ -485,8 +487,8 @@ export async function changedFiles(
 ): Promise<FileChange[]> {
   const from = await mergeBase(git, worktree, base);
   const [numstat, nameStatus, untracked] = await Promise.all([
-    git.run(worktree, ['diff', '--numstat', '-M', from]),
-    git.run(worktree, ['diff', '--name-status', '-M', from]),
+    git.run(worktree, [...PLAIN_PATHS, 'diff', '--numstat', '-M', from]),
+    git.run(worktree, [...PLAIN_PATHS, 'diff', '--name-status', '-M', from]),
     untrackedFiles(git, worktree),
   ]);
   const stats = parseNumstat(numstat);

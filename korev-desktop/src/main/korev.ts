@@ -63,7 +63,7 @@ import { claudeModels, detectAgents, reconcileDefaultModels } from './agents';
 import type { Dictation } from './dictation';
 import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
-import { baseWorktreePath } from './base-worktree';
+import { removeBaseWorktree } from './base-worktree';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
 import { REVIEWER_ROLE, type TeamAgent } from '../shared/teams';
 import { createCheckRuns } from './check-runs';
@@ -1560,7 +1560,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   async function fixesBug(workspace: Workspace): Promise<boolean> {
     const task = store.state.runs
       .flatMap((run) => run.tasks)
-      .find((entry) => entry.workspaceId === workspace.id);
+      .findLast((entry) => entry.workspaceId === workspace.id);
     if (task) return describesBug(task.title);
     const [firstChat] = workspace.sessions;
     const items = firstChat ? await chats.transcript(firstChat.id) : [];
@@ -2089,11 +2089,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         await deleteWithCheckOutput(workspace.id);
       }
       await removeRepoFromAskChats(ctx.repo(repoId));
-      await removeWorktree(
-        git,
-        ctx.repo(repoId).path,
-        baseWorktreePath(state.settings.workspacesRoot, ctx.repo(repoId)),
-      );
+      await removeBaseWorktree(ctx, ctx.repo(repoId));
       state.repos = state.repos.filter((repo) => repo.id !== repoId);
       forgetApprovals(ctx, repoId);
       state.workspaceFolders = state.workspaceFolders.filter(

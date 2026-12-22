@@ -525,9 +525,10 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     log(workspace, from, 'checks started');
     save();
     const result = await host.checks.run(workspace, steps.checks);
+    const needsProof =
+      result.kind === 'passed' && (await isTeamBugFix(workspace));
     if (!unchanged(workspace, 'checking', round)) return;
-    if (result.kind === 'passed' && (await isTeamBugFix(workspace)))
-      await host.checks.runWithoutFix(workspace, steps.checks);
+    if (needsProof) await host.checks.runWithoutFix(workspace, steps.checks);
     if (!unchanged(workspace, 'checking', round)) return;
     return checksEnded(workspace, config, steps, result);
   }

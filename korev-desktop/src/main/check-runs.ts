@@ -1,6 +1,5 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import type { CheckRun, CheckRunState, Workspace } from '../shared/model';
 import type { TeamCheck } from '../shared/teams';
 import {
@@ -8,10 +7,9 @@ import {
   PASSES_WITHOUT_FIX,
   testChecks,
 } from '../shared/bug-fix';
-import type { CommandOutcome } from './base-worktree';
+import { runCheckCommand } from './check-command';
 import { requireApproved } from './command-approval';
 import { errorMessage, type Context } from './context';
-import { DEFAULT_SHELL } from './login-path';
 import {
   newTestsOfFix,
   testWithoutFix,
@@ -19,7 +17,6 @@ import {
 } from './without-fix';
 import { scriptEnv } from './workspaces';
 
-const CHECK_TIMEOUT_MS = 20 * 60_000;
 const SAVED_OUTPUT_CHARS = 200_000;
 const OUTPUT_DIR = 'check-output';
 
@@ -72,35 +69,6 @@ export function createCheckRuns(ctx: Context): CheckRuns {
       if (!approved.ok) return approved.message;
     }
     return null;
-  }
-
-  async function runCommand(
-    workspace: Workspace,
-    command: string,
-    env: NodeJS.ProcessEnv,
-    signal: AbortSignal,
-  ): Promise<CommandOutcome> {
-    try {
-      const result = await ctx.deps.run(
-        ctx.deps.shell || DEFAULT_SHELL,
-        ['-lc', command],
-        {
-          cwd: workspace.path,
-          env,
-          timeoutMs: CHECK_TIMEOUT_MS,
-          signal,
-          ownProcessGroup: true,
-        },
-      );
-      return {
-        passed: result.exitCode === 0,
-        output: stripVTControlCharacters(
-          `${result.stdout}\n${result.stderr}`,
-        ).trim(),
-      };
-    } catch (error) {
-      return { passed: false, output: errorMessage(error) };
-    }
   }
 
   async function headCommit(workspace: Workspace): Promise<string | null> {
@@ -172,11 +140,11 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     for (const check of checks) {
       if (signal.aborted) return { kind: 'cancelled' };
       const started = startRun(workspace, check, commit);
-      const { passed, output } = await runCommand(
-        workspace,
+      const { passed, output } = await runCheckCommand(
+        ctx,
+        workspace.path,
         check.run,
-        env,
-        signal,
+        { env, signal },
       );
       if (signal.aborted) {
         endRun(started, 'cancelled');
@@ -231,7 +199,6 @@ export function createCheckRuns(ctx: Context): CheckRuns {
       tests,
       commands,
       signal,
-      runCommand,
     ).catch(
       (error): TestWithoutFix => ({
         kind: 'unknown',
