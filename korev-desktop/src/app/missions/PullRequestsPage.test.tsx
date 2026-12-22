@@ -153,6 +153,7 @@ it('keeps the actions when GitHub does not give the changes', async () => {
       body: 'Why',
       patch: '',
       patchError: 'diff too large',
+      threads: [],
     },
   });
   render(<PullRequestPage state={STATE} repoId="web" number={5} />);
@@ -172,6 +173,7 @@ it('says why it cannot read a pull request, and tries again', async () => {
       ...pr('web', 5, 'Rate limits'),
       body: '',
       patchError: null,
+      threads: [],
       patch:
         'diff --git a/limits.ts b/limits.ts\n--- a/limits.ts\n+++ b/limits.ts\n@@ -1 +1,2 @@\n a\n+const limit = 10;',
     },

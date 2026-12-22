@@ -308,6 +308,15 @@ export interface PullRequestDetails {
   baseRefName: string;
   patch: string;
   patchError: string | null;
+  threads: PrThread[];
+  isYours: boolean;
+  yourReview: YourReview | null;
+}
+
+export interface YourReview {
+  id: string;
+  state: string;
+  commitOid: string;
 }
 
 export const INBOX_GROUPS: {
@@ -1964,6 +1973,7 @@ export interface PrThread {
   id: string;
   path: string | null;
   line: number | null;
+  isOnOldLine?: boolean;
   diffHunk: string;
   isResolved: boolean;
   isOutdated: boolean;

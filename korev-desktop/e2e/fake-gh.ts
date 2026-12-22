@@ -18,6 +18,7 @@ export interface FakeGithub {
   refuse: Record<string, string>;
   inbox: { review: object[]; mine: object[] };
   diffs: Record<string, string>;
+  reviews: { url: string; event: string; [field: string]: unknown }[];
   calls: string[][];
 }
 
@@ -33,7 +34,17 @@ const urlOf = (ref) => /^\\d+$/.test(ref) ? 'https://github.com/acme/' + repo + 
 if (args[0] === 'repo') console.log('acme/' + repo);
 else if (args[0] === 'pr' && args[1] === 'view') console.log(JSON.stringify(github.prs[urlOf(args[2])]));
 else if (args[0] === 'pr' && args[1] === 'diff') console.log(github.diffs[urlOf(args[2])]);
-else if (args[0] === 'pr' && args[1] === 'merge') {
+else if (args[0] === 'api' && args[1].endsWith('/reviews')) {
+  const [, owner, name, , number] = args[1].split('/');
+  const url = 'https://github.com/' + owner + '/' + name + '/pull/' + number;
+  if (github.refuse[url]) {
+    console.log(JSON.stringify({ errors: [github.refuse[url]] }));
+    console.error('gh: Unprocessable Entity (HTTP 422)');
+    process.exit(1);
+  }
+  github.reviews.push({ url, ...JSON.parse(fs.readFileSync(0, 'utf8')) });
+  save();
+} else if (args[0] === 'pr' && args[1] === 'merge') {
   const url = urlOf(args[2]);
   github.calls.push(args);
   const refused = github.refuse[url];
@@ -47,6 +58,17 @@ else if (args[0] === 'pr' && args[1] === 'merge') {
     data[alias] = github.prs[url] || null;
   for (const alias of ['review', 'mine'])
     if (query.includes(alias + ': search')) data[alias] = { nodes: github.inbox[alias] };
+  if (query.includes('viewerLatestReview {')) {
+    const states = { APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED', COMMENT: 'COMMENTED' };
+    const url = args.find((arg) => arg.startsWith('url=')).slice('url='.length);
+    const reviews = github.reviews.filter((review) => review.url === url);
+    const last = reviews.at(-1);
+    data.resource = {
+      state: 'OPEN',
+      headRefOid: github.prs[url].headRefOid,
+      viewerLatestReview: last ? { id: 'review-' + reviews.length, state: states[last.event], commit: { oid: last.commit_id } } : null,
+    };
+  }
   console.log(JSON.stringify({ data }));
 } else process.exit(1);
 `;
@@ -65,6 +87,7 @@ export async function fakeGithub(home: string, prs: FakePr[]) {
     refuse: {},
     inbox: { review: [], mine: [] },
     diffs: {},
+    reviews: [],
     calls: [],
   });
   return {

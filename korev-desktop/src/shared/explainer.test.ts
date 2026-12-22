@@ -157,6 +157,12 @@ describe('changedFiles', () => {
 });
 
 describe('quoted paths', () => {
+  it('drops the tab that git writes after a name with a space', () => {
+    const patch =
+      'diff --git a/my file.md b/my file.md\n--- a/my file.md\t\n+++ b/my file.md\t\n@@ -1 +1 @@\n-a\n+b';
+    expect(changedFiles(patch)[0].path).toBe('my file.md');
+  });
+
   it('reads the names that git writes with escapes', () => {
     const [file] = changedFiles(
       String.raw`diff --git "a/docs/a\303\247\303\243o 100%.md" "b/docs/a\303\247\303\243o 100%.md"

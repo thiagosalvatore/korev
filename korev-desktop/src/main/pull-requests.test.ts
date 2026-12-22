@@ -699,6 +699,7 @@ describe('review status', () => {
     );
 
     expect(status).toEqual({
+      viewer: 'me',
       state: 'OPEN',
       headRefOid: 'head1',
       latestReview: { id: 'r1', state: 'CHANGES_REQUESTED', commitOid: 'old1' },

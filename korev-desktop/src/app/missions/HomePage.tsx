@@ -4,6 +4,7 @@ import { missionLine } from '../../shared/mission-labels';
 import { finishedAt, type Mission } from '../../shared/missions';
 import type { AppState, Repo } from '../../shared/model';
 import type { MissionRoute } from '../ui-store';
+import { AddedRepositories } from './AddedRepositories';
 import { HomeSection } from './HomeSection';
 import { MissionCard } from './MissionCard';
 import { MissionIcon } from './MissionIcon';
@@ -185,6 +186,7 @@ export function HomePage({ state, missions, start }: HomePageProps) {
               </h1>
               <StartBox key={request.id} state={state} start={request.start} />
             </div>
+            <AddedRepositories state={state} />
             <WaitingForYou state={state} missions={missions} />
           </div>
           <RunningAndFinished state={state} missions={missions} />

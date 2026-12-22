@@ -30,6 +30,7 @@ import {
 } from '../settings/SettingsSections';
 import { useUi } from '../ui-store';
 import { closeSettings } from './navigation';
+import { TEAM_SECTION } from './teams/team-store';
 import { TeamsSettings } from './teams/TeamsSettings';
 
 export interface SettingsPageProps {
@@ -38,6 +39,10 @@ export interface SettingsPageProps {
 }
 
 const REPO_SECTION = 'repo:';
+const PAGE_OF_SECTION: Record<string, string> = {
+  [REPO_SECTION]: REPOSITORIES_PAGE,
+  [TEAM_SECTION]: TEAMS_PAGE,
+};
 const TEXT_FIELD = 'textarea, input:not([type=checkbox], [type=color])';
 
 const LOOK: SectionLook = {
@@ -55,7 +60,10 @@ const NAV_ROW =
   'flex h-control-md w-full flex-none cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-2 text-left text-sm font-medium text-fg-2 hover:bg-hover aria-[current=page]:bg-active aria-[current=page]:text-fg-1';
 
 function pageAt(section: string) {
-  const id = section.startsWith(REPO_SECTION) ? REPOSITORIES_PAGE : section;
+  const owner = Object.keys(PAGE_OF_SECTION).find((prefix) =>
+    section.startsWith(prefix),
+  );
+  const id = owner ? PAGE_OF_SECTION[owner] : section;
   return SETTINGS_PAGES.find((page) => page.id === id) ?? SETTINGS_PAGES[0];
 }
 
@@ -191,7 +199,8 @@ function PageBody({ state, section }: SettingsPageProps) {
   const page = pageAt(section);
   const repo = state.repos.find(({ id }) => `${REPO_SECTION}${id}` === section);
   if (repo) return <RepoPage state={state} repo={repo} />;
-  if (page.id === TEAMS_PAGE) return <TeamsSettings state={state} />;
+  if (page.id === TEAMS_PAGE)
+    return <TeamsSettings state={state} section={section} />;
   return (
     <>
       <PageTitle>{page.label}</PageTitle>

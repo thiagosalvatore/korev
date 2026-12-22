@@ -1,3 +1,4 @@
+import type { PrReview } from './pr-review';
 import type {
   AgentKind,
   Announcement,
@@ -131,6 +132,11 @@ export interface KorevApi {
     repoId: string,
     prNumber: number,
   ): Promise<Result<PullRequestDetails>>;
+  postPrReview(
+    repoId: string,
+    prNumber: number,
+    review: PrReview,
+  ): Promise<Result>;
   reviewPullRequest(
     repoId: string,
     prNumber: number,
@@ -352,6 +358,7 @@ export const REMOTE_METHODS = [
   'listIssues',
   'pullRequestInbox',
   'pullRequest',
+  'postPrReview',
   'reviewPullRequest',
   'startReview',
   'slashCommands',

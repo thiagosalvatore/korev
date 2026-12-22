@@ -73,8 +73,9 @@ export function StartForm({
   );
   const [chosenTeamId, setTeamId] = useState<string | null>(null);
   const starting = usePendingAction();
-  const teams = teamsForRepos(useTeams(), repoIds);
-  const team = pickedTeam(teams, chosenTeamId, state.settings);
+  const allTeams = useTeams();
+  const teams = teamsForRepos(allTeams, repoIds);
+  const team = pickedTeam(allTeams, repoIds, chosenTeamId, state.settings);
   const asking = mode === 'ask';
   const { agent, model, effort, choose, reset } = useModelChoice(
     state.settings,

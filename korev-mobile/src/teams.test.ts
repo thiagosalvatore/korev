@@ -41,11 +41,22 @@ describe('teamsForRepos', () => {
 });
 
 describe('pickedTeam', () => {
+  const inSettings = { ...settings, defaultTeam: 'night' };
+  const picked = (list: TeamEntry[], chosenId: string | null) =>
+    pickedTeam(list, ['api'], chosenId, inSettings)?.id;
+
   it('uses your choice, then the team in Settings, then Auto', () => {
-    const inSettings = { ...settings, defaultTeam: 'night' };
-    expect(pickedTeam(teams, 'api', inSettings)?.id).toBe('api');
-    expect(pickedTeam([auto, night], 'api', inSettings)?.id).toBe('night');
-    expect(pickedTeam([auto], null, inSettings)?.id).toBe('auto');
-    expect(pickedTeam([], null, settings)).toBeUndefined();
+    expect(picked(teams, 'api')).toBe('api');
+    expect(picked([auto, night], 'api')).toBe('night');
+    expect(picked([auto], null)).toBe('auto');
+    expect(picked([], null)).toBeUndefined();
+  });
+
+  it('shows the team of the repository when yours has the same name', () => {
+    const nightOfApi = { ...ofApi, id: 'api-night', name: 'night' };
+    expect(picked([auto, night, nightOfApi], null)).toBe('api-night');
+    expect(picked([auto, night, { ...nightOfApi, team: null }], null)).toBe(
+      'auto',
+    );
   });
 });

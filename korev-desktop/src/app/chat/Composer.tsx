@@ -29,7 +29,7 @@ import { api } from '../bridge';
 import { FILE_DRAG_TYPE } from '../dnd';
 import { insertDictation } from '../../shared/dictation';
 import { fileName } from '../../shared/format';
-import { reportFailure, reportSendError, toast } from '../ui/toast';
+import { reportFailure, reportSendError } from '../ui/toast';
 import { formatComments, type DiffComment } from '../../shared/comments';
 import { readAsBase64 } from './attachments';
 import { ComposerToolbar } from './ComposerToolbar';

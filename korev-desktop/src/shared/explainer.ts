@@ -366,7 +366,7 @@ export function parseExplainer(reply: string): Result<ExplainerContent> {
 }
 
 const FILE_HEADER = /^diff --git a\/(.+) b\/(.+)$/;
-const NEW_PATH = /^\+\+\+ b\/(.+)$/m;
+const NEW_PATH = /^\+\+\+ b\/(.+?)\t?$/m;
 const QUOTED_HEADER = /^(diff --git|---|\+\+\+) .*"[ab]\/.*$/gm;
 const QUOTED_PATH = /"((?:[^"\\]|\\.)*)"/g;
 const PATH_ESCAPE = /\\(?:([0-7]{3})|(.))/g;
