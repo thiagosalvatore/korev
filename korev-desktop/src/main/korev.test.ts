@@ -1226,12 +1226,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     git(workspace.path, 'commit', '-q', '-m', file);
   }
 
-  async function squashMergePr(workspace: Workspace) {
+  async function squashMergePr(
+    workspace: Workspace,
+    headRefOid = git(workspace.path, 'rev-parse', 'HEAD'),
+  ) {
     const url = fakePr(8, 'MERGED', new Date().toISOString(), workspace.branch);
-    prsByUrl[url] = {
-      ...prsByUrl[url],
-      headRefOid: git(workspace.path, 'rev-parse', 'HEAD'),
-    };
+    prsByUrl[url] = { ...prsByUrl[url], headRefOid };
     await sendAndWait(workspace.sessions[0].id, `open-pr ${url}`);
     await waitFor(async () => (await trackedUrls(workspace.id)).length > 0);
     await korev.api.prStatuses(workspace.id);
@@ -1257,6 +1257,24 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
   it('deletes the branch of a squash-merged pull request on archive', async () => {
     const workspace = await workspaceWithCommit();
     await squashMergePr(workspace);
+
+    await korev.api.archiveWorkspace(workspace.id);
+
+    expect(branchOf(workspace)).toBe('');
+  });
+
+  it('deletes a branch whose merged pull request got its last commit on GitHub', async () => {
+    const workspace = await workspaceWithCommit();
+    const remote = path.join(home, 'github.git');
+    git(repoPath, 'init', '-q', '--bare', remote);
+    git(repoPath, 'remote', 'add', 'origin', remote);
+    const other = path.join(home, 'other-clone');
+    git(repoPath, 'clone', '-q', workspace.path, other);
+    await writeFile(path.join(other, 'update.txt'), 'from GitHub\n');
+    git(other, 'add', '.');
+    git(other, 'commit', '-q', '-m', 'Update branch');
+    git(other, 'push', '-q', remote, 'HEAD:refs/pull/8/head');
+    await squashMergePr(workspace, git(other, 'rev-parse', 'HEAD'));
 
     await korev.api.archiveWorkspace(workspace.id);
 

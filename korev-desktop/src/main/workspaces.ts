@@ -35,6 +35,7 @@ import {
   currentBranch,
   deleteBranch,
   detachWorktree,
+  fetchRef,
   isClean,
   listWorktrees,
   prepareWorktree,
@@ -1321,33 +1322,53 @@ async function branchIsMerged(
   branch: string,
 ): Promise<boolean> {
   const { path: repoPath } = ctx.repo(workspace.repoId);
-  const mergedHeads = ctx
-    .runtime(workspace.id)
-    .prs.filter((pr) => pr.state === 'MERGED' && pr.headRefName === branch)
-    .map((pr) => pr.headRefOid);
   const { baseBranch } = workspace;
-  const basesAreKnown = branch === workspace.branch && branch !== baseBranch;
-  const bases = basesAreKnown ? [`origin/${baseBranch}`, baseBranch] : [];
-  for (const commit of [...bases, ...mergedHeads]) {
-    if (commit && (await branchIsIn(ctx.git, repoPath, branch, commit)))
-      return true;
-  }
-  return false;
+  const mergedPrs = ctx
+    .runtime(workspace.id)
+    .prs.filter((pr) => pr.state === 'MERGED');
+  const hasOwnBase = branch === workspace.branch && branch !== baseBranch;
+  const commits = [
+    ...(hasOwnBase ? [`origin/${baseBranch}`, baseBranch] : []),
+    ...mergedPrs.map((pr) => pr.headRefOid),
+  ].filter(Boolean);
+  const isInOne = async () => {
+    for (const commit of commits)
+      if (await branchIsIn(ctx.git, repoPath, branch, commit)) return true;
+    return false;
+  };
+  if (await isInOne()) return true;
+  if (hasOwnBase) await fetchRef(ctx.git, repoPath, baseBranch);
+  for (const pr of mergedPrs)
+    await fetchRef(ctx.git, repoPath, `refs/pull/${pr.number}/head`);
+  return isInOne();
 }
 
 async function deleteMergedBranch(
   ctx: Context,
   workspace: Workspace,
   branch: string,
-  clean: boolean,
-) {
+): Promise<boolean> {
   const repo = ctx.repo(workspace.repoId);
-  if (branch === repo.defaultBranch) return;
+  if (branch === repo.defaultBranch) return false;
+  if (!(await branchIsMerged(ctx, workspace, branch))) return false;
+  await deleteBranch(ctx.git, repo.path, branch);
+  return true;
+}
+
+async function deleteOwnBranch(
+  ctx: Context,
+  workspace: Workspace,
+  hadUnsavedEdits: boolean,
+) {
+  const { branch } = workspace;
+  const repo = ctx.repo(workspace.repoId);
   if (!(await branchExists(ctx.git, repo.path, branch))) return;
-  if (clean && (await branchIsMerged(ctx, workspace, branch)))
-    return deleteBranch(ctx.git, repo.path, branch);
+  if (!hadUnsavedEdits && (await deleteMergedBranch(ctx, workspace, branch)))
+    return;
   ctx.deps.emit('toast', {
-    title: `Kept the branch ${branch}: it has work that is not merged`,
+    title: hadUnsavedEdits
+      ? `Kept the branch ${branch}: the workspace had unsaved edits`
+      : `Kept the branch ${branch}: Korev did not find its work merged`,
     tone: 'neutral',
   });
 }
@@ -1362,7 +1383,7 @@ async function removeStrayWorktrees(
   for (const stray of await strayWorktrees(ctx, workspace)) {
     if (await removeCleanWorktree(ctx.git, repo.path, stray.path)) {
       if (deleteBranches && stray.branch)
-        await deleteMergedBranch(ctx, workspace, stray.branch, true);
+        await deleteMergedBranch(ctx, workspace, stray.branch);
       continue;
     }
     if (isInside(workspace.path, stray.path))
@@ -1408,15 +1429,15 @@ export async function archiveWorkspace(
   ctx.terminals.closeMatching(`${workspace.id}:`);
   await runArchiveScript(ctx, workspace, config);
   const repo = ctx.repo(workspace.repoId);
-  const clean = await isClean(ctx.git, workspace.path);
+  const hadUnsavedEdits =
+    existsSync(workspace.path) && !(await isClean(ctx.git, workspace.path));
   workspace.archiveSnapshot = await createCheckpoint(
     ctx.git,
     workspace.path,
   ).catch(() => null);
   if (isPoolSlot(workspace.path)) await detachWorktree(ctx.git, workspace.path);
   else await removeWorktree(ctx.git, repo.path, workspace.path);
-  if (deleteBranches)
-    await deleteMergedBranch(ctx, workspace, workspace.branch, clean);
+  if (deleteBranches) await deleteOwnBranch(ctx, workspace, hadUnsavedEdits);
   workspace.archivedAt = ctx.deps.now().toISOString();
   ctx.creationRetries.delete(workspace.id);
   runtime.status = 'idle';
