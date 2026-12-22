@@ -21,8 +21,16 @@ export interface ApprovedCommands {
 
 export interface CommandOwner {
   workspaceId?: string;
-  sessionId?: string;
   name?: string;
+  signal?: AbortSignal;
+  onWait?: () => void;
+}
+
+export class ApprovalCancelledError extends Error {
+  constructor() {
+    super('Korev stopped waiting for your answer');
+    this.name = 'ApprovalCancelledError';
+  }
 }
 
 export type ApprovalAnswer = 'allowed' | 'declined' | 'cancelled';
@@ -38,6 +46,7 @@ interface ApprovalRequest {
 export interface Approvals {
   requests: Set<ApprovalRequest>;
   declined: Map<string, Set<string>>;
+  rounds: Map<string, number>;
   closing: boolean;
 }
 
@@ -48,7 +57,12 @@ interface RepoCommand {
 }
 
 export function createApprovals(): Approvals {
-  return { requests: new Set(), declined: new Map(), closing: false };
+  return {
+    requests: new Set(),
+    declined: new Map(),
+    rounds: new Map(),
+    closing: false,
+  };
 }
 
 function idOf(value: string): string {
@@ -138,39 +152,101 @@ function repoConfig(ctx: Context, repo: Repo): Promise<RepoConfig> {
   return loadRepoConfig(repo, ctx.store.state.settings);
 }
 
-function ask(
+function nextRound({ approvals }: Context, repoId: string) {
+  approvals.rounds.set(repoId, (approvals.rounds.get(repoId) ?? 0) + 1);
+}
+
+function requestsOf(ctx: Context, repoId: string): ApprovalRequest[] {
+  return [...ctx.approvals.requests].filter(
+    (request) => request.repoId === repoId,
+  );
+}
+
+function refusedIn(ctx: Context, repoId: string): ReadonlySet<string> {
+  return ctx.approvals.declined.get(repoId) ?? new Set();
+}
+
+function notifyAway(
   ctx: Context,
   repo: Repo,
   needed: CommandToApprove[],
-  others: CommandToApprove[],
+  workspaceId?: string,
+) {
+  const known = new Set(
+    requestsOf(ctx, repo.id).flatMap(({ shown }) => shown.map(({ id }) => id)),
+  );
+  if (ctx.deps.isWindowFocused() || needed.every(({ id }) => known.has(id)))
+    return;
+  ctx.deps.notify({
+    title: `${repo.name} wants to run commands on your Mac`,
+    body: needed.map(({ name }) => name).join(', '),
+    workspaceId,
+  });
+}
+
+async function ask(
+  ctx: Context,
+  repo: Repo,
+  config: RepoConfig,
+  needed: CommandToApprove[],
   owner: CommandOwner,
 ): Promise<ApprovalAnswer> {
-  const { requests, declined, closing } = ctx.approvals;
-  if (closing) return Promise.resolve('cancelled');
-  if (needed.some(({ id }) => declined.get(repo.id)?.has(id)))
-    return Promise.resolve('declined');
-  const alreadyAsking = [...requests].some(({ repoId }) => repoId === repo.id);
+  const { requests, closing } = ctx.approvals;
+  const { signal } = owner;
+  if (closing || signal?.aborted) return 'cancelled';
+  notifyAway(ctx, repo, needed, owner.workspaceId);
+  const others = repoCommands(config).filter((entry) =>
+    isFromFile(config, entry),
+  );
   const answered = new Promise<ApprovalAnswer>((resolve) => {
+    const cancel = () => {
+      request.answer('cancelled');
+      ctx.emitState();
+    };
     const request: ApprovalRequest = {
       repoId: repo.id,
       needed,
-      shown: [...needed, ...others],
+      shown: [...needed, ...notApproved(ctx, repo.id, others)],
       owner,
       answer(answer) {
         requests.delete(request);
+        signal?.removeEventListener('abort', cancel);
+        if (!requestsOf(ctx, repo.id).length) nextRound(ctx, repo.id);
         resolve(answer);
       },
     };
+    signal?.addEventListener('abort', cancel);
     requests.add(request);
   });
-  if (!alreadyAsking && !ctx.deps.isWindowFocused())
-    ctx.deps.notify({
-      title: `${repo.name} wants to run commands on your Mac`,
-      body: needed.map(({ name }) => name).join(', '),
-      workspaceId: owner.workspaceId,
-    });
   ctx.emitState();
+  owner.onWait?.();
   return answered;
+}
+
+function commandToAsk(
+  ctx: Context,
+  repo: Repo,
+  config: RepoConfig,
+  command: string,
+  fallbackName = UNNAMED_COMMAND,
+): CommandToApprove | null {
+  const value = command.trim();
+  const known = repoCommands(config).filter((entry) => entry.value === value);
+  if (known.some((entry) => !isFromFile(config, entry))) return null;
+  const name = known[0]?.name ?? fallbackName;
+  return notApproved(ctx, repo.id, [{ name, value }])[0] ?? null;
+}
+
+function variablesToAsk(
+  ctx: Context,
+  repo: Repo,
+  config: RepoConfig,
+): CommandToApprove[] {
+  if (!FILE_LAYERS.includes(config.sources.environment)) return [];
+  const refused = refusedIn(ctx, repo.id);
+  return notApproved(ctx, repo.id, variables(config.environment)).filter(
+    ({ id }) => !refused.has(id),
+  );
 }
 
 export async function askToRun(
@@ -179,16 +255,22 @@ export async function askToRun(
   command: string,
   owner: CommandOwner = {},
 ): Promise<ApprovalAnswer> {
-  const value = command.trim();
   const config = await repoConfig(ctx, repo);
-  const commands = repoCommands(config);
-  const known = commands.filter((entry) => entry.value === value);
-  if (known.some((entry) => !isFromFile(config, entry))) return 'allowed';
-  const name = known[0]?.name ?? owner.name ?? UNNAMED_COMMAND;
-  const needed = notApproved(ctx, repo.id, [{ name, value }]);
-  if (!needed.length) return 'allowed';
-  const others = commands.filter((entry) => isFromFile(config, entry));
-  return ask(ctx, repo, needed, notApproved(ctx, repo.id, others), owner);
+  const needed = commandToAsk(ctx, repo, config, command, owner.name);
+  if (!needed) return 'allowed';
+  if (refusedIn(ctx, repo.id).has(needed.id)) return 'declined';
+  return ask(ctx, repo, config, [needed], owner);
+}
+
+export async function waitsForAnswer(
+  ctx: Context,
+  repo: Repo,
+  command: string,
+): Promise<boolean> {
+  const config = await repoConfig(ctx, repo);
+  const needed = commandToAsk(ctx, repo, config, command);
+  if (needed) return !refusedIn(ctx, repo.id).has(needed.id);
+  return variablesToAsk(ctx, repo, config).length > 0;
 }
 
 export async function requireApproved(
@@ -211,15 +293,10 @@ export async function approvedEnvironment(
 ): Promise<Record<string, string>> {
   const { environment } = config;
   if (!FILE_LAYERS.includes(config.sources.environment)) return environment;
-  const refused = ctx.approvals.declined.get(repo.id);
-  const needed = notApproved(ctx, repo.id, variables(environment)).filter(
-    ({ id }) => !refused?.has(id),
-  );
+  const needed = variablesToAsk(ctx, repo, config);
   if (needed.length) {
-    const others = repoCommands(config).filter((entry) =>
-      isFromFile(config, entry),
-    );
-    await ask(ctx, repo, needed, notApproved(ctx, repo.id, others), owner);
+    const answer = await ask(ctx, repo, config, needed, owner);
+    if (answer === 'cancelled') throw new ApprovalCancelledError();
   }
   const { ids } = approvedIn(ctx, repo.id);
   return Object.fromEntries(
@@ -230,18 +307,26 @@ export async function approvedEnvironment(
 }
 
 export function pendingApprovals(ctx: Context): CommandApproval[] {
-  const byRepo = Map.groupBy(ctx.approvals.requests, ({ repoId }) => repoId);
-  return [...byRepo].map(([repoId, requests]) => ({
-    repoId,
-    commands: notApproved(
+  const repoIds = new Set(
+    [...ctx.approvals.requests].map(({ repoId }) => repoId),
+  );
+  return [...repoIds].map((repoId) => {
+    const requests = requestsOf(ctx, repoId);
+    const commands = notApproved(
       ctx,
       repoId,
       requests.flatMap(({ shown }) => shown),
-    ),
-    workspaceIds: [
-      ...new Set(requests.flatMap(({ owner }) => owner.workspaceId ?? [])),
-    ],
-  }));
+    );
+    const round = ctx.approvals.rounds.get(repoId) ?? 0;
+    return {
+      id: [repoId, round, ...commands.map(({ id }) => id)].join(':'),
+      repoId,
+      commands,
+      workspaceIds: [
+        ...new Set(requests.flatMap(({ owner }) => owner.workspaceId ?? [])),
+      ],
+    };
+  });
 }
 
 export function answerCommands(
@@ -250,23 +335,18 @@ export function answerCommands(
   ids: string[],
   allow: boolean,
 ) {
-  const { declined, requests } = ctx.approvals;
   const answered =
     pendingApprovals(ctx)
       .find((approval) => approval.repoId === repoId)
       ?.commands.filter(({ id }) => ids.includes(id)) ?? [];
   if (allow) approve(ctx, repoId, answered);
   else
-    declined.set(
+    ctx.approvals.declined.set(
       repoId,
-      new Set([
-        ...(declined.get(repoId) ?? []),
-        ...answered.map(({ id }) => id),
-      ]),
+      new Set([...refusedIn(ctx, repoId), ...answered.map(({ id }) => id)]),
     );
   const has = (id: string) => answered.some((command) => command.id === id);
-  for (const request of requests) {
-    if (request.repoId !== repoId) continue;
+  for (const request of requestsOf(ctx, repoId)) {
     if (allow && !notApproved(ctx, repoId, request.needed).length)
       request.answer('allowed');
     if (!allow && request.needed.some(({ id }) => has(id)))
@@ -277,13 +357,12 @@ export function answerCommands(
 
 export function askAgain(ctx: Context, repoId: string) {
   ctx.approvals.declined.delete(repoId);
+  nextRound(ctx, repoId);
 }
 
-export function cancelApprovals(ctx: Context, ownerId: string) {
+export function cancelApprovals(ctx: Context, workspaceId: string) {
   for (const request of ctx.approvals.requests) {
-    const { workspaceId, sessionId } = request.owner;
-    if (ownerId === workspaceId || ownerId === sessionId)
-      request.answer('cancelled');
+    if (request.owner.workspaceId === workspaceId) request.answer('cancelled');
   }
 }
 
@@ -310,8 +389,11 @@ export async function approveWhatYouSave(
   repo: Repo,
   save: () => Promise<Result>,
 ): Promise<Result> {
+  const old = await repoConfig(ctx, repo);
   const before = new Set(
-    repoCommands(await repoConfig(ctx, repo)).map(({ value }) => value),
+    repoCommands(old)
+      .filter((entry) => isFromFile(old, entry))
+      .map(({ value }) => value),
   );
   const saved = await save();
   if (!saved.ok) return saved;

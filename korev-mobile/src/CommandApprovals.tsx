@@ -9,9 +9,7 @@ import { useAppState } from './hooks';
 import { useConnection } from './korev';
 
 function newApproval(state: AppState | null, asked: Set<string>) {
-  return state?.commandApprovals?.find(({ commands }) =>
-    commands.some(({ id }) => !asked.has(id)),
-  );
+  return state?.commandApprovals?.find(({ id }) => !asked.has(id));
 }
 
 function describe({ commands }: CommandApproval): string {
@@ -31,7 +29,7 @@ export function CommandApprovals() {
     const approval = newApproval(state, asked.current);
     if (!state || !approval) return;
     const ids = approval.commands.map(({ id }) => id);
-    for (const id of ids) asked.current.add(id);
+    asked.current.add(approval.id);
     const repo = state.repos.find(({ id }) => id === approval.repoId);
     const answer = (allow: boolean) =>
       void attempt('Korev could not save your answer', () =>

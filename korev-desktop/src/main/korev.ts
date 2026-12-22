@@ -157,11 +157,14 @@ import { createTerminals, type SpawnPty } from './terminals';
 import { isNewer, type Release } from './updates';
 import {
   addLinkedWorkspace,
+  archiveWaitsForAnswer,
   archiveWorkspace,
+  askForArchiveScript,
   createLaneWorkspaces,
   stopWaitingForLanes,
   createWorkspaces,
   forkChatSession,
+  hasRunningChat,
   strayWorktrees,
   deleteWorkspace,
   newChatSession,
@@ -582,12 +585,34 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     return archived;
   }
 
+  const asksToArchive = new Set<string>();
+
+  async function asksAboutArchive(
+    workspace: Workspace,
+    archiveLater: () => Promise<void>,
+  ): Promise<boolean> {
+    if (!(await archiveWaitsForAnswer(ctx, workspace))) return false;
+    if (asksToArchive.has(workspace.id)) return true;
+    asksToArchive.add(workspace.id);
+    const answered = askForArchiveScript(ctx, workspace)
+      .finally(() => asksToArchive.delete(workspace.id))
+      .then((script) => (script.ok ? archiveLater() : undefined));
+    ctx.background(answered.catch(() => undefined));
+    return true;
+  }
+
   async function archiveFinishedCoordinator(lane: Workspace) {
     const coordinator = finishedCoordinator(lane);
     if (!coordinator || coordinator.keepAfterMerge) return;
     if (hasRunningSession(coordinator)) return;
     const config = await workspaceConfig(ctx, coordinator);
     if (!config.archiveOnMerge) return;
+    if (
+      await asksAboutArchive(coordinator, () =>
+        archiveFinishedCoordinator(lane),
+      )
+    )
+      return;
     const archived = await archive(coordinator.id);
     if (!archived.ok) return;
     deps.emit('toast', {
@@ -1001,10 +1026,16 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
 
   async function archiveIfConfigured(workspaceId: string, prs: PrStatus[]) {
     const workspace = ctx.workspace(workspaceId);
-    if (workspace.keepAfterMerge) return;
+    if (workspace.keepAfterMerge || workspace.archivedAt) return;
     const config = await workspaceConfig(ctx, workspace);
     if (!config.archiveOnMerge) return;
     if (hasRunningSession(workspace)) return;
+    if (
+      await asksAboutArchive(workspace, () =>
+        archiveIfConfigured(workspaceId, prs),
+      )
+    )
+      return;
     const archived = await archive(workspaceId);
     if (!archived.ok) return;
     deps.emit('toast', {
@@ -1014,9 +1045,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   }
 
   function hasRunningSession(workspace: Workspace) {
-    return workspace.sessions.some((session) =>
-      ctx.runningSessions.has(session.id),
-    );
+    return hasRunningChat(ctx, workspace);
   }
 
   function firstUnhandledPrProblems(workspace: Workspace, prs: PrStatus[]) {
@@ -1715,7 +1744,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const { state } = store;
       const workspaces = state.workspaces.filter((ws) => ws.repoId === repoId);
       for (const workspace of workspaces) {
-        await archive(workspace.id);
+        const archived = await archive(workspace.id);
+        if (!archived.ok) {
+          deps.emit('toast', { title: archived.message, tone: 'danger' });
+          return;
+        }
         await deleteWorkspace(ctx, workspace.id);
       }
       await removeRepoFromAskChats(ctx.repo(repoId));
@@ -2319,7 +2352,17 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     startScript: async (workspaceId, kind, scriptId) => {
       const workspace = workspacePath(workspaceId);
       askAgain(ctx, workspace.repoId);
-      return startScript(ctx, workspace, kind, scriptId ?? null);
+      return new Promise((resolve, reject) => {
+        const started = startScript(
+          ctx,
+          workspace,
+          kind,
+          scriptId ?? null,
+          () => resolve(ok(undefined)),
+        );
+        started.then(resolve, reject);
+        ctx.background(started.catch(() => undefined));
+      });
     },
     async stopScript(workspaceId, kind) {
       if (!isScriptKind(kind)) return;

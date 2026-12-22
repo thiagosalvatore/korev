@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AppState } from '../shared/model';
 import { CommandApprovalDialog, CommandsWaiting } from './CommandApprovals';
@@ -13,6 +19,7 @@ const state = {
   repos: [{ id: 'r1', name: 'acme-web' }],
   commandApprovals: [
     {
+      id: 'r1:0:a:b',
       repoId: 'r1',
       workspaceIds: [],
       commands: [
@@ -23,7 +30,7 @@ const state = {
   ],
 } as unknown as AppState;
 
-it('shows every command, can wait, and allows only what it showed', () => {
+it('shows every command, can wait, and allows only what it showed', async () => {
   const call = vi.fn(async () => undefined);
   window.korev = { call, on: () => () => {} } as unknown as Window['korev'];
   render(
@@ -42,6 +49,10 @@ it('shows every command, can wait, and allows only what it showed', () => {
   expect(call).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('button', { name: 'Review' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Allow and run' }));
+  const allow = screen.getByRole('button', { name: 'Allow and run' });
+  fireEvent.click(allow);
+  expect(call).not.toHaveBeenCalled();
+  await waitFor(() => expect(allow).toHaveProperty('disabled', false));
+  fireEvent.click(allow);
   expect(call).toHaveBeenCalledWith('answerCommands', ['r1', ['a', 'b'], true]);
 });

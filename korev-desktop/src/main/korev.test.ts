@@ -4772,9 +4772,11 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       expect(await approval()).toBeUndefined();
       expect(started()).toEqual(['npm ci']);
 
-      const rerun = korev.api.startScript(workspace.id, 'setup');
+      expect((await korev.api.startScript(workspace.id, 'setup')).ok).toBe(
+        true,
+      );
       await answerApproval(true);
-      expect((await rerun).ok).toBe(true);
+      await waitFor(async () => started().length === 2);
     });
 
     it('allows the commands that a repository already had before the update', async () => {
@@ -4837,12 +4839,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       const workspace = await createWorkspace();
       spawned.length = 0;
 
-      const starting = korev.api.startScript(workspace.id, 'run');
+      await korev.api.startScript(workspace.id, 'run');
       expect((await answerApproval(true)).map(({ value }) => value)).toEqual([
         'pnpm api',
         'cd apps/web && pnpm dev',
       ]);
-      expect((await starting).ok).toBe(true);
+      await waitFor(async () => started().length === 1);
       expect((await korev.api.startScript(workspace.id, 'run', 'web')).ok).toBe(
         true,
       );
@@ -4854,6 +4856,78 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
           cwd: path.join(workspace.path, 'apps/web'),
         },
       ]);
+    });
+
+    it('does not ask for a typed command that you move to the repository file', async () => {
+      const repo = await addRepo();
+      await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'app');
+      await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'file');
+
+      await createWorkspace();
+
+      await waitFor(async () => started().length === 1);
+    });
+
+    it('starts no script in a workspace that you archive while it waits for variables', async () => {
+      await writeRepoSettings('[environment_variables]\nPATH = "./bin"\n');
+      const repo = await addRepo();
+      await korev.api.saveRepoSettings(repo.id, { setup: 'npm ci' }, 'app');
+      const workspace = await createWorkspace();
+      await waitFor(async () => Boolean(await approval()));
+
+      expect((await korev.api.archiveWorkspace(workspace.id)).ok).toBe(true);
+
+      expect(await approval()).toBeUndefined();
+      expect(started()).toEqual([]);
+    });
+
+    it('keeps the workspace when an agent starts while the archive command waits', async () => {
+      await writeRepoSettings('[scripts]\narchive = "make clean"\n');
+      const workspace = await createWorkspace();
+      const [session] = workspace.sessions;
+      const archiving = korev.api.archiveWorkspace(workspace.id);
+      await waitFor(async () => Boolean(await approval()));
+      await korev.api.send(session.id, task('hold-turn'));
+
+      await answerApproval(true);
+
+      expect((await archiving).ok).toBe(false);
+      expect((await korev.api.getState()).runningSessions).toEqual([
+        session.id,
+      ]);
+      await korev.api.stop(session.id);
+    });
+
+    it('keeps checking pull requests while an automatic archive waits, and archives after the answer', async () => {
+      await writeRepoSettings('[scripts]\narchive = "make clean"\n');
+      await korev.shutdown();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      korev = await openKorev();
+      await korev.api.updateSettings({ archiveOnMerge: true });
+      const merged = await createWorkspace();
+      openPr = {
+        number: 7,
+        url: BRANCH_PR_URL,
+        state: 'MERGED',
+        mergedAt: '2020-01-01T00:00:00Z',
+      };
+      const poll = () => {
+        clockOffsetMs += PR_POLL_MS * IDLE_PR_POLL_FACTOR;
+        vi.advanceTimersByTime(PR_POLL_MS);
+      };
+      poll();
+      await waitFor(async () => Boolean(await approval()));
+
+      ghCalls = [];
+      poll();
+      await waitFor(async () => ghCalls.length > 0);
+      expect((await workspaceState(merged.id)).workspace.archivedAt).toBeNull();
+
+      await answerApproval(true);
+      await waitFor(
+        async () =>
+          (await workspaceState(merged.id)).workspace.archivedAt !== null,
+      );
     });
 
     it('keeps the workspace when Korev quits while the archive command waits', async () => {

@@ -1245,6 +1245,7 @@ export interface CommandToApprove {
 }
 
 export interface CommandApproval {
+  id: string;
   repoId: string;
   commands: CommandToApprove[];
   workspaceIds: string[];

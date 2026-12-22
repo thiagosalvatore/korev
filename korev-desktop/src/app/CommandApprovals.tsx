@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Badge, Button, Dialog, Toast } from '../design-system';
 import type {
   AppState,
@@ -7,23 +8,35 @@ import type {
 import { api } from './bridge';
 import { setUi, useUi } from './ui-store';
 
-function useApproval(state: AppState): {
+const READING_TIME_MS = 700;
+
+interface WaitingApproval {
   approval: CommandApproval;
   repoName: string;
   putOff: boolean;
-} | null {
-  const later = useUi((ui) => ui.approvalsLater);
-  const approvals = state.commandApprovals ?? [];
-  const isPutOff = ({ commands }: CommandApproval) =>
-    commands.every(({ id }) => later.includes(id));
-  const approval = approvals.find((entry) => !isPutOff(entry)) ?? approvals[0];
-  if (!approval) return null;
-  const repo = state.repos.find(({ id }) => id === approval.repoId);
-  return { approval, repoName: repo?.name ?? '', putOff: isPutOff(approval) };
 }
 
-function idsOf({ commands }: CommandApproval) {
-  return commands.map(({ id }) => id);
+function useApproval(state: AppState): WaitingApproval | null {
+  const later = useUi((ui) => ui.approvalsLater);
+  const approvals = state.commandApprovals ?? [];
+  const approval =
+    approvals.find(({ id }) => !later.includes(id)) ?? approvals[0];
+  if (!approval) return null;
+  const repo = state.repos.find(({ id }) => id === approval.repoId);
+  return {
+    approval,
+    repoName: repo?.name ?? '',
+    putOff: later.includes(approval.id),
+  };
+}
+
+function useReadingTime() {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setOver(true), READING_TIME_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return over;
 }
 
 function CommandRow({ command }: { command: CommandToApprove }) {
@@ -43,13 +56,21 @@ function CommandRow({ command }: { command: CommandToApprove }) {
 export function CommandApprovalDialog({ state }: { state: AppState }) {
   const waiting = useApproval(state);
   if (!waiting || waiting.putOff) return null;
-  const { approval, repoName } = waiting;
+  return <ApprovalQuestion key={waiting.approval.id} {...waiting} />;
+}
+
+function ApprovalQuestion({ approval, repoName }: WaitingApproval) {
+  const canAnswer = useReadingTime();
   const decideLater = () =>
     setUi(({ approvalsLater }) => ({
-      approvalsLater: [...approvalsLater, ...idsOf(approval)],
+      approvalsLater: [...approvalsLater, approval.id],
     }));
   const answer = (allow: boolean) =>
-    api.answerCommands(approval.repoId, idsOf(approval), allow);
+    api.answerCommands(
+      approval.repoId,
+      approval.commands.map(({ id }) => id),
+      allow,
+    );
   return (
     <Dialog
       open
@@ -62,10 +83,18 @@ export function CommandApprovalDialog({ state }: { state: AppState }) {
           <Button variant="ghost" autoFocus onClick={decideLater}>
             Decide later
           </Button>
-          <Button variant="secondary" onClick={() => answer(false)}>
+          <Button
+            variant="secondary"
+            disabled={!canAnswer}
+            onClick={() => answer(false)}
+          >
             Don't run
           </Button>
-          <Button variant="primary" onClick={() => answer(true)}>
+          <Button
+            variant="primary"
+            disabled={!canAnswer}
+            onClick={() => answer(true)}
+          >
             Allow and run
           </Button>
         </>

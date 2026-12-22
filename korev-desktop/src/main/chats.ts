@@ -56,7 +56,6 @@ import {
   automationScratchPath,
   prepareAskWorktree,
 } from './ask-worktrees';
-import { cancelApprovals } from './command-approval';
 import { isSigningFailure, SIGNING_NUDGE } from './commit-signing';
 import { errorMessage, NotFoundError, type Context } from './context';
 import {
@@ -274,6 +273,7 @@ interface ActiveTurn {
   owner: Owner;
   process: AgentProcess | null;
   stopRequested: boolean;
+  stopping: AbortController;
   written: number;
   acknowledged: number;
   backgroundTasks: number;
@@ -696,7 +696,7 @@ export function createChats(
 
   async function turnTarget(
     owner: Owner,
-    sessionId: string,
+    signal: AbortSignal,
   ): Promise<TurnTarget> {
     if (owner.kind === 'ask') return askTarget(owner.ask);
     const { workspace } = owner;
@@ -710,7 +710,7 @@ export function createChats(
     );
     return {
       cwd: workspace.path,
-      env: await scriptEnv(ctx, repo, workspace, sessionId),
+      env: await scriptEnv(ctx, repo, workspace, signal),
       systemPrompt: systemPrompt(
         repo,
         workspace,
@@ -849,7 +849,7 @@ export function createChats(
         text,
       });
     try {
-      const target = await turnTarget(turn.owner, session.id);
+      const target = await turnTarget(turn.owner, turn.stopping.signal);
       const unattended =
         turn.owner.kind === 'workspace' &&
         Boolean(turn.owner.workspace.unattended);
@@ -911,7 +911,7 @@ export function createChats(
         );
       }
     } catch (error) {
-      notice(errorMessage(error));
+      notice(turn.stopRequested ? 'Stopped' : errorMessage(error));
     } finally {
       grant?.revoke();
       const startedSession = parser?.sessionId() ?? null;
@@ -1014,6 +1014,7 @@ export function createChats(
       owner,
       process: null,
       stopRequested: false,
+      stopping: new AbortController(),
       written: 0,
       acknowledged: 0,
       backgroundTasks: 0,
@@ -1294,7 +1295,7 @@ export function createChats(
     const turn = turns.get(sessionId);
     if (!turn) return;
     turn.stopRequested = true;
-    cancelApprovals(ctx, sessionId);
+    turn.stopping.abort();
     turn.process?.stop();
   }
 
