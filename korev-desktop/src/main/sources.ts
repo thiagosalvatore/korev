@@ -23,7 +23,7 @@ const INBOX_SEARCHES: Record<string, { filter: string; reason: InboxReason }> =
     mine: { filter: 'author:@me', reason: 'authored' },
   };
 const INBOX_FRAGMENT = `fragment inboxPr on PullRequest {
-  number title url isDraft createdAt updatedAt headRefName baseRefName reviewDecision mergeable
+  number title url isDraft additions deletions createdAt updatedAt headRefName baseRefName reviewDecision mergeable
   author { login }
   reviewThreads(first: ${THREADS_LIMIT}) { nodes { isResolved } }
   latestOpinionatedReviews(first: ${REVIEWS_LIMIT}) { nodes { state } }
@@ -139,6 +139,8 @@ interface SearchedPr {
   title?: string;
   url?: string;
   isDraft?: boolean;
+  additions?: number;
+  deletions?: number;
   createdAt?: string;
   updatedAt?: string;
   headRefName?: string;
@@ -172,6 +174,8 @@ function toInboxPr(
     url: str(pr.url),
     author: str(pr.author?.login),
     isDraft: pr.isDraft === true,
+    additions: pr.additions ?? 0,
+    deletions: pr.deletions ?? 0,
     headRefName: str(pr.headRefName),
     baseRefName: str(pr.baseRefName),
     createdAt: str(pr.createdAt),

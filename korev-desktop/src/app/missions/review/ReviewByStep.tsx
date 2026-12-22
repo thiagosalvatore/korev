@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, cn, Icon } from '../../../design-system';
-import { parseUnifiedDiff } from '../../../shared/diff';
 import {
   changedFiles,
   citedPatch,
+  fileChangeOf,
   findFilePatch,
   uncoveredFiles,
   type CodeChange,
@@ -15,12 +15,7 @@ import {
   type TourStep,
 } from '../../../shared/explainer';
 import type { Mission } from '../../../shared/missions';
-import type {
-  AppState,
-  FileChange,
-  FileStatus,
-  Workspace,
-} from '../../../shared/model';
+import type { AppState, Workspace } from '../../../shared/model';
 import { PatchDiff } from '../../diff/FileDiff';
 import {
   Briefing,
@@ -34,7 +29,12 @@ import {
 import { RichText } from '../../explainer/RichText';
 import { useArrowKeys } from '../../explainer/Walkthrough';
 import { updateExplainerUi, useUi } from '../../ui-store';
-import { addComment, deleteComments, useWorkspaceUi } from './pending-comments';
+import {
+  addComment,
+  deleteComments,
+  SendComments,
+  useWorkspaceUi,
+} from './pending-comments';
 import { ReviewLayout } from './ReviewLayout';
 
 const OVERVIEW = -1;
@@ -52,19 +52,6 @@ function markUnderstood(sessionId: string, writtenAt: string, step: number) {
     const known = current.writtenAt === writtenAt ? current.understood : [];
     return { writtenAt, understood: [...new Set([...known, step])] };
   });
-}
-
-function changeOf(file: FilePatch, patch: string): FileChange {
-  const count = (type: string) =>
-    parseUnifiedDiff(patch).filter((row) => row.type === type).length;
-  const added = /^new file mode/m.test(file.patch);
-  const status: FileStatus = file.deleted ? 'D' : added ? 'A' : 'M';
-  return {
-    path: file.path,
-    status,
-    additions: count('add'),
-    deletions: count('del'),
-  };
 }
 
 interface StepFile {
@@ -149,7 +136,7 @@ function StepFileDiff({
   const closed = whyNoComments(workspace, outdated);
   return (
     <PatchDiff
-      change={changeOf(file, patch)}
+      change={fileChangeOf(file, patch)}
       patch={patch}
       layout={layout}
       comments={comments}
@@ -306,8 +293,7 @@ export function ReviewByStep({
 
   return (
     <ReviewLayout
-      state={state}
-      mission={mission}
+      footer={<SendComments state={state} mission={mission} />}
       label="Steps"
       shown={String(at)}
       list={

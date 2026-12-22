@@ -156,6 +156,7 @@ import {
   withPrompt,
 } from './repo-config';
 import { commandNames, listSkills, pluginCommands } from './skills';
+import { readPullRequest } from './pull-request-details';
 import { listInbox, listIssues, listPullRequests } from './sources';
 import { rangeFileDiff, rangeFiles, searchFiles } from './git-review';
 import { findLocalUrl } from './workspace-setup';
@@ -2317,6 +2318,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     listIssues: (repoId, query) =>
       listIssues(deps.run, deps.env, ctx.repo(repoId).path, query),
     pullRequestInbox,
+    pullRequest: (repoId, prNumber) => readPullRequest(ctx, repoId, prNumber),
     reviewPullRequest,
     async setBaseBranch(workspaceId, branch) {
       const workspace = ctx.workspace(workspaceId);

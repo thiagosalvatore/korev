@@ -679,14 +679,21 @@ export function openPullRequests() {
   setUi({ page: { kind: 'pull-requests' } });
 }
 
-export async function reviewInboxPullRequest(pr: InboxPullRequest) {
+export async function reviewInboxPullRequest(
+  pr: Pick<InboxPullRequest, 'repoId' | 'number'>,
+) {
   const started = await api.reviewPullRequest(pr.repoId, pr.number);
   if (reportFailure(started))
     toast(`Started a review of #${pr.number}`, 'success');
 }
 
+type PrBranch = Pick<
+  InboxPullRequest,
+  'repoId' | 'number' | 'headRefName' | 'baseRefName'
+>;
+
 export async function checkOutPullRequest(
-  pr: InboxPullRequest,
+  pr: PrBranch,
 ): Promise<string | null> {
   const created = await api.createWorkspaces([pr.repoId], null, {
     kind: 'pr',
@@ -699,7 +706,7 @@ export async function checkOutPullRequest(
   return created.value[0].id;
 }
 
-export async function keepPullRequestReady(pr: InboxPullRequest) {
+export async function keepPullRequestReady(pr: PrBranch) {
   const workspaceId = await checkOutPullRequest(pr);
   if (workspaceId) await api.setKeepPrReady(workspaceId, true);
 }
