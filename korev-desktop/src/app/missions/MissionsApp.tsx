@@ -7,7 +7,7 @@ import { CommandPalette, type PaletteItem } from '../CommandPalette';
 import { setUi, useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
 import { HomePage } from './HomePage';
-import { missionLine } from './labels';
+import { missionLine } from '../../shared/mission-labels';
 import { MissionPage } from './MissionPage';
 import { MissionSidebar } from './MissionSidebar';
 import { openMission } from './navigation';

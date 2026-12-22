@@ -1,4 +1,4 @@
-import { Children, Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Children, Fragment, useState, type ReactNode } from 'react';
 import {
   Badge,
   Button,

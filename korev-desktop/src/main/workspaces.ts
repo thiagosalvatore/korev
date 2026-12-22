@@ -19,6 +19,7 @@ import {
   type Workspace,
   type WorkspaceSource,
 } from '../shared/model';
+import { requireApproved } from './command-approval';
 import { errorMessage, terminalRef, type Context } from './context';
 import { planBlock } from '../shared/message';
 import { workspaceLabel, WORKTREE_FAILED } from '../shared/workspaces';
@@ -1242,6 +1243,8 @@ export async function runCheckScript(
   command: string,
 ): Promise<CheckResult> {
   const repo = ctx.repo(workspace.repoId);
+  const approved = await requireApproved(ctx, repo, command);
+  if (!approved.ok) return { passed: false, output: approved.message };
   try {
     const result = await ctx.deps.run(
       ctx.deps.shell || DEFAULT_SHELL,

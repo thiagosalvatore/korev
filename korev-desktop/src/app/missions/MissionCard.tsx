@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { cn } from '../../design-system';
 import type { Mission } from '../../shared/missions';
 import type { Repo } from '../../shared/model';
-import { missionLine } from './labels';
+import { missionLine } from '../../shared/mission-labels';
 import { MissionProgress } from './MissionProgress';
 import { MissionRepos } from './MissionRepos';
 import { openMission } from './navigation';

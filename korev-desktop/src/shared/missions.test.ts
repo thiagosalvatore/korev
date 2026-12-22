@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { missions } from './missions';
+import { missions, missionTeam } from './missions';
+import { defaultSettings } from './settings-registry';
+import { soloTeam } from './teams';
 import {
   type AppState,
   type AskChat,
@@ -285,6 +287,28 @@ describe('what counts as a mission', () => {
       worksAlone: true,
     });
   });
+
+  it('reads the state of a Mac that has no queue yet', () => {
+    const older = appState({ workspaces: [workspace('one')] });
+    delete (older as Partial<AppState>).unattendedQueue;
+    expect(only(older).id).toBe('one');
+  });
+});
+
+describe('missionTeam', () => {
+  it('gives every workspace the team that its mission started with', () => {
+    const teamCopy = soloTeam(defaultSettings('/home'));
+    const state = appState({
+      workspaces: [
+        workspace('lead', { teamCopy }),
+        workspace('worker'),
+        workspace('alone-elsewhere'),
+      ],
+      runs: [run('r', 'lead', [task('t1', { workspaceId: 'worker' })])],
+    });
+    expect(missionTeam(state, 'worker')).toEqual(teamCopy);
+    expect(missionTeam(state, 'alone-elsewhere')).toBeNull();
+  });
 });
 
 describe('mission status', () => {
@@ -400,9 +424,21 @@ describe('mission status', () => {
       ],
     });
     expect(decision.needs).toEqual([
-      { kind: 'decision', workspaceId: 'worker', text: 'Server or browser?' },
+      {
+        kind: 'decision',
+        workspaceId: 'worker',
+        text: 'Server or browser?',
+        runId: 'r',
+        gateId: 'g1',
+      },
     ]);
     expect(question.status).toBe('working');
+  });
+
+  it('keeps working while Korev checks a finished task', () => {
+    const checking = { ...atWork, status: 'checking' as const };
+    const idle = { lead: runtime(), worker: runtime() };
+    expect(team([checking], idle).status).toBe('working');
   });
 
   it('is ready to merge only when no task is left', () => {
@@ -420,7 +456,13 @@ describe('mission status', () => {
     const mission = team([interrupted], { lead: runtime(), worker: runtime() });
     expect(mission.tasks[0].status).toBe('stopped');
     expect(mission.needs).toEqual([
-      { kind: 'stuck', workspaceId: 'worker', text: 't1 was interrupted' },
+      {
+        kind: 'stuck',
+        workspaceId: 'worker',
+        text: 't1 was interrupted',
+        runId: 'r',
+        taskId: 't1',
+      },
     ]);
   });
 

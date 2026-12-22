@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import {
   AGENT_KINDS,
   MAX_WAKES_PER_RUN,
+  taskIsRunning,
   taskState,
   type AgentKind,
   type ChatItem,
@@ -306,7 +307,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         `Runs can nest only ${MAX_RUN_DEPTH} levels deep. Do this task yourself.`,
       );
     const existing = coordinatedRun(sessionId);
-    if (existing?.tasks.some((task) => task.status === 'dispatched'))
+    if (existing?.tasks.some(taskIsRunning))
       throw new CliError(
         'Your current run still has workers running. Finish or stop them first.',
       );
@@ -562,7 +563,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
           run.tasks.indexOf(task),
         );
       if (values.status) {
-        if (task.status === 'dispatched')
+        if (taskIsRunning(task))
           throw new CliError(
             `${task.id} has a running worker. Stop it with \`korev worker stop\` first.`,
           );
@@ -591,7 +592,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         throw new CliError(
           `${task.id} waits for the user to resolve a decision gate.`,
         );
-      if (state === 'dispatched' || state === 'completed')
+      if (taskIsRunning(task) || state === 'completed')
         throw new CliError(`${task.id} is already ${state}.`);
       const coordinator = workspaceChat(call.sessionId);
       const options = agentOptions(
@@ -667,7 +668,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     'worker stop': async (call, args) => {
       const run = requireRun(call.sessionId);
       const task = findTask(run, flags(args, { task: 'string' }).task);
-      if (task.status !== 'dispatched' || !task.workspaceId)
+      if (!taskIsRunning(task) || !task.workspaceId)
         throw new CliError(`${task.id} has no running worker.`);
       task.status = 'interrupted';
       saveAndEmit();
@@ -681,7 +682,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       const run = requireRun(call.sessionId);
       const task = findTask(run, flags(args, { task: 'string' }).task);
       if (!task.workspaceId) throw new CliError(`${task.id} has no worker.`);
-      if (task.status === 'dispatched')
+      if (taskIsRunning(task))
         throw new CliError(
           `${task.id} is still running. Stop it with \`korev worker stop\` first.`,
         );
@@ -923,9 +924,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     }
     const live = run.tasks.filter(
       (task) =>
-        task.status === 'dispatched' &&
-        task.sessionId &&
-        task.sessionId !== sessionId,
+        taskIsRunning(task) && task.sessionId && task.sessionId !== sessionId,
     );
     const sessions = (tasks: OrchestrationTask[]) => ({
       run,
@@ -996,7 +995,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       for (const run of runs()) {
         for (const task of run.tasks) {
           if (task.workspaceId !== workspaceId) continue;
-          if (task.status !== 'dispatched') continue;
+          if (!taskIsRunning(task)) continue;
           task.status = 'failed';
           task.result = {
             outcome: 'failed',
@@ -1028,7 +1027,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         `${gate.id} for ${gate.taskId}: ${gate.question}\nThe user chose: ${choice}`,
       );
       const toWorker =
-        task?.status === 'dispatched' && task.sessionId
+        task && taskIsRunning(task) && task.sessionId
           ? deliver(run, task.sessionId, text)
           : null;
       const results = await Promise.all([wake(run, text), toWorker]);

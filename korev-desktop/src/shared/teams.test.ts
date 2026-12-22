@@ -1,8 +1,15 @@
 import { parse, stringify } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
+import type { RepoConfig } from './model';
 import type { Table } from './repo-settings';
 import { defaultSettings } from './settings-registry';
-import { autoTeam, soloTeam, teamFromTable, teamToTable } from './teams';
+import {
+  autoTeam,
+  soloTeam,
+  stepsFor,
+  teamFromTable,
+  teamToTable,
+} from './teams';
 
 const FEATURE = `
 name = "Feature squad"
@@ -127,5 +134,45 @@ describe('built-in teams', () => {
 
   it('never adds agents to One agent', () => {
     expect(soloTeam(settings)).toMatchObject({ addAgents: 'never', roles: [] });
+  });
+});
+
+describe('stepsFor', () => {
+  const lint = {
+    name: 'lint',
+    run: 'npm run lint',
+    when: 'each-task' as const,
+  };
+  const size = {
+    name: 'size',
+    run: 'npm run size',
+    when: 'before-pr' as const,
+  };
+  const auto = autoTeam(defaultSettings('/home'));
+  const repo = (
+    agentReview = false,
+    source: 'default' | 'settings.toml' = 'default',
+  ) =>
+    ({
+      checks: [lint],
+      agentReview,
+      sources: { agentReview: source },
+    }) as unknown as RepoConfig;
+
+  it('runs the checks of the repository, then those of the team', () => {
+    const steps = stepsFor({ ...auto, checks: [size] }, repo());
+    expect(steps.checks).toEqual([lint, size]);
+  });
+
+  it('runs no checks when the team skips them', () => {
+    const team = { ...auto, steps: { ...auto.steps, checks: false } };
+    expect(stepsFor(team, repo()).checks).toEqual([]);
+  });
+
+  it('lets a repository turn the review of the team on or off', () => {
+    const solo = soloTeam(defaultSettings('/home'));
+    expect(stepsFor(auto, repo()).review).toBe(true);
+    expect(stepsFor(auto, repo(false, 'settings.toml')).review).toBe(false);
+    expect(stepsFor(solo, repo(true, 'settings.toml')).review).toBe(true);
   });
 });
