@@ -134,7 +134,7 @@ function OtherActions({
   pr: PullRequestDetails;
 }) {
   return (
-    <div className="flex flex-col items-start gap-1 px-2.5 py-4">
+    <div className="flex flex-none flex-col items-start gap-1 border-t border-border-1 p-2.5">
       <AgentReview state={state} pr={pr} />
       <Button
         size="sm"
@@ -218,9 +218,9 @@ function Changes({ state, pr }: { state: AppState; pr: PullRequestDetails }) {
               onClick={() => setSelected(file.path)}
             />
           ))}
-          <OtherActions state={state} pr={pr} />
         </>
       }
+      footer={<OtherActions state={state} pr={pr} />}
     >
       {shown ? <FileOfPullRequest file={shown} /> : <Description pr={pr} />}
     </ReviewLayout>
