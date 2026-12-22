@@ -24,6 +24,7 @@ const OFFLINE_MESSAGE = 'Not connected to Korev on your Mac.';
 export class UnauthorizedError extends Error {}
 
 export class UnsupportedMethodError extends Error {}
+export class RefusedByMacError extends Error {}
 
 export type ConnectionState = 'connecting' | 'online' | 'offline';
 
@@ -79,7 +80,9 @@ export async function call(
   if (response.status === HTTP_NOT_FOUND)
     throw new UnsupportedMethodError(body.error ?? `Korev has no ${method}.`);
   if (!response.ok)
-    throw new Error(body.error ?? `Korev answered ${response.status}.`);
+    throw new RefusedByMacError(
+      body.error ?? `Korev answered ${response.status}.`,
+    );
   return body.result;
 }
 

@@ -8,7 +8,7 @@ import {
   Tabs,
 } from '../../design-system';
 import { timeAgo } from '../../shared/format';
-import { MISSION_GROUPS, missionLine } from '../../shared/mission-labels';
+import { inStatusOrder, missionLine } from '../../shared/mission-labels';
 import {
   finishedAt,
   isLaneFolder,
@@ -22,6 +22,7 @@ import { MissionCard } from './MissionCard';
 import { MissionIcon } from './MissionIcon';
 import { openMission, openMissionPage } from './navigation';
 import { Page } from './Page';
+import { SideBySide } from './SideBySide';
 
 interface AllMissionsProps {
   state: AppState;
@@ -37,6 +38,7 @@ interface MissionFilter {
 const LAYOUTS: { id: MissionsLayout; label: string }[] = [
   { id: 'board', label: 'Board' },
   { id: 'list', label: 'List' },
+  { id: 'side-by-side', label: 'Side by side' },
 ];
 
 const NO_FILTER: MissionFilter = { text: '', repoId: '', folder: '' };
@@ -84,12 +86,6 @@ const COLUMNS: {
       DONE_ORDER.includes(status) && !(kind === 'build' && status === 'idle'),
   },
 ];
-
-function inStatusOrder(missions: Mission[], order: MissionStatus[]) {
-  return order.flatMap((status) =>
-    missions.filter((mission) => mission.status === status),
-  );
-}
 
 function folderNames({
   workspaceFolders,
@@ -326,13 +322,12 @@ function List({
 }) {
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? history : history.slice(0, HISTORY_IN_LIST);
-  const statuses = MISSION_GROUPS.map(({ status }) => status);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-8">
       <MissionTable
         label="Open missions"
         state={state}
-        missions={inStatusOrder(open, statuses)}
+        missions={inStatusOrder(open)}
       />
       <h2 className="mt-8 mb-1 text-sm font-semibold text-fg-1">History</h2>
       <MissionTable label="History" state={state} missions={shown} />
@@ -395,13 +390,19 @@ export function AllMissionsPage({
         </div>
       }
     >
-      <FilterBar
-        state={state}
-        open={open}
-        filter={filter}
-        onChange={setFilter}
-      />
-      <Layout state={state} open={open} history={history} />
+      {layout === 'side-by-side' ? (
+        <SideBySide state={state} missions={missions} />
+      ) : (
+        <>
+          <FilterBar
+            state={state}
+            open={open}
+            filter={filter}
+            onChange={setFilter}
+          />
+          <Layout state={state} open={open} history={history} />
+        </>
+      )}
     </Page>
   );
 }

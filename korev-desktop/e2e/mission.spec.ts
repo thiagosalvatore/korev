@@ -94,3 +94,41 @@ test('opens a second chat in a mission, archives it and reopens it', async () =>
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test('opens the chat of an agent from the tasks of a mission', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    const message = window.getByRole('textbox', { name: 'Message' });
+    await message.fill('orchestrate-demo');
+    await message.press('Enter');
+    await expect(
+      window.getByRole('main').getByText(/notes written/),
+    ).toBeVisible();
+    await waitForAgentsToFinish(window);
+    await openNewUi(window);
+    await window
+      .getByRole('navigation', { name: 'Missions' })
+      .getByRole('button', { name: /add-agent-note/ })
+      .click();
+
+    const tasks = window.getByRole('list', { name: 'Tasks' });
+    const written = tasks.getByRole('button', { name: /notes written/ });
+    await expect(written).toBeVisible();
+    await expect(tasks.getByRole('listitem')).toHaveCount(2);
+    await snap(window, '62-mission-tasks');
+
+    await written.click();
+    await window.getByRole('tab', { name: 'Agent chat' }).click();
+    await expect(
+      window.getByText('Work only in this workspace and commit on its branch.'),
+    ).toBeVisible();
+    await window.getByRole('button', { name: 'All tasks' }).click();
+    await expect(tasks).toBeVisible();
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
