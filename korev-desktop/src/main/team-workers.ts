@@ -84,11 +84,11 @@ export function needsApproval(
 export function tasksToApprove(
   team: Team,
   run: OrchestrationRun,
-  starting: OrchestrationTask,
+  mustShow: string[],
 ) {
   const open = run.tasks.filter(
     (task) =>
-      task === starting ||
+      mustShow.includes(task.id) ||
       (task.status === 'pending' &&
         !task.approved &&
         !onlyExplores(roleOfTask(team, task))),

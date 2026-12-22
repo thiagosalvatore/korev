@@ -53,7 +53,7 @@ const LIST_SEPARATOR = ',';
 const RESULT_SEPARATOR = ';';
 const PLAN_TITLE = 'Plan to approve';
 const PLAN_SHOWN =
-  'Korev shows your tasks to the user, who can change them and has to approve them. No worker started. Tell the user in one or two sentences why the work splits this way, then end your turn. The answer arrives as a message.';
+  'Korev shows your tasks to the user, who can change them and has to approve them. No worker started. Tell the user in one or two sentences why the work splits this way, then end your turn. The answer arrives as a message. If the user asks you to change the plan, use `korev task create` and `korev task update`: Korev shows each change to the user.';
 const NO_MORE_TASKS =
   'The user does not want these tasks. Do not add them again. Go on with the other tasks of the run.';
 const PLAN_CHANGED =
@@ -91,7 +91,11 @@ Coordinator
       which decide the agent, the model and what the worker may do.
   korev task list [--ready] [--json]
   korev task update --id t1 [--title ...] [--spec ...] [--deps ...] [--role ...]
-                    [--status pending|completed|failed]
+                    [--done-when ...] [--status pending|completed|failed]
+      Changes a task, also on a plan that the user did not approve yet. To
+      remove a task from that plan, set its status to failed, and give new
+      --deps to the tasks that wait for it. A running worker does not see the
+      change: tell it with korev send.
   korev worker start --task t1 [--agent ${AGENT_KINDS.join('|')}] [--model <id>]
                      [--effort <level>] [--workspace <name>] [--allow-stale]
       Starts a worker in a new linked workspace. --workspace reuses the
@@ -136,6 +140,10 @@ Rules
   - A worker can create its own run for sub-tasks, up to ${MAX_RUN_DEPTH} levels below the
     top coordinator.
 `;
+
+function unseenChange({ id }: OrchestrationTask): string {
+  return `The worker of ${id} does not see this change. Tell it with \`korev send --to ${id} --body "..."\`, or stop it with \`korev worker stop --task ${id}\`.`;
+}
 
 export interface OrchestrationDeps {
   ctx: Context;
@@ -560,31 +568,48 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     };
   }
 
+  function replacePlan(
+    lead: Workspace,
+    run: OrchestrationRun,
+    tasks: PlannedTask[],
+  ): boolean {
+    const isShown =
+      lead.plan?.approvedAt === null &&
+      lead.plan.runId === run.id &&
+      JSON.stringify(lead.plan.tasks) === JSON.stringify(tasks);
+    if (isShown) return false;
+    lead.plan = {
+      id: ctx.deps.newId(),
+      runId: run.id,
+      tasks,
+      approvedAt: null,
+    };
+    saveAndEmit();
+    return true;
+  }
+
   function showPlan(
     lead: Workspace,
     run: OrchestrationRun,
     tasks: PlannedTask[],
   ): CliReply {
-    const isShown =
-      lead.plan?.approvedAt === null &&
-      lead.plan.runId === run.id &&
-      JSON.stringify(lead.plan.tasks) === JSON.stringify(tasks);
-    if (!isShown) {
-      lead.plan = {
-        id: ctx.deps.newId(),
-        runId: run.id,
-        tasks,
-        approvedAt: null,
-      };
-      saveAndEmit();
+    if (replacePlan(lead, run, tasks))
       ctx.deps.notify({
         title: PLAN_TITLE,
         body: tasks.map(({ title }) => title).join(', '),
         workspaceId: lead.id,
         sessionId: run.coordinatorSessionId,
       });
-    }
     return done(PLAN_SHOWN);
+  }
+
+  function refreshPlan(run: OrchestrationRun) {
+    const lead = ctx.workspace(run.coordinatorWorkspaceId);
+    const team = teamOf(lead);
+    if (!team || lead.plan?.approvedAt !== null || lead.plan.runId !== run.id)
+      return;
+    const shownIds = lead.plan.tasks.map(({ id }) => id);
+    replacePlan(lead, run, tasksToApprove(team, run, shownIds));
   }
 
   async function openBranch(
@@ -637,8 +662,18 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     return JSON.stringify(plannedTask(task)) !== JSON.stringify(before);
   }
 
+  function changesTheWork(task: OrchestrationTask, before: PlannedTask) {
+    const { title, spec, doneWhen } = plannedTask(task);
+    return (
+      title !== before.title ||
+      spec !== before.spec ||
+      doneWhen.join() !== before.doneWhen.join()
+    );
+  }
+
   function closePlanOf(lead: Workspace, task: OrchestrationTask) {
     if (lead.plan?.approvedAt !== null) return;
+    if (!lead.plan.tasks.some(({ id }) => id === task.id)) return;
     const tasks = lead.plan.tasks
       .filter(({ id }) => id !== task.id)
       .map((planned) => ({
@@ -777,6 +812,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       };
       run.tasks.push(task);
       saveAndEmit();
+      refreshPlan(run);
       return done(`Created ${task.id} [${taskState(run, task)}].`);
     },
 
@@ -800,6 +836,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         deps: 'string',
         status: 'string',
         role: 'string',
+        'done-when': 'string',
       });
       const run = requireRun(call.sessionId);
       const task = findTask(run, values.id);
@@ -814,6 +851,8 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
           list(values.deps),
           run.tasks.indexOf(task),
         );
+      if (values['done-when'] !== undefined)
+        task.doneWhen = list(values['done-when'], RESULT_SEPARATOR);
       if (needsNewAnswer(task, before)) task.approved = false;
       if (values.status) {
         const status = oneOf(values.status, SETTABLE_STATUSES, 'status');
@@ -826,9 +865,18 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         if (status === 'completed' && task.checkProblem) acceptWork(task);
         task.status = status;
         delete task.checkProblem;
+        if (status !== 'pending')
+          closePlanOf(ctx.workspace(run.coordinatorWorkspaceId), task);
       }
       saveAndEmit();
-      return done(taskLine(run, task));
+      refreshPlan(run);
+      const workerMissesIt =
+        taskIsRunning(task) && changesTheWork(task, before);
+      return done(
+        [taskLine(run, task), workerMissesIt && unseenChange(task)]
+          .filter(Boolean)
+          .join('\n'),
+      );
     },
 
     'worker start': async (call, args) => {
@@ -869,7 +917,7 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
           return showPlan(
             coordinator.workspace,
             run,
-            tasksToApprove(team, run, task),
+            tasksToApprove(team, run, [task.id]),
           );
       }
       const preamble = workerPreamble(
