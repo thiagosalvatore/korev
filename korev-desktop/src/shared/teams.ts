@@ -4,6 +4,7 @@ import {
   MAX_WAKES_PER_RUN,
   REPO_CHECK_TIMES,
   type AgentKind,
+  type ModelSetting,
   type RepoConfig,
   type Settings,
 } from './model';
@@ -48,7 +49,22 @@ export interface Team {
   limits: { agents: number; messages: number; cost: number | null };
 }
 
+export interface AutoTeamChoices {
+  addAgents: AddAgents;
+  agents: number;
+  cost: number | null;
+  builder: ModelSetting | null;
+}
+
 const DEFAULT_AGENT_LIMIT = 4;
+
+export const DEFAULT_AUTO_TEAM: AutoTeamChoices = {
+  addAgents: 'ask',
+  agents: DEFAULT_AGENT_LIMIT,
+  cost: null,
+  builder: null,
+};
+
 export const BUILDER_ROLE = 'builder';
 export const REVIEWER_ROLE = 'reviewer';
 
