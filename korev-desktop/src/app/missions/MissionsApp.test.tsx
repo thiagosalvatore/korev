@@ -124,7 +124,7 @@ describe('MissionsApp', () => {
   });
 
   it.each([
-    ['Home', 'Home'],
+    ['Home', 'What do you want to do?'],
     ['Pull requests', 'Pull requests'],
     ['Scheduled', 'Scheduled'],
     ['All missions', 'All missions'],

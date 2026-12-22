@@ -8,7 +8,7 @@ export function Page({
   actions,
   children,
 }: {
-  title: string;
+  title?: string;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -17,7 +17,8 @@ export function Page({
     <>
       <header
         className={cn(
-          'flex h-12 flex-none items-center gap-2 border-b border-border-1 pr-3',
+          'flex h-12 flex-none items-center gap-2 pr-3',
+          title && 'border-b border-border-1',
           DRAG_REGION,
           sidebar ? 'pl-5' : TRAFFIC_LIGHT_GUTTER,
         )}
@@ -31,9 +32,11 @@ export function Page({
             onClick={() => setUi({ sidebar: true })}
           />
         )}
-        <h1 className="m-0 min-w-0 flex-1 truncate text-md font-semibold text-fg-1">
-          {title}
-        </h1>
+        {title ? (
+          <h1 className="m-0 min-w-0 flex-1 truncate text-md font-semibold text-fg-1">
+            {title}
+          </h1>
+        ) : null}
         {actions}
       </header>
       {children}

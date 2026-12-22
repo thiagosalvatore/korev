@@ -168,7 +168,7 @@ async function seedBaseBranch(git: Git, repo: string, base: string) {
 }
 
 export async function startPoint(git: Git, repo: string, base: string) {
-  await git.tryRun(repo, ['fetch', 'origin', base]);
+  await fetchRef(git, repo, base);
   if (await isEmptyRepo(git, repo)) await seedBaseBranch(git, repo, base);
   return (await hasRemoteBranch(git, repo, base)) ? `origin/${base}` : base;
 }
@@ -246,7 +246,7 @@ export async function addBranchWorktree(
   worktree: string,
   branch: string,
 ): Promise<void> {
-  await git.tryRun(repo, ['fetch', 'origin', branch]);
+  await fetchRef(git, repo, branch);
   const args = (await branchExists(git, repo, branch))
     ? [worktree, branch]
     : ['--track', '-b', branch, worktree, `origin/${branch}`];
@@ -573,6 +573,20 @@ export async function renameBranch(
 
 export async function deleteBranch(git: Git, repo: string, branch: string) {
   await git.tryRun(repo, ['branch', '-D', branch]);
+}
+
+export async function fetchRef(git: Git, repo: string, ref: string) {
+  await git.tryRun(repo, ['fetch', 'origin', ref]);
+}
+
+export async function branchIsIn(
+  git: Git,
+  repo: string,
+  branch: string,
+  commit: string,
+): Promise<boolean> {
+  const args = ['merge-base', '--is-ancestor', `refs/heads/${branch}`, commit];
+  return (await git.tryRun(repo, args)) !== null;
 }
 
 export async function hasUpstream(git: Git, worktree: string) {

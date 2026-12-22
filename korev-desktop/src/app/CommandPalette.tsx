@@ -406,12 +406,17 @@ function fileItems(workspaceId: string | null, files: string[]): PaletteItem[] {
 export function CommandPalette({
   state,
   missionItems,
+  filesWorkspaceId,
 }: {
   state: AppState;
   missionItems?: PaletteItem[];
+  filesWorkspaceId?: string | null;
 }) {
   const open = useUi((ui) => ui.palette);
-  const workspaceId = useUi((ui) => ui.workspaceId);
+  const oldWorkspaceId = useUi((ui) => ui.workspaceId);
+  const workspaceId = missionItems
+    ? (filesWorkspaceId ?? null)
+    : oldWorkspaceId;
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -497,7 +502,10 @@ export function CommandPalette({
                     Math.max(results.length, 1),
                 );
               }
-              if (event.key === 'Enter') run(results[selected]);
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                run(results[selected]);
+              }
             }}
           />
         </div>

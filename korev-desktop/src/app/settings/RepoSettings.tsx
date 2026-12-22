@@ -895,7 +895,7 @@ export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
       </RepoField>
       <RepoField
         title="Delete branch on archive"
-        description="Delete the branch when you archive a workspace."
+        description="Delete the branch when you archive a workspace and its work is merged."
         field={field('deleteBranchOnArchive')}
         badge={badge('deleteBranchOnArchive')}
       >
