@@ -2036,18 +2036,19 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       if (!team.ok) return team;
       const history = await chats.transcript(ask.session.id);
       const plan = latestPlan(history);
+      const task: SendOptions = {
+        text: plan ? IMPLEMENT_PLAN_TASK : IMPLEMENT_CONVERSATION_TASK,
+        agent: ask.session.agent,
+        model: ask.session.model,
+        effort: ask.session.effort,
+        planMode: false,
+        fast: ask.session.fast,
+        claudeAccount: ask.session.claudeAccount,
+      };
       return createWorkspaces(
         ctx,
         ask.repoIds,
-        {
-          text: plan ? IMPLEMENT_PLAN_TASK : IMPLEMENT_CONVERSATION_TASK,
-          agent: ask.session.agent,
-          model: ask.session.model,
-          effort: ask.session.effort,
-          planMode: false,
-          fast: ask.session.fast,
-          claudeAccount: ask.session.claudeAccount,
-        },
+        leadTask(ctx, task, team.value, { picksModel: true }),
         sendWithHistory(history, () => deleteAskChat(askChatId)),
         plan,
         undefined,

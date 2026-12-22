@@ -4989,6 +4989,26 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       expect(await agentArgs(workspace)).toContain('--permission-mode plan');
     });
 
+    it('starts a question with a plan when the team always asks', async () => {
+      await writeTeam(
+        home,
+        'careful.toml',
+        'name = "Careful"\nadd_agents = "always-ask"\n[lead]\nagent = "claude"\n',
+      );
+      const repo = await addRepo();
+      const ask = await askAndWait([repo.id], 'Where is the README?');
+
+      const started = await korev.api.startFromAsk(
+        ask.id,
+        'personal:careful.toml',
+      );
+
+      if (!started.ok) throw new Error(started.message);
+      const { workspace } = await waitUntilCreated(started.value[0].id);
+      await waitForTurn(workspace.sessions[0].id);
+      expect(await agentArgs(workspace)).toContain('--permission-mode plan');
+    });
+
     async function workerOf(lead: Workspace, title: string) {
       const find = async () =>
         (await korev.api.getState()).workspaces.find(
