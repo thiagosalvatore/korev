@@ -11,7 +11,7 @@ export interface TeamsSettingsProps {
 }
 
 export function TeamsSettings({ state, section }: TeamsSettingsProps) {
-  const { teams, drafts } = useFreshTeams();
+  const { teams, drafts } = useFreshTeams(state);
   if (!teams) return null;
   const key = section.startsWith(TEAM_SECTION)
     ? section.slice(TEAM_SECTION.length)

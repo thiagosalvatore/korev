@@ -183,6 +183,7 @@ import {
   teamPlaces,
   type MissionChoices,
 } from './mission-team';
+import { createTeamSync, TEAM_SYNC_MS } from './team-sync';
 import { listTeams } from './team-files';
 import { createTerminals, type SpawnPty } from './terminals';
 import { isNewer, type Release } from './updates';
@@ -544,6 +545,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
   };
   await approveExistingCommands(ctx);
+  const teamSync = createTeamSync(ctx);
 
   async function startMission(
     repoIds: string[],
@@ -790,6 +792,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       runs: store.state.runs,
       automations: store.state.automations,
       unattendedQueue: store.state.unattendedQueue,
+      teamSync: store.state.teamSync,
       settings,
       runtime: Object.fromEntries(
         workspaces.map((ws) => [ws.id, ctx.runtime(ws.id)]),
@@ -2181,8 +2184,21 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     answerCommands: async (repoId, commandIds, allow) =>
       answerCommands(ctx, repoId, commandIds, allow),
     teams: () => listTeams(teamPlaces(ctx)),
-    saveTeam: (draft) => saveTypedTeam(ctx, draft),
-    deleteTeam: (id) => deleteYourTeam(ctx, id),
+    async saveTeam(draft) {
+      const saved = await teamSync.changeFiles(() => saveTypedTeam(ctx, draft));
+      ctx.background(teamSync.sync());
+      return saved;
+    },
+    async deleteTeam(id) {
+      const deleted = await teamSync.changeFiles(() => deleteYourTeam(ctx, id));
+      ctx.background(teamSync.sync());
+      return deleted;
+    },
+    teamSyncRepos: () => teamSync.repos(),
+    startTeamSync: (repo) => teamSync.start(repo),
+    stopTeamSync: async () => teamSync.stop(),
+    syncTeams: () => teamSync.sync(),
+    chooseSyncedTeam: (file, keep) => teamSync.choose(file, keep),
     convertKorevJson: (repoId) => convertKorevJson(ctx.repo(repoId).path),
     async openRepoSettingsFile(repoId, layer) {
       const file = repoSettingsFile(ctx.repo(repoId).path, layer);
@@ -2889,6 +2905,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   );
   automations.tick();
   const automationWatch = setInterval(automations.tick, AUTOMATION_TICK_MS);
+  ctx.background(teamSync.sync());
+  const teamSyncWatch = setInterval(
+    () => ctx.background(teamSync.sync()),
+    TEAM_SYNC_MS,
+  );
   startsQueuedTasks = true;
   unattendedQueue.startWaiting();
 
@@ -2909,6 +2930,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       wakeOnShutdown.forEach((wake) => wake());
       clearInterval(prWatch);
       clearInterval(automationWatch);
+      clearInterval(teamSyncWatch);
+      teamSync.close();
       closeApprovals(ctx);
       await spotlight.disableAll();
       await ctx.settled();

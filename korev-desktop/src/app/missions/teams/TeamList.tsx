@@ -18,6 +18,7 @@ import {
   teamIcon,
   type TeamGroup,
 } from './labels';
+import { SyncConflicts, SyncLine } from './TeamSync';
 import { openTeam, renameTeam, startDraft } from './team-store';
 
 type Drafts = Record<string, TeamDraft>;
@@ -85,6 +86,8 @@ function DraftCard({ id, draft }: { id: string; draft: TeamDraft }) {
   );
 }
 
+const isYours = ({ key }: TeamGroup) => key === 'personal';
+
 function sameNameIn(entry: TeamEntry, teams: TeamEntry[]): string | null {
   if (entry.source !== 'personal') return null;
   const twin = teams.find(({ repoId, name }) => repoId && name === entry.name);
@@ -123,6 +126,10 @@ function EntryCard({
   const twinRepo = sameNameIn(entry, teams);
   const isDefault = id === (state.settings.defaultTeam ?? AUTO_TEAM_ID);
   const cost = team?.limits.cost ?? null;
+  const losesPrompts =
+    state.teamSync !== undefined &&
+    entry.source === 'personal' &&
+    Object.keys(entry.prompts ?? {}).length > 0;
   return (
     <Card
       icon={teamIcon(id)}
@@ -133,6 +140,9 @@ function EntryCard({
           {team ? null : <Badge tone="danger">Error in the file</Badge>}
           {twinRepo ? <Badge tone="warning">Same name</Badge> : null}
           {drafts[id] ? <Badge tone="warning">not saved</Badge> : null}
+          {losesPrompts ? (
+            <Badge tone="warning">Prompt file not synced</Badge>
+          ) : null}
           {cost === null ? null : <Badge>${cost} limit</Badge>}
         </>
       }
@@ -155,15 +165,23 @@ function EntryCard({
 
 function Group({
   group,
+  beside,
+  notice,
   children,
 }: {
   group: TeamGroup;
+  beside?: ReactNode;
+  notice?: ReactNode;
   children: ReactNode[];
 }) {
   return (
     <section aria-label={group.title} className="mt-8">
-      <h2 className="m-0 text-md font-semibold text-fg-1">{group.title}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 className="m-0 text-md font-semibold text-fg-1">{group.title}</h2>
+        {beside}
+      </div>
       <p className="mt-0.5 mb-3 text-sm text-fg-3">{group.about}</p>
+      {notice}
       {children.length ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
           {children}
@@ -210,7 +228,12 @@ export function TeamList({
         </Button>
       </div>
       {teamGroups(state, teams).map((group) => (
-        <Group key={group.key} group={group}>
+        <Group
+          key={group.key}
+          group={group}
+          beside={isYours(group) ? <SyncLine state={state} /> : null}
+          notice={isYours(group) ? <SyncConflicts state={state} /> : null}
+        >
           {[
             ...group.teams.map((entry) => (
               <EntryCard
@@ -221,7 +244,7 @@ export function TeamList({
                 drafts={drafts}
               />
             )),
-            ...(group.key === 'personal' ? unsaved : []).map(([id, draft]) => (
+            ...(isYours(group) ? unsaved : []).map(([id, draft]) => (
               <DraftCard key={id} id={id} draft={draft} />
             )),
           ]}

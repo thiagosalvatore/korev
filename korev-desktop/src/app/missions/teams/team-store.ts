@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Result } from '../../../shared/model';
+import type { AppState, Result } from '../../../shared/model';
 import {
   copyOfTeam,
   countChanges,
@@ -39,8 +39,8 @@ async function refreshTeams() {
   if (teams) publish({ teams });
 }
 
-export function useFreshTeams(): TeamUi {
-  useFocusNowAndOnReturn(() => void refreshTeams(), []);
+export function useFreshTeams({ teamSync }: AppState): TeamUi {
+  useFocusNowAndOnReturn(() => void refreshTeams(), [teamSync?.syncedAt]);
   return useTeamUi();
 }
 
