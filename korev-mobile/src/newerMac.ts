@@ -9,10 +9,11 @@ const scriptsProbe: Probe = (api) => api.scriptOutput('', 'setup');
 export const workspaceEditsProbe: Probe = (api) => api.renameWorkspace('', '');
 export const archiveAskProbe: Probe = (api) => api.archiveAskChat('');
 export const startFromAskProbe: Probe = (api) => api.startFromAsk('');
+export const archiveMissionProbe: Probe = (api) => api.archiveMission([]);
 
 const probes = new WeakMap<KorevApi, Map<Probe, Promise<boolean>>>();
 
-function answers(api: KorevApi, probe: Probe): Promise<boolean> {
+export function macAnswers(api: KorevApi, probe: Probe): Promise<boolean> {
   const known = probes.get(api) ?? new Map<Probe, Promise<boolean>>();
   probes.set(api, known);
   const cached = known.get(probe);
@@ -30,7 +31,9 @@ export function useMacAnswers(probe: Probe): boolean {
   const [answered, setAnswered] = useState(false);
   useEffect(() => {
     let current = true;
-    void answers(api, probe).then((answer) => current && setAnswered(answer));
+    void macAnswers(api, probe).then(
+      (answer) => current && setAnswered(answer),
+    );
     return () => {
       current = false;
     };
