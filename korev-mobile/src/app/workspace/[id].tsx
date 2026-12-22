@@ -14,6 +14,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text } from 'react-native';
 import {
   hasWorktree,
+  MERGE_STEPS,
   nextPrStep,
   PR_BADGE_LABELS,
   PR_STEPS,
@@ -445,6 +446,7 @@ function useWorkspaceActions(
     },
   ];
 
+  const mustFixFirst = FLOATING_STEPS.has(step) && !MERGE_STEPS.has(step);
   const stepAction = FLOATING_STEPS.has(step) ? (
     <Button
       label={stepLabel(step, pr)}
@@ -459,7 +461,9 @@ function useWorkspaceActions(
   return {
     pr,
     menu,
-    floatingAction: mergeMissionButton ?? stepAction,
+    floatingAction: mustFixFirst
+      ? stepAction
+      : (mergeMissionButton ?? stepAction),
     openChecks,
     openChanges,
   };

@@ -1,11 +1,16 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import {
+  router,
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router';
 import {
   GitMerge,
   GitPullRequest,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -17,6 +22,7 @@ import {
   canMergeMission,
   mergePlan,
   missionMergeHolder,
+  type MergePlan,
 } from '../../../../korev-desktop/src/shared/merge-order';
 import {
   findMission,
@@ -107,16 +113,32 @@ function screenTitle(running: boolean, stopped: boolean): string {
   return stopped ? 'The merge stopped' : 'Merge';
 }
 
-function MergeView({ state, mission }: { state: AppState; mission: Mission }) {
+// What you read is what you confirm, so the plan stays the same until Korev refuses it.
+function useFrozenPlan(state: AppState, mission: Mission) {
+  const [frozen, setFrozen] = useState<MergePlan | null>(null);
+  const plan = frozen ?? mergePlan(state, mission);
+  if (!frozen && plan.ready.length) setFrozen(plan);
+  return { plan, refreshPlan: () => setFrozen(null) };
+}
+
+function MergeView({
+  state,
+  mission,
+  onLeave,
+}: {
+  state: AppState;
+  mission: Mission;
+  onLeave: () => void;
+}) {
   const { api } = useConnection();
   const theme = useTheme();
   const styles = makeStyles(theme);
   const { pending, run } = usePendingAction();
+  const stopping = usePendingAction({ holdOnSuccess: true });
+  const { plan, refreshPlan } = useFrozenPlan(state, mission);
   const merge = missionMergeHolder(mission)?.merge ?? null;
   const running = merge !== null && !merge.stoppedAt;
   const stopped = Boolean(merge?.stoppedAt);
-  // Frozen while the sheet is open: what you read is what you confirm.
-  const [plan, setPlan] = useState(() => mergePlan(state, mission));
   const merged = merge?.prs.filter((pr) => pr.state === 'merged') ?? [];
   const shown = merge && running ? merge.prs : [...merged, ...plan.ready];
   const warnings = warningNames(mission);
@@ -131,16 +153,19 @@ function MergeView({ state, mission }: { state: AppState; mission: Mission }) {
           api.mergeMission(mission.id, plan.ready),
         ),
       );
-      if (!started) setPlan(mergePlan(state, mission));
+      if (!started) refreshPlan();
       return started;
     });
 
   const stop = () =>
-    run('stop', () =>
-      attempt('Korev could not stop the merge', () =>
-        api.stopMissionMerge(mission.id),
-      ),
+    attempt('Korev could not stop the merge', () =>
+      api.stopMissionMerge(mission.id),
     );
+
+  const leaveTheRest = () =>
+    void run('leave', async () => {
+      if (await stop()) onLeave();
+    });
 
   const startLabel = stopped ? 'Merge the rest' : 'Merge';
   return (
@@ -199,9 +224,13 @@ function MergeView({ state, mission }: { state: AppState; mission: Mission }) {
           <Button
             large
             variant="secondary"
-            label="Stop after this one"
-            pending={busy}
-            onPress={() => void stop()}
+            label={
+              stopping.pending
+                ? 'Stopping after this one'
+                : 'Stop after this one'
+            }
+            pending={stopping.pending !== null}
+            onPress={() => void stopping.run('stop', stop)}
           />
         ) : (
           <Button
@@ -217,9 +246,9 @@ function MergeView({ state, mission }: { state: AppState; mission: Mission }) {
             large
             variant="secondary"
             label="Leave the rest open"
-            pending={pending === 'stop'}
+            pending={pending === 'leave'}
             disabled={busy}
-            onPress={() => void stop()}
+            onPress={leaveTheRest}
           />
         ) : null}
       </ScrollView>
@@ -231,18 +260,23 @@ export default function MergeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const state = useAppState();
   const mission = state ? findMission(missions(state), id) : undefined;
+  const [leaving, setLeaving] = useState(false);
   const nothingToMerge =
     state !== null && !(mission && canMergeMission(mission));
-  useEffect(() => {
-    if (nothingToMerge) router.back();
-  }, [nothingToMerge]);
-  if (!state || !mission || nothingToMerge) return <Loading />;
+  const done = nothingToMerge || leaving;
+  useFocusEffect(
+    useCallback(() => {
+      if (done) router.back();
+    }, [done]),
+  );
+  if (!state || !mission || done) return <Loading />;
   const merge = missionMergeHolder(mission)?.merge;
   return (
     <MergeView
       key={merge ? (merge.stoppedAt ?? 'running') : 'new'}
       state={state}
       mission={mission}
+      onLeave={() => setLeaving(true)}
     />
   );
 }
