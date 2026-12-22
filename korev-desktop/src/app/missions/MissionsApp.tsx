@@ -40,15 +40,7 @@ function paletteItems(open: Mission[]): PaletteItem[] {
   return [LEAVE_NEW_UI, ...items];
 }
 
-function CurrentPage({
-  state,
-  all,
-  open,
-}: {
-  state: AppState;
-  all: Mission[];
-  open: Mission[];
-}) {
+function CurrentPage({ state, all }: { state: AppState; all: Mission[] }) {
   const page = useUi((ui) => ui.missionPage);
   switch (page.kind) {
     case 'home':
@@ -81,10 +73,7 @@ function CurrentPage({
       );
     case 'missions':
       return (
-        <AllMissionsPage
-          missions={page.layout === 'list' ? all : open}
-          repos={state.repos}
-        />
+        <AllMissionsPage state={state} missions={all} layout={page.layout} />
       );
     case 'pull-requests':
       return <PullRequestsPage state={state} />;
@@ -138,7 +127,7 @@ export function MissionsApp({ state }: { state: AppState }) {
           !sidebar && 'ml-2',
         )}
       >
-        <CurrentPage state={state} all={all} open={open} />
+        <CurrentPage state={state} all={all} />
       </main>
       <CommandPalette state={state} missionItems={items} />
     </div>

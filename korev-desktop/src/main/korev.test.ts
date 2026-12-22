@@ -4270,7 +4270,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       true,
     );
     expect((await korev.api.getState()).workspaceFolders).toEqual([
-      { id: folderId, repoId: origin.repoId, name: 'Settings page' },
+      {
+        id: folderId,
+        repoId: origin.repoId,
+        name: 'Settings page',
+        forLanes: true,
+      },
     ]);
     expect([api.folderId, ui.folderId]).toEqual([folderId, folderId]);
     expect([api.workflow, ui.workflow]).toEqual([

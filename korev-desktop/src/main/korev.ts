@@ -1891,7 +1891,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return created;
     },
     async renameWorkspaceFolder(folderId, name) {
-      workspaceFolder(folderId).name = name.trim();
+      const renamed = workspaceFolder(folderId);
+      renamed.name = name.trim();
+      delete renamed.forLanes;
       saveAndEmit();
     },
     async deleteWorkspaceFolder(folderId) {

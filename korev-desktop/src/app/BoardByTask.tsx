@@ -70,7 +70,7 @@ export function lastLine(items: ChatItem[] | null): string | null {
   return reply?.text.trim().split('\n').at(-1) ?? null;
 }
 
-function currentActivity(items: ChatItem[] | null): string | null {
+export function currentActivity(items: ChatItem[] | null): string | null {
   if (!items) return null;
   const lastUser = items.findLastIndex((item) => item.kind === 'user');
   const row = foldActivity(items.slice(lastUser + 1)).at(-1);
