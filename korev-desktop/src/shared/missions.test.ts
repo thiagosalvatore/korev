@@ -6,6 +6,8 @@ import { soloTeam } from './teams';
 import {
   type AppState,
   type AskChat,
+  type MergingPr,
+  type MissionMerge,
   type OrchestrationRun,
   type OrchestrationTask,
   type PrStatus,
@@ -286,6 +288,94 @@ describe('what counts as a mission', () => {
       title: 'Update the packages',
       status: 'waiting',
       worksAlone: true,
+    });
+  });
+
+  describe('with a merge', () => {
+    const conflicting = (url: string) =>
+      runtime({
+        prs: [pullRequest({ url, mergeable: 'CONFLICTING' })],
+      });
+    const lanes = (
+      merge: Partial<MissionMerge>,
+      changed: Record<string, WorkspaceRuntime> = {},
+    ) =>
+      only(
+        appState({
+          workspaces: ['lead', 'web', 'api'].map((id) =>
+            workspace(id, {
+              groupId: 'g',
+              coordinatesLanes: id === 'lead',
+              createdAt: id === 'lead' ? '2025' : '2026',
+              ...(id === 'lead' && {
+                merge: {
+                  prs: [
+                    { url: '#1', workspaceId: 'web', state: 'merged' },
+                    { url: '#2', workspaceId: 'api', state: 'waiting' },
+                  ] as MergingPr[],
+                  stoppedAt: null,
+                  error: null,
+                  ...merge,
+                },
+              }),
+            }),
+          ),
+          runtime: {
+            lead: runtime(),
+            web: runtime(),
+            api: conflicting('#2'),
+            ...changed,
+          },
+        }),
+      );
+    const stopped = { stoppedAt: '2026-01-02', error: 'GitHub refused #2' };
+
+    it('works while the merge runs, also with a conflict in what is left', () => {
+      const unread = { ...conflicting('#2'), unread: true };
+      const mission = lanes({}, { api: unread });
+      expect(mission.status).toBe('working');
+      expect(missionLine(mission)).toBe('Merging');
+      expect(mission.tasks.map(({ status }) => status)).not.toContain(
+        'needs-you',
+      );
+    });
+
+    it('still shows a problem in a pull request that is not in the merge', () => {
+      expect(lanes({}, { api: conflicting('#3') }).needs).toMatchObject([
+        { kind: 'pull-request', workspaceId: 'api' },
+      ]);
+    });
+
+    it('still shows a comment that waits for an answer', () => {
+      const commented = runtime({
+        prs: [pullRequest({ url: '#2', unansweredThreads: ['t1'] })],
+      });
+      expect(lanes({}, { api: commented }).needs).toMatchObject([
+        { workspaceId: 'api', text: '1 unanswered comment' },
+      ]);
+    });
+
+    const now = (pr: Partial<PrStatus>) => ({
+      api: runtime({ prs: [pullRequest({ url: '#2', ...pr })] }),
+    });
+
+    it('says where and why the merge stopped, until an agent works on it', () => {
+      for (const pr of [{}, { state: 'CLOSED' as const }])
+        expect(lanes(stopped, now(pr)).needs).toMatchObject([
+          { workspaceId: 'api', text: 'GitHub refused #2' },
+        ]);
+      const fixing = lanes(stopped, { api: runtime({ status: 'working' }) });
+      expect(fixing.status).toBe('working');
+    });
+
+    it('shows the problem of now, not the one that stopped the merge', () => {
+      expect(lanes(stopped).needs).toMatchObject([{ text: 'Conflicts' }]);
+      expect(lanes(stopped, now({ headRefOid: 'fixed' })).needs).toEqual([]);
+    });
+
+    it('asks nothing when you stopped the merge, or merged the rest on GitHub', () => {
+      expect(lanes({ ...stopped, error: null }, now({})).needs).toEqual([]);
+      expect(lanes(stopped, now({ state: 'MERGED' })).needs).toEqual([]);
     });
   });
 

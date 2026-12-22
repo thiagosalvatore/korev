@@ -1,9 +1,10 @@
-import type {
-  Mission,
-  MissionNeed,
-  MissionNeedKind,
-  MissionStatus,
-  MissionTask,
+import {
+  missionIsMerging,
+  type Mission,
+  type MissionNeed,
+  type MissionNeedKind,
+  type MissionStatus,
+  type MissionTask,
 } from './missions';
 
 export const MISSION_GROUPS: { label: string; status: MissionStatus }[] = [
@@ -97,6 +98,7 @@ export function missionLine(mission: Mission): string {
   if (need) return need.text;
   if (mission.kind === 'question' && mission.status === 'idle')
     return 'Answered';
+  if (missionIsMerging(mission)) return 'Merging';
   if (mission.status !== 'working' || !mission.tasks.length)
     return STATUS_LINES[mission.status];
   return `${finishedTasks(mission).length} of ${mission.tasks.length} tasks done`;
