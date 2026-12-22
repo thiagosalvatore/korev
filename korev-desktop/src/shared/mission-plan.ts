@@ -41,6 +41,31 @@ export function planProblem(tasks: PlannedTask[]): string | null {
   return ordered ? null : 'These tasks wait for each other';
 }
 
+export interface DraftTask extends PlannedTask {
+  leftOut?: boolean;
+}
+
+export function withoutTask(tasks: DraftTask[], id: string): DraftTask[] {
+  const needed = tasks.find((task) => task.id === id)?.after ?? [];
+  return tasks
+    .filter((task) => task.id !== id)
+    .map((task) => ({
+      ...task,
+      after: [
+        ...new Set(
+          task.after.flatMap((other) => (other === id ? needed : [other])),
+        ),
+      ],
+    }));
+}
+
+export function tasksToStart(tasks: DraftTask[]): PlannedTask[] {
+  return tasks
+    .filter((task) => task.leftOut)
+    .reduce((left, { id }) => withoutTask(left, id), tasks)
+    .map(({ leftOut: _, ...task }) => task);
+}
+
 export function plannedTask(task: OrchestrationTask): PlannedTask {
   return {
     id: task.id,
@@ -62,6 +87,14 @@ const NOT_STARTED = {
 
 export function hasMovedOn(task: OrchestrationTask): boolean {
   return taskIsRunning(task) || task.status === 'completed';
+}
+
+export function tasksRemain(
+  runTasks: OrchestrationTask[],
+  refused: PlannedTask[],
+): boolean {
+  const refusedIds = new Set(refused.map(({ id }) => id));
+  return runTasks.some((task) => !refusedIds.has(task.id) || hasMovedOn(task));
 }
 
 export function approvePlannedTasks(

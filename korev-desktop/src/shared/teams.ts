@@ -68,6 +68,18 @@ export const DEFAULT_AUTO_TEAM: AutoTeamChoices = {
 export const BUILDER_ROLE = 'builder';
 export const REVIEWER_ROLE = 'reviewer';
 
+function builds(role: TeamRole): boolean {
+  return role.canEdit && role.joins !== 'planning' && role.id !== REVIEWER_ROLE;
+}
+
+export function builderOf(team: Team): TeamRole | null {
+  return (
+    team.roles.find((role) => role.id === BUILDER_ROLE) ??
+    team.roles.find(builds) ??
+    null
+  );
+}
+
 class TeamFileError extends Error {
   constructor(
     readonly key: string,

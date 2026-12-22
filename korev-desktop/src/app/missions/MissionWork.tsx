@@ -34,10 +34,13 @@ import {
   CHANGES_TAB,
   CHECKS_TAB,
   openTasks,
+  PLAN_TAB,
   PREVIEW_TAB,
   TERMINAL_TAB,
 } from './navigation';
+import { PlanEditor } from './PlanEditor';
 import { PreviewTab } from './PreviewTab';
+import { hasOpenPlan } from './shown-workspace';
 
 const FIXED_TABS: ClosableTab[] = [
   { key: CHANGES_TAB, label: 'Changes' },
@@ -45,6 +48,11 @@ const FIXED_TABS: ClosableTab[] = [
   { key: PREVIEW_TAB, label: 'Preview' },
   { key: TERMINAL_TAB, label: 'Terminal' },
 ];
+const PLAN: ClosableTab = {
+  key: PLAN_TAB,
+  label: 'Plan',
+  problem: 'Plan to approve',
+};
 const AGENT_CHAT: ClosableTab = { key: AGENT_CHAT_TAB, label: 'Agent chat' };
 
 interface WorkProps {
@@ -67,9 +75,9 @@ function fixedTabs({ state, workspace, isWorker }: WorkProps): ClosableTab[] {
     ...tab,
     problem: problems[tab.key],
   }));
-  return isWorker
-    ? [changes, checks, AGENT_CHAT, ...others]
-    : [changes, checks, ...others];
+  if (!isWorker) return [changes, checks, ...others];
+  const plan = hasOpenPlan(workspace) ? [PLAN] : [];
+  return [...plan, changes, checks, AGENT_CHAT, ...others];
 }
 
 function closableTabs(workspace: Workspace, extraTabs: MainTab[]) {
@@ -87,6 +95,8 @@ function closableTabs(workspace: Workspace, extraTabs: MainTab[]) {
 }
 
 function firstTab({ state, workspace, isWorker }: WorkProps): string {
+  if (isWorker && !workspace.archivedAt && hasOpenPlan(workspace))
+    return PLAN_TAB;
   const waits = workspace.sessions.some((session) =>
     state.waitingSessions.includes(session.id),
   );
@@ -267,6 +277,9 @@ export function MissionWork(props: WorkProps & { mission: Mission }) {
           workspace={workspace}
           diffTab={changes?.kind === 'diff' ? changes : undefined}
         />
+      ) : null}
+      {selected === PLAN_TAB ? (
+        <PlanEditor state={state} mission={mission} workspace={workspace} />
       ) : null}
       {selected === CHECKS_TAB ? (
         <ChecksTab state={state} mission={mission} workspace={workspace} />

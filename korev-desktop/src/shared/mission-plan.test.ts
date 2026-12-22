@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { approvePlannedTasks, planProblem } from './mission-plan';
+import {
+  approvePlannedTasks,
+  planProblem,
+  tasksRemain,
+  tasksToStart,
+} from './mission-plan';
 import type {
   DecisionGate,
   OrchestrationRun,
@@ -91,5 +96,28 @@ describe('approvePlannedTasks', () => {
     approvePlannedTasks(moved, [planned('t1')], []);
 
     expect(moved.tasks).toEqual([started]);
+  });
+});
+
+it('keeps the order around a task that is left out', () => {
+  const tasks = [
+    planned('api'),
+    { ...planned('web', ['api']), leftOut: true },
+    { ...planned('style', ['web']), leftOut: true },
+    planned('docs', ['style', 'api']),
+  ];
+  expect(tasksToStart(tasks)).toEqual([
+    planned('api'),
+    planned('docs', ['api']),
+  ]);
+});
+
+describe('tasksRemain', () => {
+  it('is true when the run keeps a task after you refuse the plan', () => {
+    const plan = [planned('web')];
+    const completed = { ...task('web'), status: 'completed' as const };
+    expect(tasksRemain([task('web')], plan)).toBe(false);
+    expect(tasksRemain([task('api'), task('web')], plan)).toBe(true);
+    expect(tasksRemain([completed], plan)).toBe(true);
   });
 });
