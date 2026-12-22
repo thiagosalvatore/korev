@@ -114,6 +114,7 @@ export interface KorevApi {
     goal?: boolean,
   ): Promise<void>;
   runAgentReview(workspaceId: string): Promise<Result>;
+  checkOutput(workspaceId: string, runId: string): Promise<string | null>;
   queueUnattended(task: NewUnattendedTask): Promise<void>;
   removeQueuedTask(taskId: string): Promise<void>;
   moveQueuedTask(taskId: string, index: number): Promise<void>;

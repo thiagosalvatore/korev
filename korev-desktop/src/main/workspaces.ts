@@ -19,7 +19,6 @@ import {
   type Workspace,
   type WorkspaceSource,
 } from '../shared/model';
-import { requireApproved } from './command-approval';
 import { errorMessage, terminalRef, type Context } from './context';
 import { planBlock } from '../shared/message';
 import { workspaceLabel, WORKTREE_FAILED } from '../shared/workspaces';
@@ -52,7 +51,7 @@ import { claudeAccountEnv } from './claude-accounts';
 import { signingEnv, signingKey } from './commit-signing';
 import { DEFAULT_SHELL } from './login-path';
 import { loadRepoConfig, withPrompt } from './repo-config';
-import { armWorkflow, type CheckResult } from './workflow';
+import { armWorkflow } from './workflow';
 import {
   allocatePort,
   copyIncludedFiles,
@@ -65,8 +64,6 @@ import {
 } from './workspace-setup';
 
 const ARCHIVE_SCRIPT_TIMEOUT_MS = 5 * 60_000;
-const CHECK_SCRIPT_TIMEOUT_MS = 20 * 60_000;
-const CHECK_OUTPUT_TAIL_CHARS = 6_000;
 const GH_TIMEOUT_MS = 60_000;
 const NEW_CHAT_TITLE = 'New chat';
 const NAMING_TIMEOUT_MS = 60_000;
@@ -1235,35 +1232,6 @@ async function runArchiveScript(
       timeoutMs: ARCHIVE_SCRIPT_TIMEOUT_MS,
     })
     .catch(() => undefined);
-}
-
-export async function runCheckScript(
-  ctx: Context,
-  workspace: Workspace,
-  command: string,
-): Promise<CheckResult> {
-  const repo = ctx.repo(workspace.repoId);
-  const approved = await requireApproved(ctx, repo, command);
-  if (!approved.ok) return { passed: false, output: approved.message };
-  try {
-    const result = await ctx.deps.run(
-      ctx.deps.shell || DEFAULT_SHELL,
-      ['-lc', command],
-      {
-        cwd: workspace.path,
-        env: await scriptEnv(ctx, repo, workspace),
-        timeoutMs: CHECK_SCRIPT_TIMEOUT_MS,
-      },
-    );
-    return {
-      passed: result.exitCode === 0,
-      output: `${result.stdout}\n${result.stderr}`
-        .trim()
-        .slice(-CHECK_OUTPUT_TAIL_CHARS),
-    };
-  } catch (error) {
-    return { passed: false, output: errorMessage(error) };
-  }
 }
 
 function realPath(target: string): string {

@@ -59,6 +59,8 @@ import type { Dictation } from './dictation';
 import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
+import type { TeamAgent } from '../shared/teams';
+import { createCheckRuns } from './check-runs';
 import {
   coordinatesLanes,
   createChats,
@@ -161,7 +163,6 @@ import {
   restoreWorkspace,
   retryCreation,
   scriptEnv,
-  runCheckScript,
   startScript,
   switchAgent,
   repoConfig,
@@ -557,13 +558,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       }),
   );
 
+  function stopWorkspace(workspace: Workspace) {
+    workflow.stopChecks(workspace.id);
+    chats.stopWorkspace(workspace);
+  }
+
   async function archive(workspaceId: string) {
     await spotlight.disableForWorkspace(workspaceId);
-    const archived = await archiveWorkspace(
-      ctx,
-      workspaceId,
-      chats.stopWorkspace,
-    );
+    const archived = await archiveWorkspace(ctx, workspaceId, stopWorkspace);
     if (!archived.ok) return archived;
     await orchestration.workspaceArchived(workspaceId);
     await archiveFinishedCoordinator(ctx.workspace(workspaceId));
@@ -1226,6 +1228,19 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     return chats.send(sessionId, korevPrompt(chat.session, text));
   }
 
+  function reviewSetting(reviewer: TeamAgent | null): ModelSetting | null {
+    const { reviewModel, defaultModels, defaultEffort } = store.state.settings;
+    if (!reviewer) return reviewModel;
+    const { agent, model, effort } = reviewer;
+    return {
+      agent,
+      model: model || defaultModels[agent],
+      effort: effort || defaultEffort[agent],
+      claudeAccount: reviewModel?.claudeAccount,
+    };
+  }
+
+  const checkRuns = createCheckRuns(ctx);
   const workflow = createWorkflow(ctx, {
     config: (workspace) => workspaceConfig(ctx, workspace),
     isRunning: (sessionId) => chats.isRunning(sessionId),
@@ -1233,8 +1248,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const items = await chats.transcript(sessionId);
       return items.some((item) => item.kind === 'user' && item.queued);
     },
-    addReviewChat(workspace) {
-      const session = chatSessionOn(ctx, store.state.settings.reviewModel);
+    addReviewChat(workspace, reviewer) {
+      const session = chatSessionOn(ctx, reviewSetting(reviewer));
       session.title = AGENT_REVIEW_TITLE;
       workspace.sessions.push(session);
       saveAndEmit();
@@ -1243,7 +1258,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     send: continueChat,
     alert: (workspace, sessionId, body, attention) =>
       chats.alert(workspace, sessionId, body, attention),
-    runCheck: (workspace, command) => runCheckScript(ctx, workspace, command),
+    checks: checkRuns,
   });
   workflow.interruptAll();
 
@@ -1253,7 +1268,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     continueChat,
     startWorker: (origin, lane, task) =>
       addLinkedWorkspace(ctx, origin, lane, task, null, chats.send),
-    stopWorkspace: (workspace) => chats.stopWorkspace(workspace),
+    stopWorkspace,
     archive,
     transcript: (sessionId) => chats.transcript(sessionId),
   });
@@ -1867,6 +1882,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       workflow.setPaused(workspaceId, paused);
     },
     runAgentReview: (workspaceId) => workflow.run(workspaceId),
+    checkOutput: (workspaceId, runId) => checkRuns.output(workspaceId, runId),
     async queueUnattended(task) {
       ctx.repo(task.repoId);
       unattendedQueue.add([task]);
@@ -1966,7 +1982,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return spotlight.enable(repo, workspace);
     },
     restoreWorkspace: (workspaceId) => restoreWorkspace(ctx, workspaceId),
-    deleteWorkspace: (workspaceId) => deleteWorkspace(ctx, workspaceId),
+    async deleteWorkspace(workspaceId) {
+      await deleteWorkspace(ctx, workspaceId);
+      const isGone = !store.state.workspaces.some(
+        (workspace) => workspace.id === workspaceId,
+      );
+      if (isGone) await checkRuns.forget(workspaceId);
+    },
     async focusAsk(askChatId) {
       focusedAskChatId = askChatId;
       const ask = store.state.askChats.find((entry) => entry.id === askChatId);
