@@ -537,6 +537,12 @@ function costLimitNeeds(
 
 const SHIPPING: MissionStatus[] = ['ready-to-merge', 'in-review'];
 
+function isOnlyUnread(state: MissionState, need: MissionNeed): boolean {
+  if (need.kind !== 'finished' || !need.workspaceId) return false;
+  const { stats } = state.runtime[need.workspaceId];
+  return stats?.additions === 0 && stats.deletions === 0;
+}
+
 function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
   const workspaces = oldestFirst(team.workspaces);
   const [first] = workspaces;
@@ -555,16 +561,17 @@ function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
   ];
   const working = statuses.includes('working');
   const costLimit = costLimitOf(first);
+  const progress = progressStatus(statuses);
+  const hasPullRequests = progress === 'merged' || SHIPPING.includes(progress);
   const needs = lead
     ? [
         ...costLimitNeeds(pause, lead, costLimit),
         ...teamNeeds(state, team, tasks, working, pause),
-      ]
+      ].filter((need) => !hasPullRequests || !isOnlyUnread(state, need))
     : [];
   const teamStatus = (): MissionStatus => {
     if (!lead) return 'archived';
     if (needs.length) return 'needs-you';
-    const progress = progressStatus(statuses);
     const canShip =
       pause?.by === 'stopped-at-limit' && SHIPPING.includes(progress);
     if (pause && progress !== 'merged' && !canShip) return 'paused';
