@@ -187,6 +187,7 @@ export function Chat({
   menu = [],
   menuBadge,
   accessory,
+  paused = false,
   floatingAction,
   laneRepos,
   emptyHint,
@@ -201,6 +202,7 @@ export function Chat({
   menu?: ChatMenuEntry[];
   menuBadge?: string;
   accessory?: ReactNode;
+  paused?: boolean;
   floatingAction?: ReactNode;
   laneRepos?: Repo[];
   emptyHint?: string;
@@ -443,7 +445,7 @@ export function Chat({
         ) : null}
         <QueuedMessages
           items={queued}
-          onSendNow={sendQueuedNow}
+          onSendNow={paused ? undefined : sendQueuedNow}
           onRemove={removeQueued}
         />
         {question?.questions ? (

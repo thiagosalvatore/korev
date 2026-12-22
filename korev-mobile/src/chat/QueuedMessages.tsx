@@ -16,7 +16,7 @@ export function QueuedMessages({
   onRemove,
 }: {
   items: UserItem[];
-  onSendNow(itemId: string): void;
+  onSendNow?: (itemId: string) => void;
   onRemove(itemId: string): void;
 }) {
   const theme = useTheme();
@@ -24,21 +24,27 @@ export function QueuedMessages({
   if (!items.length) return null;
   return (
     <View style={styles.tray}>
-      <Text style={styles.title}>Queued until the agent finishes</Text>
+      <Text style={styles.title}>
+        {onSendNow
+          ? 'Queued until the agent finishes'
+          : 'Queued until the mission continues'}
+      </Text>
       {items.map((item) => (
         <View key={item.id} style={styles.row}>
           <Text style={styles.text} numberOfLines={1}>
             {messageParts(item.text).body}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send now"
-            hitSlop={touchSlop(BUTTON_SIZE)}
-            style={[styles.button, styles.send]}
-            onPress={() => onSendNow(item.id)}
-          >
-            <ArrowUp size={ICON_SIZE} color={theme.fgOnAccent} />
-          </Pressable>
+          {onSendNow ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send now"
+              hitSlop={touchSlop(BUTTON_SIZE)}
+              style={[styles.button, styles.send]}
+              onPress={() => onSendNow(item.id)}
+            >
+              <ArrowUp size={ICON_SIZE} color={theme.fgOnAccent} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Remove from the queue"

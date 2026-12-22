@@ -12,6 +12,7 @@ export const startFromAskProbe: Probe = (api) => api.startFromAsk('');
 export const archiveMissionProbe: Probe = (api) => api.archiveMission([]);
 export const mergeMissionProbe: Probe = (api) => api.mergeMission('', []);
 export const moveMissionProbe: Probe = (api) => api.moveMission('', null);
+export const pauseMissionProbe: Probe = (api) => api.pauseMission('');
 
 const probes = new WeakMap<KorevApi, Map<Probe, Promise<boolean>>>();
 
