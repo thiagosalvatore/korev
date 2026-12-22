@@ -37,6 +37,9 @@ import { MONO_FONT, TYPE, useTheme, type Theme } from '../../theme';
 import { MIN_TOUCH_TARGET } from '../../ui';
 
 const ICON_SIZE = 16;
+const NO_OUTPUT = 'This check has no output.';
+const OUTPUT_FAILED =
+  'Korev could not load the output. Close this check and open it again.';
 
 const CHECK_ICONS: Record<CheckState, typeof Check> = {
   success: Check,
@@ -129,10 +132,11 @@ function CheckOutput({
   const [output, setOutput] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    void api
-      .checkOutput(workspaceId, run.id)
-      .catch(() => null)
-      .then((text) => current && setOutput(plainTerminalText(text ?? '')));
+    void api.checkOutput(workspaceId, run.id).then(
+      (text) =>
+        current && setOutput(plainTerminalText(text ?? '') || NO_OUTPUT),
+      () => current && setOutput(OUTPUT_FAILED),
+    );
     return () => {
       current = false;
     };
@@ -140,7 +144,7 @@ function CheckOutput({
   if (output === null) return <Loading />;
   return (
     <Text selectable style={styles.output}>
-      {output || 'This check has no output.'}
+      {output}
     </Text>
   );
 }
