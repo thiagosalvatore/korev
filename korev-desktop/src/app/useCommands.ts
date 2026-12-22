@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { findMission, missions } from '../shared/missions';
 import {
   primaryPr,
   type AppCommand,
