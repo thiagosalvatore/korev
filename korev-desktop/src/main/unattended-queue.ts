@@ -59,7 +59,8 @@ export function createUnattendedQueue(
     );
   }
 
-  function keepWaiting(task: UnattendedTask, problem: string) {
+  function keepWaiting(task: UnattendedTask, index: number, problem: string) {
+    state().unattendedQueue.splice(index, 0, task);
     failedAt.set(task.id, ctx.deps.now().getTime());
     if (task.problem === problem) return;
     task.problem = problem;
@@ -67,26 +68,29 @@ export function createUnattendedQueue(
     saveAndEmit();
   }
 
-  function leaveQueue(taskId: string) {
-    failedAt.delete(taskId);
-    state().unattendedQueue = state().unattendedQueue.filter(
-      (task) => task.id !== taskId,
-    );
+  function take(task: UnattendedTask): number {
+    const index = state().unattendedQueue.indexOf(task);
+    state().unattendedQueue.splice(index, 1);
+    return index;
   }
 
   async function start(task: UnattendedTask) {
-    if (!state().repos.some((repo) => repo.id === task.repoId))
-      return leaveQueue(task.id);
+    const index = take(task);
+    if (!state().repos.some((repo) => repo.id === task.repoId)) return;
     const created = await host.createWorkspaces(
       [task.repoId],
       task.options
         ? { ...task.options, text: task.prompt, planMode: false }
         : defaultTask(ctx, task.prompt, false),
       { kind: 'new', baseBranch: task.baseBranch ?? null },
-      { team: task.team, picksModel: Boolean(task.options) },
+      {
+        team: task.team,
+        picksModel: Boolean(task.options),
+        worksAlone: true,
+      },
     );
-    if (!created.ok) return keepWaiting(task, created.message);
-    leaveQueue(task.id);
+    if (!created.ok) return keepWaiting(task, index, created.message);
+    failedAt.delete(task.id);
     for (const workspace of created.value) {
       workspace.unattended = true;
       workspace.goal = task.goal;
@@ -114,12 +118,15 @@ export function createUnattendedQueue(
     add(tasks) {
       const added = tasks.map((task) => ({ ...task, id: ctx.deps.newId() }));
       state().unattendedQueue.push(...added);
-      saveAndEmit();
       ctx.background(startWaiting());
+      saveAndEmit();
       return added;
     },
     remove(taskId) {
-      leaveQueue(taskId);
+      failedAt.delete(taskId);
+      state().unattendedQueue = state().unattendedQueue.filter(
+        (task) => task.id !== taskId,
+      );
       saveAndEmit();
     },
     move(taskId, index) {

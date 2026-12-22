@@ -4936,6 +4936,27 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       expect(workspace.teamCopy).toBeUndefined();
     });
 
+    it('uses the default team of Settings, or Auto when that team is gone', async () => {
+      await writeTeam(
+        home,
+        'night.toml',
+        'name = "Night"\n[lead]\nagent = "claude"\n',
+      );
+      await korev.api.updateSettings({ defaultTeam: 'personal:night.toml' });
+      const night = await startMission('default');
+      await rm(path.join(home, '.korev/teams/night.toml'));
+      const auto = await startMission('default');
+
+      expect(
+        [night, auto].map((made) => made.ok && made.value[0].teamCopy?.name),
+      ).toEqual(['Night', 'Auto']);
+      if (!night.ok || !auto.ok) return;
+      for (const { id, sessions } of [night.value[0], auto.value[0]]) {
+        await waitUntilCreated(id);
+        await waitForTurn(sessions[0].id);
+      }
+    });
+
     it('starts nothing with a team that is gone', async () => {
       expect(await startMission('personal:gone.toml')).toMatchObject({
         ok: false,
@@ -4943,29 +4964,28 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       expect((await korev.api.getState()).workspaces).toEqual([]);
     });
 
-    it('uses the model of the lead for work that nobody picked a model for', async () => {
+    it('gives work of an automation the model of the lead, and never a plan to wait for', async () => {
       await writeTeam(
         home,
         'night.toml',
-        'name = "Night"\n[lead]\nagent = "claude"\nmodel = "claude-opus-5-5"\n',
+        'name = "Night"\nadd_agents = "always-ask"\n[lead]\nagent = "claude"\nmodel = "claude-opus-5-5"\n',
       );
-      const repo = await addRepo();
-
-      await korev.api.queueUnattended({
-        repoId: repo.id,
-        prompt: 'Update the packages',
-        goal: false,
-        source: 'automation',
+      const automation = await createAutomation('sweep-tickets', true);
+      await korev.api.updateAutomation(automation.id, {
         team: 'personal:night.toml',
       });
+
+      await korev.api.runAutomation(automation.id);
 
       await waitFor(
         async () => (await korev.api.getState()).workspaces.length === 1,
       );
       const [{ id }] = (await korev.api.getState()).workspaces;
       const { workspace } = await waitUntilCreated(id);
-      await waitForTurn(workspace.sessions[0].id);
+      const [session] = workspace.sessions;
+      await waitForTurn(session.id);
       expect(await agentArgs(workspace)).toContain('--model claude-opus-5-5');
+      expect(session.planMode).toBe(false);
     });
   });
 

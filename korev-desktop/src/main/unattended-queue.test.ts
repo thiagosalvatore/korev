@@ -111,7 +111,7 @@ describe('unattended queue', () => {
   });
 
   it('starts a task with the model and base branch it was queued with', async () => {
-    const { queue, started, sources, settle } = setup(1);
+    const { state, queue, started, sources, settle } = setup(1);
     const options = {
       agent: 'codex' as const,
       model: 'gpt-5',
@@ -129,6 +129,7 @@ describe('unattended queue', () => {
         baseBranch: 'release',
       },
     ]);
+    expect(state.unattendedQueue).toEqual([]);
     await settle();
 
     expect(started).toEqual([{ ...options, text: 'Fix it', planMode: false }]);

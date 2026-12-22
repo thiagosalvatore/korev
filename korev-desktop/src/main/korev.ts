@@ -60,7 +60,7 @@ import type { Dictation } from './dictation';
 import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
-import type { TeamAgent } from '../shared/teams';
+import { REVIEWER_ROLE, type TeamAgent } from '../shared/teams';
 import { createCheckRuns } from './check-runs';
 import {
   coordinatesLanes,
@@ -157,7 +157,7 @@ import { createAppCommands } from './app-commands';
 import { createSpotlight } from './spotlight';
 import { repoFavicon } from './repo-icon';
 import { ATTACHMENTS_DIR, attachmentsDir, openStore } from './store';
-import { onLeadModel, pickTeam, type MissionChoices } from './mission-team';
+import { leadTask, pickTeam, type MissionChoices } from './mission-team';
 import { listTeams } from './team-files';
 import { createTerminals, type SpawnPty } from './terminals';
 import { isNewer, type Release } from './updates';
@@ -516,14 +516,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     repoIds: string[],
     task: SendOptions,
     source: WorkspaceSource | undefined,
-    { team: chosen, picksModel }: MissionChoices,
+    { team: chosen, ...choices }: MissionChoices,
   ): Promise<Result<Workspace[]>> {
     const team = await pickTeam(ctx, chosen, repoIds);
     if (!team.ok) return team;
     return createWorkspaces(
       ctx,
       repoIds,
-      picksModel ? task : onLeadModel(ctx, task, team.value),
+      leadTask(ctx, task, team.value, choices),
       chats.send,
       null,
       source,
@@ -1344,6 +1344,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     addReviewChat(workspace, reviewer) {
       const session = chatSessionOn(ctx, reviewSetting(reviewer));
       session.title = AGENT_REVIEW_TITLE;
+      if (reviewer) session.role = REVIEWER_ROLE;
       workspace.sessions.push(session);
       saveAndEmit();
       return session;
@@ -1941,7 +1942,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return createWorkspaces(
         ctx,
         repoIds,
-        task,
+        task && leadTask(ctx, task, team.value, { picksModel: true }),
         chats.send,
         null,
         source,

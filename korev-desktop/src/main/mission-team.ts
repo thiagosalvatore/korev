@@ -21,6 +21,7 @@ export interface MissionTeam {
 export interface MissionChoices {
   team?: string;
   picksModel: boolean;
+  worksAlone?: boolean;
 }
 
 function auto(ctx: Context): MissionTeam {
@@ -42,13 +43,17 @@ export async function pickTeam(
   repoIds: string[],
 ): Promise<Result<MissionTeam | null>> {
   if (!chosen) return { ok: true, value: null };
-  if (chosen === DEFAULT_TEAM_ID) return { ok: true, value: auto(ctx) };
   const { repos, settings } = ctx.store.state;
+  const isDefault = chosen === DEFAULT_TEAM_ID;
+  const id = isDefault ? (settings.defaultTeam ?? AUTO_TEAM_ID) : chosen;
   const places = { home: ctx.deps.home, repos, settings };
-  const found = await teamForMission(places, chosen, repoIds);
+  const found = await teamForMission(places, id, repoIds);
   if (!found.ok) return found;
-  if (!found.value) return { ok: false, message: TEAM_NOT_FOUND };
-  const team = { id: chosen, copy: found.value };
+  if (!found.value)
+    return isDefault
+      ? { ok: true, value: auto(ctx) }
+      : { ok: false, message: TEAM_NOT_FOUND };
+  const team = { id, copy: found.value };
   approveYourChecks(
     ctx,
     team,
@@ -57,11 +62,20 @@ export async function pickTeam(
   return { ok: true, value: team };
 }
 
-export function onLeadModel(
+export function plansFirst(team: MissionTeam | null): boolean {
+  return team?.copy.addAgents === 'always-ask';
+}
+
+export function leadTask(
   ctx: Context,
   task: SendOptions,
   team: MissionTeam | null,
+  { picksModel, worksAlone }: Omit<MissionChoices, 'team'>,
 ): SendOptions {
   if (!team) return task;
-  return { ...task, ...loadout(team.copy.lead, ctx.store.state.settings) };
+  return {
+    ...task,
+    ...(!picksModel && loadout(team.copy.lead, ctx.store.state.settings)),
+    planMode: task.planMode || (plansFirst(team) && !worksAlone),
+  };
 }

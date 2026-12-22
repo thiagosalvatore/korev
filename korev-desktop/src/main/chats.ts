@@ -886,9 +886,10 @@ export function createChats(
       parser = turnParser;
       const wrapper =
         target.lockedDirs && !agent.hasOwnReadOnlySandbox
-          ? await writeLock(target.lockedDirs, [
+          ? await writeLock(
+              target.lockedDirs,
               path.join(target.cwd, CONTEXT_DIR),
-            ])
+            )
           : undefined;
       const request: TurnRequest = {
         model: options.model,

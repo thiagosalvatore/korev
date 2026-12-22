@@ -143,6 +143,7 @@ export function createAutomations(
       repoIds: draft.repoIds,
       enabled: draft.enabled,
       unattended: draft.unattended ?? false,
+      team: draft.team,
     };
   }
 

@@ -33,7 +33,7 @@ import { errorMessage, terminalRef, type Context } from './context';
 import { planBlock } from '../shared/message';
 import { loadout } from '../shared/teams';
 import { workspaceLabel, WORKTREE_FAILED } from '../shared/workspaces';
-import type { MissionTeam } from './mission-team';
+import { plansFirst, type MissionTeam } from './mission-team';
 import {
   addBranchWorktree,
   addDetachedWorktree,
@@ -1049,10 +1049,12 @@ function addDraftWorkspace(
   return workspace;
 }
 
-function joinTeam(ctx: Context, lead: Workspace, { id, copy }: MissionTeam) {
-  lead.team = id;
-  lead.teamCopy = copy;
-  Object.assign(lead.sessions[0], loadout(copy.lead, ctx.store.state.settings));
+function joinTeam(ctx: Context, lead: Workspace, team: MissionTeam) {
+  const [session] = lead.sessions;
+  lead.team = team.id;
+  lead.teamCopy = team.copy;
+  Object.assign(session, loadout(team.copy.lead, ctx.store.state.settings));
+  session.planMode ||= plansFirst(team);
 }
 
 export function createWorkspaces(
@@ -1078,8 +1080,6 @@ export function createWorkspaces(
   );
   const name = uniqueName(sourceName(source, task) || 'workspace', taken);
   const membersAwaitLane = leadsAlone(repos, plan);
-  const startsWithPlan = team?.copy.addAgents === 'always-ask';
-  const firstTask = task && startsWithPlan ? { ...task, planMode: true } : task;
   const workspaces = repos.map((repo, index) => {
     const awaitsLane = membersAwaitLane && index > 0;
     const draftTask = awaitsLane ? null : task;
@@ -1099,7 +1099,7 @@ export function createWorkspaces(
   ctx.emitState();
   if (source.kind === 'new') {
     ctx.background(
-      prepareNewWorkspaces(ctx, repos, workspaces, firstTask, plan, send),
+      prepareNewWorkspaces(ctx, repos, workspaces, task, plan, send),
     );
   } else {
     ctx.background(
@@ -1108,7 +1108,7 @@ export function createWorkspaces(
         repos[0],
         workspaces[0],
         source,
-        firstTask,
+        task,
         null,
         false,
         send,
