@@ -6,6 +6,7 @@ import {
   type AskChat,
   type OrchestrationRun,
   type OrchestrationTask,
+  type PrStatus,
   type PrStep,
   type UnattendedTask,
   type Workspace,
@@ -172,6 +173,50 @@ function waitsForApproval(state: MissionState, workspaceId: string): boolean {
   );
 }
 
+function isMerging({ merge }: Workspace): boolean {
+  return merge?.stoppedAt === null;
+}
+
+export function missionIsMerging({ workspaces }: Mission): boolean {
+  return workspaces.some(isMerging);
+}
+
+function isInRunningMerge(state: MissionState, { url }: PrStatus): boolean {
+  return state.workspaces.some(
+    (holder) =>
+      isMerging(holder) && holder.merge?.prs.some((pr) => pr.url === url),
+  );
+}
+
+function stoppedMergeError(
+  state: MissionState,
+  { id }: Workspace,
+): string | null {
+  for (const { merge } of state.workspaces) {
+    if (!merge?.stoppedAt) continue;
+    const stoppedPr = merge.prs.find((pr) => pr.state !== 'merged');
+    if (stoppedPr?.workspaceId !== id) continue;
+    const onGitHub = state.runtime[id]?.prs.find(
+      ({ url }) => url === stoppedPr.url,
+    );
+    if (!onGitHub) return merge.error;
+    const hasNewCommits = onGitHub.headRefOid !== stoppedPr.headRefOid;
+    if (onGitHub.state !== 'MERGED' && !hasNewCommits) return merge.error;
+  }
+  return null;
+}
+
+function prsLeftToYou(state: MissionState, { id }: Workspace): PrStatus[] {
+  return (state.runtime[id]?.prs ?? []).filter(
+    (pr) => !isInRunningMerge(state, pr) || pr.unansweredThreads.length > 0,
+  );
+}
+
+function onlyMerges(state: MissionState, { id }: Workspace): boolean {
+  const prs = state.runtime[id]?.prs ?? [];
+  return prs.length > 0 && prs.every((pr) => isInRunningMerge(state, pr));
+}
+
 function workspaceNeed(
   state: MissionState,
   workspace: Workspace,
@@ -198,11 +243,19 @@ function workspaceNeed(
   const reason = workspace.workflow?.reason;
   if (reason && reasonNeedsYou(reason))
     return need('stuck', workflowReasonLabel(reason));
-  if (prNeedsYou(state, workspace))
-    return need(
-      'pull-request',
-      runtime.prs.flatMap(prProblemLabels).join(' · '),
-    );
+  const prs = prsLeftToYou(state, workspace);
+  const { settings } = state;
+  if (
+    runtime &&
+    prNeedsYou(
+      { settings, runtime: { [workspace.id]: { ...runtime, prs } } },
+      workspace,
+    )
+  )
+    return need('pull-request', prs.flatMap(prProblemLabels).join(' · '));
+  const mergeError = stoppedMergeError(state, workspace);
+  if (mergeError && !isWorking(state, workspace))
+    return need('pull-request', mergeError);
   return null;
 }
 
@@ -348,6 +401,7 @@ function finishedNeeds(
       (workspace) =>
         state.runtime[workspace.id]?.unread &&
         !reportsToTheLead.has(workspace.id) &&
+        !onlyMerges(state, workspace) &&
         workspaceStatus(state, workspace) === 'idle',
     )
     .map((workspace) => {
@@ -420,7 +474,8 @@ function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
   const teamStatus = (): MissionStatus => {
     if (!lead) return 'archived';
     if (needs.length) return 'needs-you';
-    return working ? 'working' : progressStatus(statuses);
+    if (working || workspaces.some(isMerging)) return 'working';
+    return progressStatus(statuses);
   };
   return {
     id: first.id,
