@@ -85,6 +85,15 @@ export function useTranscript(sessionId: string): ChatItem[] | null {
   return items;
 }
 
+export function useFocusNowAndOnReturn(markSeen: () => void, deps: unknown[]) {
+  useEffect(() => {
+    markSeen();
+    window.addEventListener('focus', markSeen);
+    return () => window.removeEventListener('focus', markSeen);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
+
 export function usePolling(
   callback: () => void,
   intervalMs: number | null,

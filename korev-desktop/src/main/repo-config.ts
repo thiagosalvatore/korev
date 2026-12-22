@@ -87,6 +87,13 @@ function valueAt(settings: Table, dottedPath: string): unknown {
     );
 }
 
+function withoutOverriddenChecks(shared: Table, local: Table): Table {
+  const own = table(local.workflow);
+  if (own.check === undefined || own.checks !== undefined) return shared;
+  const { checks: _overridden, ...workflow } = table(shared.workflow);
+  return { ...shared, workflow };
+}
+
 function filePair(
   sharedToml: string | null,
   localToml: string | null,
@@ -101,7 +108,10 @@ function filePair(
         {
           layer: localLayer,
           own: local,
-          merged: deepMerge(shared ?? {}, local),
+          merged: deepMerge(
+            withoutOverriddenChecks(shared ?? {}, local),
+            local,
+          ),
         },
       ]
     : [];
