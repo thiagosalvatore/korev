@@ -5,7 +5,9 @@ import { repoSections } from '../../shared/workspaces';
 import { openSettings } from '../actions';
 import { DRAG_REGION } from '../layout';
 import { RepoAvatar } from '../RepoAvatar';
+import { AddRepositoryMenu } from '../Sidebar';
 import { RowTextContext } from '../settings/controls';
+import { SoundMenuRow } from '../settings/general-rows';
 import { searchSections } from '../settings/layout';
 import {
   EditClaudeAccountsRow,
@@ -18,6 +20,8 @@ import {
   SETTINGS_PAGES,
   TEAMS_PAGE,
 } from '../settings/pages';
+import { ReviewAndExplainModelRow } from '../settings/pull-request-rows';
+import { REPO_PAGE } from '../settings/repo-layout';
 import { RepoSettings } from '../settings/RepoSettings';
 import {
   SettingsSearchResults,
@@ -41,6 +45,8 @@ const LOOK: SectionLook = {
   rows: {
     claudeAccount: EditClaudeAccountsRow,
     loadout: FavouriteModelsRow,
+    notificationSound: SoundMenuRow,
+    reviewModel: ReviewAndExplainModelRow,
     snippets: EditSnippetsRow,
   },
 };
@@ -142,6 +148,20 @@ function RepoList({ state }: { state: AppState }) {
   ));
 }
 
+function AddRepository() {
+  return (
+    <div className="mb-8">
+      <AddRepositoryMenu
+        trigger={(toggle) => (
+          <Button size="sm" variant="secondary" icon="plus" onClick={toggle}>
+            Add repository
+          </Button>
+        )}
+      />
+    </div>
+  );
+}
+
 function RepoPage({ state, repo }: { state: AppState; repo: Repo }) {
   return (
     <>
@@ -154,11 +174,15 @@ function RepoPage({ state, repo }: { state: AppState; repo: Repo }) {
       >
         All repositories
       </Button>
-      <div className="mb-4 flex items-center gap-2.5">
+      <div className="flex items-center gap-2.5">
         <RepoAvatar repo={repo} />
         <h1 className="m-0 min-w-0 truncate type-h2 text-fg-1">{repo.name}</h1>
       </div>
-      <RepoSettings state={state} repo={repo} />
+      <p className="mt-1 mb-6 text-xs text-fg-3">
+        <span className="font-mono select-text">{repo.path}</span>. “Shared”
+        values come from the repository, so everyone who works in it gets them.
+      </p>
+      <RepoSettings state={state} repo={repo} layout={REPO_PAGE} />
     </>
   );
 }
@@ -171,7 +195,12 @@ function PageBody({ state, section }: SettingsPageProps) {
   return (
     <>
       <PageTitle>{page.label}</PageTitle>
-      {page.id === REPOSITORIES_PAGE ? <RepoList state={state} /> : null}
+      {page.id === REPOSITORIES_PAGE ? (
+        <>
+          <RepoList state={state} />
+          <AddRepository />
+        </>
+      ) : null}
       <SettingsSectionBody section={page} state={state} look={LOOK} />
     </>
   );

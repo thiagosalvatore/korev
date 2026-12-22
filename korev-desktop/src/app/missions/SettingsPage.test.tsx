@@ -4,10 +4,16 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLAUDE_MODELS, type AppState } from '../../shared/model';
+import {
+  CLAUDE_MODELS,
+  type AppState,
+  type ModelSetting,
+  type Settings,
+} from '../../shared/model';
 import { defaultSettings } from '../../shared/settings-registry';
 import { openSettings } from '../actions';
 import { getUi, resetUiForTests, setUi, useUi } from '../ui-store';
@@ -64,7 +70,95 @@ afterEach(() => {
   resetUiForTests();
 });
 
+function withSettings(settings: Partial<Settings>): AppState {
+  return { ...STATE, settings: { ...STATE.settings, ...settings } };
+}
+
+const saved = (patch: Partial<Settings>) =>
+  expect(window.korev.call).toHaveBeenCalledWith('updateSettings', [patch]);
+
+const labels = (select: HTMLElement) =>
+  within(select)
+    .getAllByRole('option')
+    .map((option) => option.textContent);
+
 describe('Settings in the new UI', () => {
+  it('has one menu for the sound', () => {
+    renderSettings(
+      'general',
+      withSettings({ notificationSoundFile: '/Music/ding.mp3' }),
+    );
+    const sound = screen.getByLabelText('Sound') as HTMLSelectElement;
+
+    expect(labels(sound)).toEqual([
+      'Glass',
+      'ding.mp3',
+      'Off',
+      'Choose a file…',
+    ]);
+    expect(sound.selectedOptions[0].textContent).toBe('ding.mp3');
+    fireEvent.change(sound, { target: { value: 'off' } });
+    saved({ notificationSound: false });
+    fireEvent.change(sound, { target: { value: 'glass' } });
+    saved({ notificationSound: true, notificationSoundFile: '' });
+  });
+
+  it('turns the sound on when you choose a file, not when you cancel', async () => {
+    const off = withSettings({ notificationSound: false });
+    let stateAfterDialog = off;
+    window.korev.call = vi.fn(async (method: string) =>
+      method === 'getState' ? stateAfterDialog : null,
+    ) as unknown as Window['korev']['call'];
+    renderSettings('general', off);
+    const chooseFile = () =>
+      fireEvent.change(screen.getByLabelText('Sound'), {
+        target: { value: 'choose' },
+      });
+
+    await act(async () => chooseFile());
+    expect(window.korev.call).toHaveBeenCalledWith(
+      'chooseNotificationSound',
+      [],
+    );
+    expect(window.korev.call).not.toHaveBeenCalledWith(
+      'updateSettings',
+      expect.anything(),
+    );
+
+    stateAfterDialog = withSettings({ notificationSoundFile: '/a/b.mp3' });
+    chooseFile();
+    await waitFor(() => saved({ notificationSound: true }));
+  });
+
+  it('has one model for reviews and explanations', () => {
+    const explainModel: ModelSetting = {
+      agent: 'claude',
+      model: CLAUDE_MODELS[0].id,
+      effort: 'high',
+    };
+    renderSettings('pull-requests', withSettings({ explainModel }));
+    const model = screen.getByLabelText(
+      'Model for reviews and explanations',
+    ) as HTMLSelectElement;
+
+    expect(model.value).toBe(`claude:${explainModel.model}`);
+    fireEvent.change(model, { target: { value: '' } });
+
+    saved({ reviewModel: null, explainModel: null });
+  });
+
+  it('imports from Conductor where you add a repository', () => {
+    vi.mocked(window.korev.call).mockResolvedValue({ repos: 1, settings: 0 });
+    renderSettings('repositories');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add repository' }));
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Import from Conductor' }),
+    );
+
+    expect(window.korev.call).toHaveBeenCalledWith('importFromConductor', []);
+  });
+
   it('goes from page to page, and back to where you came from', () => {
     setUi({ missionPage: { kind: 'mission', id: 'm1' } });
     renderSettings('general');
