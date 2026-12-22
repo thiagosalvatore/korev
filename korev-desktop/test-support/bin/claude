@@ -196,5 +196,6 @@ echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1
 echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"I added agent-note.txt."}}}'
 echo '{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Write","input":{"file_path":"'"$PWD"'/agent-note.txt","content":"written by the fake agent"}}]}}'
 echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}'
-echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":5,"session_id":"fake-session"}'
+cost=$(echo "$message" | sed -n 's/.*total-cost-\([0-9.]*[0-9]\).*/,"total_cost_usd":\1/p' | tail -1)
+echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":5,"session_id":"fake-session"'"$cost"'}'
 cat > /dev/null

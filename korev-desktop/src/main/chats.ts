@@ -73,6 +73,7 @@ import { findPrUrls, GOAL_DONE_RULE } from './pull-requests';
 import type { Attention } from './voice-commands';
 import { withPrompt } from './repo-config';
 import { attachmentsDir } from './store';
+import { addTurnCost } from './turn-cost';
 import {
   NO_TEAM,
   roleOf,
@@ -300,6 +301,7 @@ interface ActiveTurn {
   permissions: Map<string, ControlRequest>;
   start: Checkpoint | null;
   startedAt: string;
+  resumed: boolean;
 }
 
 export interface TurnOutcome {
@@ -616,6 +618,12 @@ export function createChats(
     persist(session.id, items);
     refreshStatus(owner);
     touch(owner);
+    if (owner.kind === 'workspace')
+      addTurnCost(owner.workspace, items, {
+        agent: session.agent,
+        result: turnResult(items, turn),
+        resumed: turn.resumed,
+      });
     if (owner.kind === 'workspace')
       finishWorkspaceTurn(owner.workspace, session, items, turn);
     onSessionTurnFinished(session, {
@@ -1099,6 +1107,7 @@ export function createChats(
       permissions: new Map(),
       start,
       startedAt: ctx.deps.now().toISOString(),
+      resumed: session.agentSessionId !== null,
     };
     turns.set(sessionId, turn);
     ctx.runningSessions.add(sessionId);

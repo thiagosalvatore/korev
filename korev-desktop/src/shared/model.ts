@@ -584,6 +584,7 @@ export interface Workspace {
   plan?: MissionPlan;
   teamCopy?: Team;
   costUsd?: number;
+  costIsPartial?: boolean;
   checkRuns?: CheckRun[];
   merge?: MissionMerge;
   sessions: ChatSession[];
