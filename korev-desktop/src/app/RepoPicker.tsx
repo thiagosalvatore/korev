@@ -16,11 +16,13 @@ export function RepoPicker({
   selected,
   onChange,
   defaultOpen = false,
+  emptyLabel,
 }: {
   state: AppState;
   selected: string[];
   onChange(repoIds: string[]): void;
   defaultOpen?: boolean;
+  emptyLabel?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [query, setQuery] = useState('');
@@ -72,14 +74,18 @@ export function RepoPicker({
         aria-expanded={open}
         className={cn(
           'flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border bg-transparent px-2 text-sm hover:bg-hover',
-          picked.length
+          picked.length || emptyLabel
             ? 'border-border-2 text-fg-2'
             : 'border-accent-border text-fg-1',
         )}
         onClick={() => setOpen((value) => !value)}
       >
         <Icon name="folder-git-2" size={13} />
-        <span className="max-w-64 truncate">{pickerLabel(picked)}</span>
+        <span className="max-w-64 truncate">
+          {picked.length
+            ? pickerLabel(picked)
+            : (emptyLabel ?? pickerLabel([]))}
+        </span>
         <Icon name="chevron-down" size={12} className="text-fg-4" />
       </button>
       {open ? (
