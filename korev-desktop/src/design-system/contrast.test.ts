@@ -12,6 +12,8 @@ interface Rgba {
 }
 
 const TOKENS_PATH = join(__dirname, 'styles', 'tokens.css');
+const NEW_TOKENS_PATH = join(__dirname, 'styles', 'tokens-new.css');
+const NEW_UI = "[data-ui='new']";
 const WCAG_AA_TEXT = 4.5;
 const CHANNEL_MAX = 255;
 const OPAQUE = 1;
@@ -30,6 +32,8 @@ const STATUS_TONES = ['danger', 'warning', 'success', 'accent'];
 const TINT_BASE = '--bg-surface';
 const NEUTRAL_BADGE_TEXT = '--fg-2';
 const NEUTRAL_BADGE_SURFACE = '--bg-active';
+const SELECTED_ROW = '--bg-active';
+const FRAME = '--frame';
 
 function stripComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -88,6 +92,29 @@ function themes(): Record<string, Tokens> {
     ...presets(css, 'dark', dark),
     ...presets(css, 'light', light),
   };
+}
+
+function newThemes(): Record<string, Tokens> {
+  const css = stripComments(readFileSync(NEW_TOKENS_PATH, 'utf8'));
+  return Object.fromEntries(
+    Object.entries(themes()).map(([name, tokens]) => {
+      const [mode, palette] = name.split(' ');
+      const selector = `${NEW_UI}[data-theme='${mode}']`;
+      return [
+        name,
+        {
+          ...tokens,
+          ...declarations(blockBody(css, NEW_UI)),
+          ...declarations(blockBody(css, selector)),
+          ...(palette
+            ? declarations(
+                blockBody(css, `${selector}[data-palette='${palette}']`),
+              )
+            : {}),
+        },
+      ];
+    }),
+  );
 }
 
 function resolve(tokens: Tokens, name: string, depth = 0): string {
@@ -200,8 +227,22 @@ function textPairs(tokens: Tokens): TextPair[] {
   ];
 }
 
-function failingPairs(tokens: Tokens): string[] {
-  return textPairs(tokens)
+function newTextPairs(tokens: Tokens): TextPair[] {
+  return [
+    ...textPairs(tokens),
+    ...TEXT_TOKENS.map((text) => solidPair(tokens, text, FRAME)),
+    ...[...SURFACE_TOKENS, FRAME, SELECTED_ROW].map((surface) =>
+      solidPair(tokens, '--accent-text', surface),
+    ),
+    ...['--diff-add-fg', '--diff-del-fg'].map((text) =>
+      solidPair(tokens, text, TINT_BASE),
+    ),
+    solidPair(tokens, '--fg-on-fill', '--accent-fill'),
+  ];
+}
+
+function failing(pairs: TextPair[]): string[] {
+  return pairs
     .filter((pair) => pair.ratio < WCAG_AA_TEXT)
     .map((pair) => `${pair.label}: ${pair.ratio.toFixed(2)}`);
 }
@@ -210,7 +251,14 @@ describe('token contrast', () => {
   it.each(Object.entries(themes()))(
     '%s theme text pairs meet WCAG AA',
     (_, tokens) => {
-      expect(failingPairs(tokens)).toEqual([]);
+      expect(failing(textPairs(tokens))).toEqual([]);
+    },
+  );
+
+  it.each(Object.entries(newThemes()))(
+    '%s theme text pairs of the new UI meet WCAG AA',
+    (_, tokens) => {
+      expect(failing(newTextPairs(tokens))).toEqual([]);
     },
   );
 });

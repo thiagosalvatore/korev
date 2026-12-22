@@ -33,6 +33,11 @@ const BLACK: Rgb = [0, 0, 0];
 const DARK_TEXT: Rgb = [15, 18, 23];
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const MIN_UI_CONTRAST = 3;
+const MIN_TEXT_CONTRAST = 4.5;
+const SELECTED_ROW = { light: '#e6e1d5', dark: '#3d3b37' };
+const LINK_STEP = 0.05;
+const FILL_STEP = 0.02;
+const MAX_FILL_DARKENING = 0.2;
 
 const ACCENT_PROPERTIES = [
   '--accent',
@@ -41,7 +46,9 @@ const ACCENT_PROPERTIES = [
   '--accent-text',
   '--accent-subtle',
   '--accent-border',
+  '--accent-fill',
   '--fg-on-accent',
+  '--fg-on-fill',
   '--selection-bg',
   '--diff-hunk-bg',
   '--diff-hunk-fg',
@@ -86,12 +93,42 @@ function textOn(rgb: Rgb): string {
   return whiteContrast >= MIN_UI_CONTRAST ? toHex(WHITE) : toHex(DARK_TEXT);
 }
 
+export function contrast(first: string, second: string): number {
+  const [dark, light] = [first, second]
+    .map((hex) => luminance(parse(hex)))
+    .sort((left, right) => left - right);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+function linkColor(rgb: Rgb, light: boolean): string {
+  const selectedRow = light ? SELECTED_ROW.light : SELECTED_ROW.dark;
+  const toward = light ? BLACK : WHITE;
+  let amount = light ? 0.28 : 0.3;
+  let color = mix(rgb, toward, amount);
+  while (contrast(color, selectedRow) < MIN_TEXT_CONTRAST) {
+    amount += LINK_STEP;
+    color = mix(rgb, toward, amount);
+  }
+  return color;
+}
+
+function fillColors(rgb: Rgb): { fill: string; text: string } {
+  const white = toHex(WHITE);
+  for (let amount = 0; amount <= MAX_FILL_DARKENING; amount += FILL_STEP) {
+    const fill = mix(rgb, BLACK, amount);
+    if (contrast(white, fill) >= MIN_TEXT_CONTRAST)
+      return { fill, text: white };
+  }
+  return { fill: toHex(rgb), text: toHex(DARK_TEXT) };
+}
+
 export function accentTokens(
   hex: string,
   light: boolean,
 ): Record<(typeof ACCENT_PROPERTIES)[number], string> {
   const rgb = parse(hex);
-  const text = light ? mix(rgb, BLACK, 0.28) : mix(rgb, WHITE, 0.3);
+  const text = linkColor(rgb, light);
+  const button = fillColors(rgb);
   return {
     '--accent': toHex(rgb),
     '--accent-hover': light ? mix(rgb, BLACK, 0.12) : mix(rgb, WHITE, 0.15),
@@ -99,7 +136,9 @@ export function accentTokens(
     '--accent-text': text,
     '--accent-subtle': alpha(rgb, light ? 0.09 : 0.14),
     '--accent-border': alpha(rgb, light ? 0.4 : 0.45),
+    '--accent-fill': button.fill,
     '--fg-on-accent': textOn(rgb),
+    '--fg-on-fill': button.text,
     '--selection-bg': alpha(rgb, light ? 0.22 : 0.35),
     '--diff-hunk-bg': alpha(rgb, light ? 0.08 : 0.07),
     '--diff-hunk-fg': text,

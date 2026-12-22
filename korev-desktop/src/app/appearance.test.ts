@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { accentTokens, applyAppearance } from './appearance';
+import {
+  ACCENT_SWATCHES,
+  accentTokens,
+  applyAppearance,
+  contrast,
+} from './appearance';
 
 const root = document.documentElement;
 
@@ -47,5 +52,24 @@ describe('accentTokens', () => {
   it('lightens accent text in dark mode and darkens it in light mode', () => {
     expect(accentTokens('#808080', false)['--accent-text']).toBe('#a6a6a6');
     expect(accentTokens('#808080', true)['--accent-text']).toBe('#5c5c5c');
+  });
+
+  it.each([
+    ...ACCENT_SWATCHES.map(({ color }) => color),
+    '#ffe14a',
+    '#00e1e1',
+    '#ffffff',
+    '#0a0a40',
+  ])('keeps links and buttons readable with the accent %s', (accent) => {
+    for (const light of [true, false]) {
+      const tokens = accentTokens(accent, light);
+      const selectedRow = light ? '#e6e1d5' : '#3d3b37';
+      expect(
+        contrast(tokens['--accent-text'], selectedRow),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(tokens['--fg-on-fill'], tokens['--accent-fill']),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
