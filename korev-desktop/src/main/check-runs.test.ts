@@ -118,4 +118,15 @@ describe('check runs', () => {
     ]);
     await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow());
   });
+
+  it('stops a cancelled check that ignores the first signal', async () => {
+    const { workspace, checks } = setup();
+    const started = path.join(dir, 'started');
+    const running = checks.run(workspace, [
+      check('stubborn', `trap '' TERM; touch ${started}; sleep 60`),
+    ]);
+    await vi.waitFor(() => expect(existsSync(started)).toBe(true));
+    checks.cancel('ws');
+    expect(await running).toEqual({ kind: 'cancelled' });
+  });
 });
