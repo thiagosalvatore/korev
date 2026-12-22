@@ -1,0 +1,283 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppState, Workspace } from '../../shared/model';
+import { defaultSettings } from '../../shared/settings-registry';
+import { openDiff, selectWorkspace } from '../actions';
+import { getUi, resetUiForTests, setUi } from '../ui-store';
+import { runCommand } from '../useCommands';
+import { MissionsApp } from './MissionsApp';
+import { openWork, TERMINAL_TAB } from './navigation';
+
+const OK = { ok: true, value: undefined };
+const replies: Record<string, unknown> = {};
+const call = vi.fn(async (method: string, _args: unknown[]) =>
+  method in replies ? replies[method] : [],
+);
+
+function chat(id: string, title = id) {
+  return { id, title, agent: 'claude', model: '', effort: '', fast: false };
+}
+
+function workspace(id: string, extra: Partial<Workspace> = {}): Workspace {
+  return {
+    id,
+    repoId: 'web',
+    name: id,
+    label: null,
+    branch: `dev/${id}`,
+    baseBranch: 'main',
+    createdAt: '2026-01-01',
+    groupId: null,
+    archivedAt: null,
+    sessions: [chat(`${id}-chat`)],
+    prs: [],
+    prProblemsDismissed: [],
+    ...extra,
+  } as unknown as Workspace;
+}
+
+function stateWith(
+  workspaces: Workspace[],
+  extra: Partial<AppState> = {},
+): AppState {
+  return {
+    repos: [{ id: 'web', name: 'acme-web' }],
+    workspaces,
+    folders: [],
+    rootOrder: ['web'],
+    workspaceFolders: [],
+    askChats: [],
+    runs: [],
+    unattendedQueue: [],
+    automations: [],
+    runningSessions: [],
+    waitingSessions: [],
+    runningTerminals: [],
+    planLimits: {},
+    spotlights: {},
+    claudeAccountModels: {},
+    editors: [{ id: 'cursor', label: 'Cursor' }],
+    agents: [],
+    runtime: Object.fromEntries(
+      workspaces.map(({ id }) => [id, { status: 'idle', prs: [] }]),
+    ),
+    settings: defaultSettings('/home'),
+    ...extra,
+  } as unknown as AppState;
+}
+
+const lanes = stateWith([
+  workspace('lead', { groupId: 'g', createdAt: '2026-01-01' }),
+  workspace('worker', { groupId: 'g', createdAt: '2026-01-02' }),
+]);
+
+const ledByRun = {
+  ...lanes,
+  runs: [
+    {
+      id: 'run',
+      coordinatorSessionId: 'lead-chat',
+      coordinatorWorkspaceId: 'lead',
+      parentRunId: null,
+      createdAt: '2026-01-01',
+      tasks: [
+        {
+          id: 'docs',
+          spec: 'Write docs',
+          deps: [],
+          status: 'dispatched',
+          workspaceId: 'worker',
+        },
+      ],
+      questions: [],
+      gates: [],
+    },
+  ],
+} as unknown as AppState;
+
+function menuItem(name: string | RegExp) {
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+}
+
+beforeEach(() => {
+  window.korev = { call, on: () => () => {} } as unknown as Window['korev'];
+  replies.workspaceConfig = {
+    archiveOnMerge: false,
+    deleteBranchOnArchive: false,
+    runScripts: [],
+    previewUrls: [],
+  };
+  replies.archiveMission = OK;
+  replies.restoreMission = OK;
+  setUi({ newUi: true });
+  Element.prototype.checkVisibility = () => !getUi().workHidden;
+});
+
+afterEach(() => {
+  cleanup();
+  resetUiForTests();
+  call.mockClear();
+  for (const method of Object.keys(replies)) delete replies[method];
+});
+
+describe('mission page', () => {
+  it('asks before it archives every workspace of an unfinished mission', async () => {
+    selectWorkspace('lead');
+    render(<MissionsApp state={lanes} />);
+    menuItem(/Archive/);
+    const confirm = await screen.findByRole('button', { name: 'Archive' });
+    expect(call).not.toHaveBeenCalledWith('archiveMission', expect.anything());
+
+    fireEvent.click(confirm);
+
+    expect(call).toHaveBeenCalledWith('archiveMission', [['lead', 'worker']]);
+  });
+
+  it('reopens an archived mission from its page', () => {
+    const archived = workspace('old', { archivedAt: '2026-01-05' });
+    selectWorkspace('old');
+    render(<MissionsApp state={stateWith([archived])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+    expect(call).toHaveBeenCalledWith('restoreMission', [['old']]);
+  });
+
+  it('shows the chats of a mission as tabs', async () => {
+    const two = workspace('two', {
+      sessions: [chat('a', 'First chat'), chat('b', 'Second chat')] as never,
+    });
+    selectWorkspace('two');
+    render(<MissionsApp state={stateWith([two])} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'First chat' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('transcript', ['a']));
+  });
+
+  it('shows a question that has no workspace', () => {
+    const ask = {
+      id: 'ask',
+      repoIds: ['web'],
+      session: chat('ask-chat', 'Where are the limits?'),
+      createdAt: '2026-01-01',
+    };
+    selectWorkspace('ask');
+    render(<MissionsApp state={stateWith([], { askChats: [ask] as never })} />);
+    expect(
+      screen.getByRole('heading', { name: ask.session.title }),
+    ).toBeTruthy();
+    expect(call).toHaveBeenCalledWith('focusAsk', ['ask']);
+  });
+});
+
+describe('commands on a mission', () => {
+  it('act on the workspace that is on the screen', () => {
+    selectWorkspace('worker');
+    render(<MissionsApp state={lanes} />);
+    runCommand(lanes, 'cancel-agent');
+    expect(call).toHaveBeenCalledWith('stop', ['worker-chat']);
+    call.mockClear();
+
+    selectWorkspace('lead');
+    runCommand(lanes, 'cancel-agent');
+    expect(call).toHaveBeenCalledWith('stop', ['lead-chat']);
+  });
+
+  it('act on the open lead when the oldest workspace is archived', () => {
+    const state = stateWith([
+      workspace('first', { groupId: 'g', archivedAt: '2026-01-04' }),
+      workspace('second', { groupId: 'g', createdAt: '2026-01-02' }),
+    ]);
+    selectWorkspace('first');
+    runCommand(state, 'open-in');
+    expect(call).toHaveBeenCalledWith('openIn', ['second', 'cursor']);
+  });
+
+  it('open a file of the workspace on the screen', async () => {
+    replies.listFiles = ['src/limits.ts'];
+    openWork('worker');
+    render(<MissionsApp state={ledByRun} />);
+    act(() => runCommand(ledByRun, 'quick-open'));
+    fireEvent.click(await screen.findByText('limits.ts'));
+    expect(call).toHaveBeenCalledWith('listFiles', ['worker']);
+    expect(getUi().workspaces.worker.workKey).toBe('file:src/limits.ts');
+  });
+
+  it('do nothing on the other pages', () => {
+    selectWorkspace('lead');
+    setUi({ missionPage: { kind: 'pull-requests' } });
+    for (const command of [
+      'cancel-agent',
+      'archive-workspace',
+      'run-script',
+      'open-diff',
+      'toggle-terminal',
+      'create-pr',
+      'quick-open',
+    ] as const)
+      runCommand(lanes, command);
+    expect(call).not.toHaveBeenCalled();
+    expect(getUi().missionPage).toEqual({ kind: 'pull-requests' });
+  });
+
+  it('act on the lead when the work of a worker is hidden', () => {
+    openWork('worker');
+    render(<MissionsApp state={ledByRun} />);
+    runCommand(ledByRun, 'cancel-agent');
+    expect(call).toHaveBeenCalledWith('stop', ['worker-chat']);
+    call.mockClear();
+
+    runCommand(ledByRun, 'toggle-panel');
+    runCommand(ledByRun, 'cancel-agent');
+    expect(call).toHaveBeenCalledWith('stop', ['lead-chat']);
+  });
+
+  it('leave the work before they close a chat', async () => {
+    const two = stateWith([
+      workspace('two', { sessions: [chat('a'), chat('b')] as never }),
+    ]);
+    openDiff('two');
+    render(<MissionsApp state={two} />);
+    runCommand(two, 'close-tab');
+    expect(getUi().workHidden).toBe(true);
+    expect(call).not.toHaveBeenCalledWith('closeSession', expect.anything());
+
+    runCommand(two, 'close-tab');
+    expect(call).toHaveBeenCalledWith('closeSession', ['two', 'a']);
+  });
+
+  it('bring back a hidden terminal', () => {
+    openWork('lead', TERMINAL_TAB);
+    render(<MissionsApp state={lanes} />);
+    runCommand(lanes, 'toggle-panel');
+    runCommand(lanes, 'toggle-terminal');
+    expect(getUi().workHidden).toBe(false);
+    expect(getUi().workspaces.lead.workKey).toBe(TERMINAL_TAB);
+  });
+
+  it('act on the lead when an older workspace gives the mission its id', () => {
+    const state = {
+      ...ledByRun,
+      workspaces: ledByRun.workspaces.map((ws) =>
+        ws.id === 'worker' ? { ...ws, createdAt: '2025-12-31' } : ws,
+      ),
+    };
+    selectWorkspace('worker');
+    render(<MissionsApp state={state} />);
+    runCommand(state, 'cancel-agent');
+    expect(call).toHaveBeenCalledWith('stop', ['lead-chat']);
+  });
+
+  it('open the work of a worker next to the chat of its lead', () => {
+    openDiff('worker');
+    expect(getUi()).toMatchObject({
+      missionPage: { kind: 'mission', id: 'worker', focus: true },
+      missionPane: 'work',
+    });
+  });
+});

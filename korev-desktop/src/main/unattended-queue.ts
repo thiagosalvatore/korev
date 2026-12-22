@@ -8,22 +8,27 @@ import type {
   WorkspaceSource,
 } from '../shared/model';
 import type { Context } from './context';
+import type { MissionChoices } from './mission-team';
 import { armWorkflow } from './workflow';
 import { defaultTask } from './workspaces';
+
+const RETRY_AFTER_MS = 30_000;
+const COULD_NOT_START_TITLE = 'A mission could not start';
 
 export interface UnattendedQueueHost {
   createWorkspaces(
     repoIds: string[],
     task: SendOptions,
     source: WorkspaceSource,
-  ): Result<Workspace[]>;
+    choices: MissionChoices,
+  ): Promise<Result<Workspace[]>>;
 }
 
 export interface UnattendedQueue {
   add(tasks: NewUnattendedTask[]): UnattendedTask[];
   remove(taskId: string): void;
   move(taskId: string, index: number): void;
-  startWaiting(): void;
+  startWaiting(): Promise<void>;
 }
 
 export function createUnattendedQueue(
@@ -31,6 +36,7 @@ export function createUnattendedQueue(
   host: UnattendedQueueHost,
 ): UnattendedQueue {
   const state = () => ctx.store.state;
+  const failedAt = new Map<string, number>();
   let starting = false;
 
   function saveAndEmit() {
@@ -45,47 +51,79 @@ export function createUnattendedQueue(
     return state().settings.maxUnattended - held;
   }
 
-  function start(task: UnattendedTask) {
+  function canTry(task: UnattendedTask): boolean {
+    const failed = failedAt.get(task.id);
+    return (
+      failed === undefined ||
+      ctx.deps.now().getTime() - failed >= RETRY_AFTER_MS
+    );
+  }
+
+  function keepWaiting(task: UnattendedTask, index: number, problem: string) {
+    state().unattendedQueue.splice(index, 0, task);
+    failedAt.set(task.id, ctx.deps.now().getTime());
+    if (task.problem === problem) return;
+    task.problem = problem;
+    ctx.deps.notify({ title: COULD_NOT_START_TITLE, body: problem });
+    saveAndEmit();
+  }
+
+  function take(task: UnattendedTask): number {
+    const index = state().unattendedQueue.indexOf(task);
+    state().unattendedQueue.splice(index, 1);
+    return index;
+  }
+
+  async function start(task: UnattendedTask) {
+    const index = take(task);
     if (!state().repos.some((repo) => repo.id === task.repoId)) return;
-    const created = host.createWorkspaces(
+    const created = await host.createWorkspaces(
       [task.repoId],
       task.options
         ? { ...task.options, text: task.prompt, planMode: false }
         : defaultTask(ctx, task.prompt, false),
       { kind: 'new', baseBranch: task.baseBranch ?? null },
+      {
+        team: task.team,
+        picksModel: Boolean(task.options),
+        worksAlone: true,
+      },
     );
-    if (!created.ok) {
-      console.warn(`[unattended] could not start a task: ${created.message}`);
-      return;
-    }
+    if (!created.ok) return keepWaiting(task, index, created.message);
+    failedAt.delete(task.id);
     for (const workspace of created.value) {
       workspace.unattended = true;
       workspace.goal = task.goal;
       armWorkflow(workspace, workspace.sessions[0]?.id ?? null);
     }
+    saveAndEmit();
   }
 
-  function startWaiting() {
-    if (starting || !state().unattendedQueue.length || freeSlots() <= 0) return;
+  function nextTask(): UnattendedTask | undefined {
+    const task = state().unattendedQueue.find(canTry);
+    return task && freeSlots() > 0 ? task : undefined;
+  }
+
+  async function startWaiting() {
+    if (starting) return;
     starting = true;
     try {
-      while (state().unattendedQueue.length && freeSlots() > 0)
-        start(state().unattendedQueue.shift()!);
+      for (let task = nextTask(); task; task = nextTask()) await start(task);
     } finally {
       starting = false;
     }
-    saveAndEmit();
   }
 
   return {
     add(tasks) {
       const added = tasks.map((task) => ({ ...task, id: ctx.deps.newId() }));
       state().unattendedQueue.push(...added);
-      startWaiting();
+      ctx.background(startWaiting());
       saveAndEmit();
       return added;
     },
     remove(taskId) {
+      failedAt.delete(taskId);
       state().unattendedQueue = state().unattendedQueue.filter(
         (task) => task.id !== taskId,
       );

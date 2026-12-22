@@ -323,11 +323,8 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     });
     log(workspace, from, 'review started');
     save();
-    const instructions = [LOOP_REVIEW_PROMPT, reviewer?.prompt.trim()]
-      .filter(Boolean)
-      .join('\n\n');
     const prompt = withBlockingCount(
-      withPrompt(instructions, config.prompts.code_review),
+      withPrompt(LOOP_REVIEW_PROMPT, config.prompts.code_review),
     );
     const sent = await host.send(review, prompt);
     if (sent.ok || !unchanged(workspace, 'reviewing', 1)) return;

@@ -19,6 +19,10 @@ const DECISION_FAILED = 'Could not send the decision';
 const ANSWER_FAILED = 'Could not send the answer';
 const RESUME_FAILED = 'Could not resume the run';
 
+function taskTitle(run: OrchestrationRun, taskId: string): string {
+  return run.tasks.find(({ id }) => id === taskId)?.title ?? taskId;
+}
+
 function useStyles() {
   return makeStyles(useTheme());
 }
@@ -35,7 +39,9 @@ function GateCard({
   const { pending, run: start } = usePendingAction({ holdOnSuccess: true });
   return (
     <View style={styles.card}>
-      <Text style={styles.label}>Decision for {gate.taskId}</Text>
+      <Text style={styles.label}>
+        Decision for {taskTitle(run, gate.taskId)}
+      </Text>
       <Text style={styles.body}>{gate.question}</Text>
       <View style={styles.actions}>
         {gate.options.map((option) => (
@@ -107,7 +113,9 @@ function QuestionCard({
     );
   return (
     <View style={styles.card}>
-      <Text style={styles.label}>The worker of {question.taskId} asks</Text>
+      <Text style={styles.label}>
+        The worker of {taskTitle(run, question.taskId)} asks
+      </Text>
       <MarkdownView value={question.question} />
       <View style={styles.actions}>
         {question.options.map((option) => (

@@ -5,10 +5,12 @@ import { setUi, useUi } from '../ui-store';
 
 export function Page({
   title,
+  beside,
   actions,
   children,
 }: {
   title?: string;
+  beside?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -33,10 +35,12 @@ export function Page({
           />
         )}
         {title ? (
-          <h1 className="m-0 min-w-0 flex-1 truncate text-md font-semibold text-fg-1">
+          <h1 className="m-0 min-w-0 truncate text-md font-semibold text-fg-1">
             {title}
           </h1>
         ) : null}
+        {beside}
+        <span className="flex-1" />
         {actions}
       </header>
       {children}

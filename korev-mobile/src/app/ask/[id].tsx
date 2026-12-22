@@ -1,18 +1,35 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, StyleSheet, Text } from 'react-native';
+import {
+  findMission,
+  missions,
+  type Mission,
+} from '../../../../korev-desktop/src/shared/missions';
 import type {
   AppState,
   AskChat,
 } from '../../../../korev-desktop/src/shared/model';
 import { attempt } from '../../attempt';
 import { Chat } from '../../chat/Chat';
-import { Capsule, ChatAccessory } from '../../chat/ChatHeader';
+import {
+  Capsule,
+  ChatAccessory,
+  type ChatMenuEntry,
+} from '../../chat/ChatHeader';
 import { succeeded } from '../../haptics';
 import { useAppState, useMarkRead, usePendingAction } from '../../hooks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
-import { startFromAskProbe, useMacAnswers } from '../../newerMac';
+import { archiveMission, reopenQuestion } from '../../missionActions';
+import {
+  archiveAskProbe,
+  startFromAskProbe,
+  useMacAnswers,
+} from '../../newerMac';
 import { useTheme, type Theme } from '../../theme';
+import { Button } from '../../ui';
+
+const START_LABEL = 'Start building from this';
 
 function repoNames(state: AppState, ask: AskChat): string {
   return ask.repoIds
@@ -21,19 +38,16 @@ function repoNames(state: AppState, ask: AskChat): string {
     .join(', ');
 }
 
-export default function AskScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+function useAskActions(state: AppState, ask: AskChat) {
   const { api } = useConnection();
-  const state = useAppState();
-  const styles = makeStyles(useTheme());
-  const canStart = useMacAnswers(startFromAskProbe);
-  const { pending, run } = usePendingAction({ holdOnSuccess: true });
-
-  const ask = state?.askChats.find((entry) => entry.id === id);
-  useMarkRead(id, Boolean(ask?.unread));
-
-  if (!state) return <Loading />;
-  if (!ask) return <Text style={styles.empty}>This Ask chat was deleted.</Text>;
+  const canStart = useMacAnswers(startFromAskProbe) && ask.repoIds.length > 0;
+  const canArchive = useMacAnswers(archiveAskProbe);
+  const { pending, run } = usePendingAction();
+  const starting = usePendingAction({ holdOnSuccess: true });
+  const question = findMission(missions(state), ask.id);
+  const busy = pending !== null || starting.pending !== null;
+  const answering = [...state.runningSessions, ...state.waitingSessions];
+  const finished = !answering.includes(ask.session.id);
 
   const confirmDelete = () =>
     Alert.alert(`Delete ${ask.session.title}?`, undefined, [
@@ -48,11 +62,11 @@ export default function AskScreen() {
       },
     ]);
 
-  const startWorkspaces = () =>
-    void run('start', async () => {
+  const startBuilding = () =>
+    void starting.run('start', async () => {
       let first: string | undefined;
       const started = succeeded(
-        await attempt('Korev could not start the workspaces', async () => {
+        await attempt('Korev could not start the mission', async () => {
           const created = await api.startFromAsk(ask.id);
           if (created.ok) first = created.value[0]?.id;
           return created;
@@ -63,6 +77,60 @@ export default function AskScreen() {
       return started;
     });
 
+  const archive = (mission: Mission) =>
+    void run('archive', async () => {
+      if (await archiveMission(api, state, mission)) router.back();
+    });
+
+  const menu: ChatMenuEntry[] = [
+    ...(canStart && !question
+      ? [
+          {
+            label: START_LABEL,
+            icon: 'arrow.triangle.branch' as const,
+            disabled: busy || !finished,
+            onPress: startBuilding,
+          },
+        ]
+      : []),
+    ...(canArchive && question && !ask.archivedAt
+      ? [
+          {
+            label: 'Archive',
+            icon: 'archivebox' as const,
+            disabled: busy,
+            onPress: () => archive(question),
+          },
+        ]
+      : []),
+    {
+      label: 'Delete chat',
+      icon: 'trash',
+      destructive: true,
+      onPress: confirmDelete,
+    },
+  ];
+
+  const buttonFor = (label: string, onPress: () => void) => (
+    <Button large label={label} pending={busy} onPress={onPress} />
+  );
+  if (ask.archivedAt)
+    return {
+      menu,
+      floatingAction: buttonFor(
+        'Reopen',
+        () => void run('reopen', () => reopenQuestion(api, ask.id)),
+      ),
+    };
+  const canStartNow = canStart && question && finished;
+  return {
+    menu,
+    floatingAction: canStartNow ? buttonFor(START_LABEL, startBuilding) : null,
+  };
+}
+
+function AskChatView({ state, ask }: { state: AppState; ask: AskChat }) {
+  const { menu, floatingAction } = useAskActions(state, ask);
   const repos = repoNames(state, ask);
   return (
     <Chat
@@ -70,29 +138,8 @@ export default function AskScreen() {
       session={ask.session}
       repoId={ask.repoIds[0] ?? null}
       title={ask.session.title}
-      menu={[
-        ...(canStart && ask.repoIds.length
-          ? [
-              {
-                label:
-                  ask.repoIds.length > 1
-                    ? 'Start workspaces'
-                    : 'Start workspace',
-                icon: 'arrow.triangle.branch' as const,
-                disabled:
-                  pending !== null ||
-                  state.runningSessions.includes(ask.session.id),
-                onPress: startWorkspaces,
-              },
-            ]
-          : []),
-        {
-          label: 'Delete chat',
-          icon: 'trash',
-          destructive: true,
-          onPress: confirmDelete,
-        },
-      ]}
+      menu={menu}
+      floatingAction={floatingAction}
       accessory={
         repos ? (
           <ChatAccessory>
@@ -102,6 +149,18 @@ export default function AskScreen() {
       }
     />
   );
+}
+
+export default function AskScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const state = useAppState();
+  const styles = makeStyles(useTheme());
+  const ask = state?.askChats.find((entry) => entry.id === id);
+  useMarkRead(id, Boolean(ask?.unread));
+
+  if (!state) return <Loading />;
+  if (!ask) return <Text style={styles.empty}>This chat was deleted.</Text>;
+  return <AskChatView state={state} ask={ask} />;
 }
 
 function makeStyles(theme: Theme) {

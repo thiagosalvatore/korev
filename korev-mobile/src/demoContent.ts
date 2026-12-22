@@ -25,6 +25,7 @@ import {
   type Workspace,
   type WorkspaceRuntime,
 } from '../../korev-desktop/src/shared/model';
+import { DEFAULT_AUTO_TEAM } from '../../korev-desktop/src/shared/teams';
 
 export const NEW_CHAT_TITLE = 'New chat';
 export const DEMO_BASE_BRANCH = 'main';
@@ -248,6 +249,7 @@ const SETTINGS: Settings = {
   defaultEffort: DEFAULT_EFFORT,
   defaultPlanMode: false,
   defaultTeam: null,
+  autoTeam: DEFAULT_AUTO_TEAM,
   reviewModel: null,
   explainModel: null,
   briefingFocus: DEFAULT_BRIEFING_FOCUS,

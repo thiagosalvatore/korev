@@ -31,15 +31,16 @@ export function ListRow({
   end?: ReactNode;
   highlighted?: boolean;
   accessibilityLabel: string;
-  onPress: () => void;
+  onPress?: () => void;
 }) {
   const styles = makeStyles(useTheme());
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLabel={accessibilityLabel}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
+      disabled={!onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       onPress={onPress}
       onLongPress={onLongPress}

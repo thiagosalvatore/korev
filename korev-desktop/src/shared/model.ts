@@ -1,6 +1,6 @@
 import type { ExplainerRef } from './explainer';
 import type { RepoLayer, RepoSettingKey } from './repo-settings';
-import type { Team, TeamCheckTime } from './teams';
+import type { AutoTeamChoices, Team, TeamCheckTime } from './teams';
 
 export type AgentKind = 'claude' | 'codex' | 'opencode' | 'antigravity';
 
@@ -235,6 +235,7 @@ export interface WorkspaceFolder {
   id: string;
   repoId: string;
   name: string;
+  forLanes?: boolean;
 }
 
 export type WorkspaceSource =
@@ -542,6 +543,7 @@ export interface ChatSession {
   claudeAccount?: string | null;
   pendingPlan?: PendingPlan;
   explainer?: ExplainerRef;
+  role?: string;
 }
 
 export interface PendingPlan {
@@ -561,6 +563,7 @@ export interface Workspace {
   port: number;
   createdAt: string;
   archivedAt: string | null;
+  archivedWithMission?: boolean;
   restoredAt: string | null;
   archiveSnapshot: Checkpoint | null;
   keepAfterMerge: boolean;
@@ -644,6 +647,7 @@ export interface UnattendedTask {
   options?: Omit<SendOptions, 'text' | 'planMode'>;
   baseBranch?: string | null;
   team?: string;
+  problem?: string;
 }
 
 export type NewUnattendedTask = Omit<UnattendedTask, 'id'>;
@@ -849,6 +853,7 @@ export interface AutomationDraft {
   repoIds: string[];
   enabled: boolean;
   unattended?: boolean;
+  team?: string;
 }
 
 export interface Automation extends AutomationDraft {
@@ -879,6 +884,7 @@ export interface Settings {
   defaultEffort: Record<AgentKind, string>;
   defaultPlanMode: boolean;
   defaultTeam: string | null;
+  autoTeam: AutoTeamChoices;
   reviewModel: ModelSetting | null;
   explainModel: ModelSetting | null;
   briefingFocus: string;

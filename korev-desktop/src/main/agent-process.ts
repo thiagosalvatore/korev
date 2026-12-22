@@ -9,6 +9,7 @@ export interface AgentProcessOptions {
   cwd: string;
   env: NodeJS.ProcessEnv;
   onLine(line: string): void;
+  wrapper?: string[];
 }
 
 export interface AgentExit {
@@ -32,7 +33,12 @@ export function spawnAgent(
   args: readonly string[],
   options: AgentProcessOptions,
 ): AgentProcess {
-  const child = spawn(binary, args, {
+  const [command, ...commandArgs] = [
+    ...(options.wrapper ?? []),
+    binary,
+    ...args,
+  ];
+  const child = spawn(command, commandArgs, {
     cwd: options.cwd,
     env: { ...options.env, PWD: options.cwd },
   });

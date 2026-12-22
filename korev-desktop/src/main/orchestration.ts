@@ -129,6 +129,7 @@ export interface Orchestration {
   turnFinished(sessionId: string): Promise<void>;
   taskChecked(workspaceId: string, problem: string | null): Promise<void>;
   workspaceArchived(workspaceId: string): Promise<void>;
+  interruptTasks(workspaceIds: string[]): void;
   resumeRun(runId: string): Promise<Result>;
   resumeTask(runId: string, taskId: string): Promise<Result>;
   answerQuestion(
@@ -1134,6 +1135,14 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
           await wake(run, doneMessage(run, task));
         }
       }
+    },
+    interruptTasks(workspaceIds) {
+      for (const task of runs().flatMap((run) => run.tasks)) {
+        if (!taskIsRunning(task) || !task.workspaceId) continue;
+        if (workspaceIds.includes(task.workspaceId))
+          task.status = 'interrupted';
+      }
+      saveAndEmit();
     },
     async answerQuestion(runId, questionId, text) {
       const run = findRun(runId);
