@@ -54,11 +54,11 @@ describe('team files', () => {
   });
 
   it('reads the prompt of a role from its file', async () => {
-    await write('acme-web', 'roles/lead.md', 'Plan first.');
+    await write('acme-web', 'roles/team lead.md', 'Plan first.');
     await write(
       'acme-web',
       'teams/squad.toml',
-      `${NIGHT}prompt = ".korev/roles/lead.md"\n`,
+      `${NIGHT}prompt = ".korev/roles/team lead.md"\n`,
     );
 
     const team = await teamForMission(places, 'repo:web:squad.toml', ['web']);
@@ -86,6 +86,22 @@ describe('team files', () => {
     const teams = await listTeams(places);
 
     expect(teams.slice(2).map(({ problem }) => problem?.line)).toEqual([4, 4]);
+  });
+
+  it('reads nothing when the .korev folder of a repository links to another place', async () => {
+    await write('other', 'teams/night.toml', NIGHT);
+    await mkdir(path.join(home, 'acme-web'));
+    await symlink(
+      path.join(home, 'other/.korev'),
+      path.join(home, 'acme-web/.korev'),
+    );
+
+    const [entry] = (await listTeams(places)).slice(2);
+
+    expect(entry).toMatchObject({
+      team: null,
+      problem: { message: 'Korev cannot read this file' },
+    });
   });
 
   it('does not use a team in a repository that does not have it', async () => {

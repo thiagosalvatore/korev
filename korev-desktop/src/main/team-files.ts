@@ -1,4 +1,4 @@
-import { readdir, readFile, realpath } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseToml, TomlError } from 'smol-toml';
 import type { Repo, Result, Settings } from '../shared/model';
@@ -19,9 +19,15 @@ import {
 export const KOREV_DIR = '.korev';
 export const TEAMS_DIR = path.join(KOREV_DIR, 'teams');
 const TEAM_EXTENSION = '.toml';
-const PROMPT_FILE = /^\S+\.md$/;
+const PROMPT_FILE = /^(\S+|\.korev\/.+)\.md$/;
 
 type TeamOwner = Pick<TeamEntry, 'source' | 'repoId'>;
+const PERSONAL: TeamOwner = { source: 'personal', repoId: null };
+
+interface TeamPlace {
+  root: string;
+  owner: TeamOwner;
+}
 
 interface TeamPlaces {
   home: string;
@@ -35,30 +41,45 @@ export function teamId(owner: TeamOwner, fileName: string): string {
     : `personal:${fileName}`;
 }
 
-async function readPromptFile(root: string, file: string): Promise<string> {
-  const allowed = await realpath(path.join(root, KOREV_DIR));
-  const target = await realpath(path.resolve(root, file));
-  if (!target.startsWith(allowed + path.sep))
-    throw new Error(`${file} is outside ${KOREV_DIR}`);
-  return readFile(target, 'utf8');
+function isInside(dir: string, target: string): boolean {
+  return target.startsWith(dir + path.sep);
+}
+
+async function readRegularFile(file: string): Promise<string> {
+  if (!(await stat(file)).isFile()) throw new Error(`${file} is not a file`);
+  return readFile(file, 'utf8');
+}
+
+// A repository can bring links, and a link must not send another file of this Mac to an agent.
+async function readKorevFile(place: TeamPlace, file: string): Promise<string> {
+  const korevDir = path.join(place.root, KOREV_DIR);
+  const target = path.resolve(place.root, file);
+  if (!isInside(korevDir, target)) throw new Error(`${file} is outside`);
+  if (!place.owner.repoId) return readRegularFile(target);
+  const [root, realDir, realTarget] = await Promise.all(
+    [place.root, korevDir, target].map((entry) => realpath(entry)),
+  );
+  if (!isInside(root, realDir) || !isInside(realDir, realTarget))
+    throw new Error(`${file} is outside`);
+  return readRegularFile(realTarget);
 }
 
 async function withPromptText<T extends TeamAgent>(
-  root: string,
+  place: TeamPlace,
   agent: T,
 ): Promise<T> {
   if (!PROMPT_FILE.test(agent.prompt)) return agent;
-  return { ...agent, prompt: await readPromptFile(root, agent.prompt) };
+  return { ...agent, prompt: await readKorevFile(place, agent.prompt) };
 }
 
 async function promptProblem(
-  root: string,
+  place: TeamPlace,
   source: string,
   team: Team,
 ): Promise<TeamFileProblem | null> {
   const agents = [team.lead, ...team.roles];
   for (const [index, agent] of agents.entries()) {
-    const readable = await withPromptText(root, agent).then(
+    const readable = await withPromptText(place, agent).then(
       () => true,
       () => false,
     );
@@ -80,11 +101,11 @@ function syntaxProblem(error: unknown): TeamFileProblem {
 }
 
 async function readTeam(
-  root: string,
+  place: TeamPlace,
   file: string,
 ): Promise<Pick<TeamEntry, 'team' | 'problem'>> {
   try {
-    const source = await readFile(file, 'utf8');
+    const source = await readKorevFile(place, file);
     const reading = teamFromTable(parseToml(source) as Table);
     if (!reading.ok)
       return {
@@ -94,15 +115,16 @@ async function readTeam(
           line: lineOfKey(source, reading.key),
         },
       };
-    const problem = await promptProblem(root, source, reading.value);
+    const problem = await promptProblem(place, source, reading.value);
     return { team: problem ? null : reading.value, problem };
   } catch (error) {
     return { team: null, problem: syntaxProblem(error) };
   }
 }
 
-async function teamsIn(root: string, owner: TeamOwner): Promise<TeamEntry[]> {
-  const dir = path.join(root, TEAMS_DIR);
+async function teamsIn(place: TeamPlace): Promise<TeamEntry[]> {
+  const { owner } = place;
+  const dir = path.join(place.root, TEAMS_DIR);
   const names = await readdir(dir).catch(() => []);
   return Promise.all(
     names
@@ -110,7 +132,7 @@ async function teamsIn(root: string, owner: TeamOwner): Promise<TeamEntry[]> {
       .sort()
       .map(async (name) => {
         const file = path.join(dir, name);
-        const { team, problem } = await readTeam(root, file);
+        const { team, problem } = await readTeam(place, file);
         return {
           ...owner,
           id: teamId(owner, name),
@@ -138,9 +160,9 @@ function builtIn(id: string, team: Team): TeamEntry {
 export async function listTeams(places: TeamPlaces): Promise<TeamEntry[]> {
   const { home, repos, settings } = places;
   const fromFiles = await Promise.all([
-    teamsIn(home, { source: 'personal', repoId: null }),
+    teamsIn({ root: home, owner: PERSONAL }),
     ...repos.map((repo) =>
-      teamsIn(repo.path, { source: 'repo', repoId: repo.id }),
+      teamsIn({ root: repo.path, owner: { source: 'repo', repoId: repo.id } }),
     ),
   ]);
   return [
@@ -166,9 +188,10 @@ export async function teamForMission(
   if (!entry.team) return { ok: false, message: problemText(entry) };
   const root =
     places.repos.find((repo) => repo.id === entry.repoId)?.path ?? places.home;
+  const place = { root, owner: entry };
   const [lead, ...roles] = await Promise.all([
-    withPromptText(root, entry.team.lead),
-    ...entry.team.roles.map((role) => withPromptText(root, role)),
+    withPromptText(place, entry.team.lead),
+    ...entry.team.roles.map((role) => withPromptText(place, role)),
   ]);
   return {
     ok: true,
