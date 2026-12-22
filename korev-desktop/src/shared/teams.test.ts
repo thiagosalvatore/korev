@@ -70,10 +70,17 @@ describe('team files', () => {
         checks: [
           { name: 'bundle size', run: 'npm run size', when: 'before-pr' },
         ],
-        steps: { checks: true, review: true, merge: false, attempts: 4 },
+        steps: { checks: true, review: true, attempts: 4 },
         limits: { agents: 3, messages: 100, cost: 10 },
       },
     });
+  });
+
+  it('refuses a team that merges by itself, but reads an older file that says no', () => {
+    const steps = (merge: boolean) =>
+      read(FEATURE.replace('[steps]', `[steps]\nmerge = ${merge}`));
+    expect(steps(true)).toMatchObject({ ok: false, key: 'steps.merge' });
+    expect(steps(false).ok).toBe(true);
   });
 
   it('has no cost limit unless the file sets one', () => {
