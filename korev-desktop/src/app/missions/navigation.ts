@@ -16,6 +16,7 @@ export function openMissionPage(missionPage: MissionRoute) {
   setUi((ui) => ({
     missionPage,
     missionPane: null,
+    workOpened: false,
     archivingMission: null,
     renamingMission: null,
     pageBeforeSettings:
@@ -39,11 +40,12 @@ export function openWork(workspaceId: string, workKey?: string) {
     missionPage: { kind: 'mission', id: workspaceId, focus: true },
     missionPane: 'work',
     workHidden: false,
+    workOpened: true,
   });
 }
 
 export function showWork() {
-  setUi({ workHidden: false, missionPane: 'work' });
+  setUi({ workHidden: false, workOpened: true, missionPane: 'work' });
 }
 
 export function openTasks(missionId: string) {
@@ -52,7 +54,12 @@ export function openTasks(missionId: string) {
 }
 
 export function hideWork() {
-  setUi({ workHidden: true, missionPane: 'chat' });
+  setUi({ workHidden: true, workOpened: false, missionPane: 'chat' });
+}
+
+export function closeEmptyWork(workspaceId: string) {
+  updateWorkspaceUi(workspaceId, () => ({ workKey: null }));
+  setUi({ workOpened: false, missionPane: 'chat' });
 }
 
 export function isWorkOnScreen(): boolean {

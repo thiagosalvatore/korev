@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { Badge, Button, IconButton, type BadgeTone } from '../../design-system';
+import {
+  Badge,
+  Button,
+  cn,
+  IconButton,
+  type BadgeTone,
+} from '../../design-system';
 import { askRepoNames, timeAgo } from '../../shared/format';
 import { costText, missionCost } from '../../shared/mission-cost';
 import { MISSION_GROUPS } from '../../shared/mission-labels';
@@ -23,7 +29,7 @@ import { api } from '../bridge';
 import { ChatView } from '../chat/ChatView';
 import { ShareChatButton } from '../chat/exportConversation';
 import { NO_DRAG } from '../layout';
-import { useUi, type MissionRoute } from '../ui-store';
+import type { MissionRoute } from '../ui-store';
 import { ChatAndWork } from './ChatAndWork';
 import { FolderMenu } from './FolderMenu';
 import { MissionChat } from './MissionChat';
@@ -33,7 +39,14 @@ import { openMissionPage, openWork, showWork } from './navigation';
 import { Page } from './Page';
 import { PlanEditor } from './PlanEditor';
 import { MissionActions } from './review/MissionActions';
-import { hasOpenPlan, shownWorkspaces, showsTasks } from './shown-workspace';
+import {
+  hasOpenPlan,
+  hideWorkOnScreen,
+  shownWorkspaces,
+  showsTasks,
+  useOpensWork,
+  useWorkBesideChat,
+} from './shown-workspace';
 import { SourcesPane } from './SourcesPane';
 import { TaskList } from './TaskList';
 
@@ -84,16 +97,23 @@ function MissionFacts({
   );
 }
 
-function ShowWorkButton() {
-  const hidden = useUi((ui) => ui.workHidden);
-  if (!hidden) return null;
+function WorkToggle({
+  state,
+  opensWork = true,
+  what = 'work',
+}: {
+  state: AppState;
+  opensWork?: boolean;
+  what?: string;
+}) {
+  const shown = useWorkBesideChat(opensWork);
   return (
     <IconButton
-      icon="panel-right-open"
-      label="Show the work"
+      icon={shown ? 'panel-right-close' : 'panel-right-open'}
+      label={shown ? `Hide the ${what}` : `Show the ${what}`}
       size="sm"
-      className={NO_DRAG}
-      onClick={showWork}
+      className={cn(NO_DRAG, 'hidden @4xl:inline-flex')}
+      onClick={shown ? () => hideWorkOnScreen(state) : showWork}
     />
   );
 }
@@ -191,6 +211,7 @@ function StartedMission({
   focused,
 }: MissionPageProps & { lead: Workspace; focused: Workspace | null }) {
   const archived = mission.status === 'archived';
+  const opensWork = useOpensWork(state, mission, lead, focused);
   return (
     <Page
       title={mission.title}
@@ -199,7 +220,7 @@ function StartedMission({
         <>
           <PauseButton state={state} mission={mission} />
           <MissionActions state={state} mission={mission} />
-          {archived ? null : <ShowWorkButton />}
+          {archived ? null : <WorkToggle state={state} opensWork={opensWork} />}
           <FolderMenu state={state} mission={mission} />
           <MissionMenu
             state={state}
@@ -237,6 +258,7 @@ function StartedMission({
             />
           )
         }
+        opensWork={opensWork}
         workFirst={focused !== null || hasOpenPlan(lead)}
       />
     </Page>
@@ -325,7 +347,7 @@ export function QuestionPage({
           {aboutCode && !ask.archivedAt ? (
             <StartBuildingButton state={state} ask={ask} />
           ) : null}
-          {showsFiles ? <ShowWorkButton /> : null}
+          {showsFiles ? <WorkToggle state={state} what="files" /> : null}
           {isQuestion(ask) ? (
             <FolderMenu
               state={state}

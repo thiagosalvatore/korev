@@ -21,6 +21,7 @@ import { runCommand } from '../useCommands';
 import { MissionsApp } from './MissionsApp';
 import {
   AGENT_CHAT_TAB,
+  isWorkOnScreen,
   openTasks,
   openWork,
   TERMINAL_TAB,
@@ -28,6 +29,7 @@ import {
 
 vi.mock('../XTerm', () => ({ XTerm: () => null }));
 
+const HIDDEN_BESIDE_CHAT = '@4xl:hidden';
 const OK = { ok: true, value: undefined };
 const replies: Record<string, unknown> = {};
 const call = vi.fn(async (method: string, _args: unknown[]) =>
@@ -131,7 +133,9 @@ beforeEach(() => {
   replies.archiveMission = OK;
   replies.restoreMission = OK;
   setUi({ newUi: true });
-  Element.prototype.checkVisibility = () => !getUi().workHidden;
+  Element.prototype.checkVisibility = function (this: Element) {
+    return !this.classList.contains(HIDDEN_BESIDE_CHAT);
+  };
 });
 
 afterEach(() => {
@@ -326,10 +330,59 @@ describe('work of a mission', () => {
 
 describe('split between the chat and the work', () => {
   const PAGE_WIDTH = 1000;
+  const alone = stateWith([workspace('alone')]);
+  const withStats = {
+    ...alone,
+    runtime: {
+      alone: {
+        ...alone.runtime.alone,
+        stats: { additions: 3, deletions: 0 },
+      },
+    },
+  } as AppState;
+
+  it('shows only the chat until the mission has changes', () => {
+    selectWorkspace('alone');
+    const { rerender } = render(<MissionsApp state={alone} />);
+    expect(screen.getByRole('button', { name: 'Show the work' })).toBeTruthy();
+
+    rerender(<MissionsApp state={withStats} />);
+    expect(screen.getByRole('button', { name: 'Hide the work' })).toBeTruthy();
+  });
+
+  it('opens and hides the work of a mission without changes', () => {
+    selectWorkspace('alone');
+    render(<MissionsApp state={alone} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the work' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the work' }));
+    expect(screen.getByRole('button', { name: 'Show the work' })).toBeTruthy();
+  });
+
+  it('still opens the work at the first change after you hid it empty', () => {
+    selectWorkspace('alone');
+    const { rerender } = render(<MissionsApp state={alone} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the work' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the work' }));
+    expect(screen.getByRole('button', { name: 'Show the work' })).toBeTruthy();
+
+    rerender(<MissionsApp state={withStats} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the work' }));
+    expect(getUi().workHidden).toBe(true);
+  });
+
+  it('forgets that you opened the work when you go to another mission', () => {
+    const two = stateWith([workspace('alone'), workspace('other')]);
+    selectWorkspace('alone');
+    render(<MissionsApp state={two} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the work' }));
+    act(() => selectWorkspace('other'));
+    expect(screen.getByRole('button', { name: 'Show the work' })).toBeTruthy();
+  });
 
   it('moves with the arrow keys, keeps room for both panes, and resets', () => {
     selectWorkspace('alone');
-    render(<MissionsApp state={stateWith([workspace('alone')])} />);
+    render(<MissionsApp state={withStats} />);
     const handle = screen.getByRole('separator', { name: 'Resize the panes' });
     const split = handle.parentElement?.parentElement as HTMLElement;
     split.getBoundingClientRect = () => new DOMRect(0, 0, PAGE_WIDTH, 0);
@@ -403,7 +456,7 @@ describe('commands on a mission', () => {
     expect(call).toHaveBeenCalledWith('stop', ['worker-chat']);
     call.mockClear();
 
-    runCommand(ledByRun, 'toggle-panel');
+    act(() => runCommand(ledByRun, 'toggle-panel'));
     runCommand(ledByRun, 'cancel-agent');
     expect(call).toHaveBeenCalledWith('stop', ['lead-chat']);
   });
@@ -414,8 +467,8 @@ describe('commands on a mission', () => {
     ]);
     openDiff('two');
     render(<MissionsApp state={two} />);
-    runCommand(two, 'close-tab');
-    expect(getUi().workHidden).toBe(true);
+    act(() => runCommand(two, 'close-tab'));
+    expect(isWorkOnScreen()).toBe(false);
     expect(call).not.toHaveBeenCalledWith('closeSession', expect.anything());
 
     runCommand(two, 'close-tab');
@@ -442,7 +495,7 @@ describe('commands on a mission', () => {
   it('bring back a hidden terminal', () => {
     openWork('lead', TERMINAL_TAB);
     render(<MissionsApp state={lanes} />);
-    runCommand(lanes, 'toggle-panel');
+    act(() => runCommand(lanes, 'toggle-panel'));
     runCommand(lanes, 'toggle-terminal');
     expect(getUi().workHidden).toBe(false);
     expect(getUi().workspaces.lead.workKey).toBe(TERMINAL_TAB);
