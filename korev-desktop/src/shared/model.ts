@@ -1,3 +1,4 @@
+import type { TeamSync } from './team-sync';
 import type { ExplainerRef } from './explainer';
 import type { RepoLayer, RepoSettingKey } from './repo-settings';
 import type { AutoTeamChoices, Team, TeamCheckTime } from './teams';
@@ -1354,6 +1355,7 @@ export interface AppState {
   runs: OrchestrationRun[];
   automations: Automation[];
   unattendedQueue: UnattendedTask[];
+  teamSync?: TeamSync;
   settings: Settings;
   runtime: Record<string, WorkspaceRuntime>;
   runningSessions: string[];

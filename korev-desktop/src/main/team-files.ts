@@ -127,7 +127,7 @@ function syntaxProblem(error: unknown): TeamFileProblem {
 
 type TeamContents = Pick<TeamEntry, 'team' | 'problem' | 'text' | 'prompts'>;
 
-function parseTeam(text: string): Pick<TeamEntry, 'team' | 'problem'> {
+export function parseTeam(text: string): Pick<TeamEntry, 'team' | 'problem'> {
   try {
     const reading = teamFromTable(parseToml(text) as Table);
     if (reading.ok) return { team: reading.value, problem: null };

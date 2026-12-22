@@ -18,6 +18,7 @@ import {
   type Workspace,
 } from '../shared/model';
 import type { ExplainerContent, MissionPart } from '../shared/explainer';
+import type { TeamSync } from '../shared/team-sync';
 import { ALL_DAYS } from '../shared/schedule';
 import type { ApprovedCommands } from './command-approval';
 import type { FileSystem } from './file-system';
@@ -53,6 +54,7 @@ export interface PersistedState {
   settings: Settings;
   approvedCommands?: Record<string, ApprovedCommands>;
   copiedCommands?: string[];
+  teamSync?: TeamSync;
 }
 
 type AutomationBeforeSchedules = Automation & { intervalMinutes?: number };
@@ -213,6 +215,7 @@ function sanitize(raw: unknown, home: string): PersistedState {
     settings,
     approvedCommands: value.approvedCommands,
     copiedCommands: value.copiedCommands,
+    teamSync: value.teamSync,
   };
 }
 

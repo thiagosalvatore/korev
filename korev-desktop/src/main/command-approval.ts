@@ -420,7 +420,9 @@ export function rememberCopied(
   commands: string[],
 ) {
   const { ids } = approvedIn(ctx, repoId ?? '');
-  const copied = commands.map(idOf).filter((id) => !ids.includes(id));
+  const copied = commands
+    .map((command) => idOf(command.trim()))
+    .filter((id) => !ids.includes(id));
   const { state } = ctx.store;
   state.copiedCommands = [
     ...new Set([...(state.copiedCommands ?? []), ...copied]),
