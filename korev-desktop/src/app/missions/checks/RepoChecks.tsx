@@ -265,7 +265,11 @@ function ChecksTable({
   reload: () => void;
 }) {
   const [checks, setChecks] = useState(view.checks);
-  useEffect(() => setChecks(view.checks), [view]);
+  const [shownView, setShownView] = useState(view);
+  if (view !== shownView) {
+    setShownView(view);
+    setChecks(view.checks);
+  }
   const readOnly = isReadOnly(view);
   const layer = view.sources.checks;
 
