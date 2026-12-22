@@ -40,7 +40,11 @@ const PLAN_ID = 'write,publish';
 
 function editor(
   tasks: PlannedTask[],
-  { runningSessions = [], teamCopy }: Partial<AppState & Workspace> = {},
+  {
+    runningSessions = [],
+    waitingSessions = [],
+    teamCopy,
+  }: Partial<AppState & Workspace> = {},
 ) {
   const workspace = {
     id: 'lead',
@@ -68,6 +72,7 @@ function editor(
     workspaces: [workspace],
     runs: [],
     runningSessions,
+    waitingSessions,
     agents: [],
     claudeAccountModels: {},
     settings: defaultSettings('/home'),
@@ -165,6 +170,30 @@ it('gives everything to one agent', () => {
   ]);
 });
 
+it('starts the agents while the lead still works', () => {
+  render(editor(PLAN, { runningSessions: ['lead-chat'] }));
+  press('Start 2 agents');
+  expect(call).toHaveBeenCalledWith('approveMissionPlan', [
+    'lead',
+    PLAN,
+    PLAN_ID,
+  ]);
+});
+
+it('waits until you answer the question of the lead', () => {
+  render(
+    editor(PLAN, {
+      runningSessions: ['lead-chat'],
+      waitingSessions: ['lead-chat'],
+    }),
+  );
+  for (const name of ['Answer the lead first', 'Use one agent instead'])
+    expect(screen.getByRole('button', { name })).toHaveProperty(
+      'disabled',
+      true,
+    );
+});
+
 it('keeps your changes until the lead changes the plan', () => {
   const { unmount } = render(editor(PLAN));
   write('Task name', 'Write the page');
@@ -172,10 +201,6 @@ it('keeps your changes until the lead changes the plan', () => {
   const { rerender } = render(editor(PLAN));
   expect(task('Write the page')).toBeTruthy();
 
-  rerender(editor(PLAN, { runningSessions: ['lead-chat'] }));
-  expect(
-    screen.getByRole('button', { name: 'The lead is working…' }),
-  ).toHaveProperty('disabled', true);
   rerender(editor([planned('translate')]));
   expect(task('translate')).toBeTruthy();
   expect(screen.queryByRole('listitem', { name: 'Write the page' })).toBeNull();

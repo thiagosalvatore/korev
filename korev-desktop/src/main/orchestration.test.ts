@@ -77,6 +77,7 @@ function setup() {
   const transcript: ChatItem[] = [];
   const firstMessages: string[] = [];
   const startedOn: string[][] = [];
+  const waitingSessions: string[] = [];
   const taskChecks = {
     required: vi.fn(async () => false),
     start: vi.fn(),
@@ -107,6 +108,7 @@ function setup() {
     stopWorkspace: () => undefined,
     archive: async () => OK,
     transcript: async () => transcript,
+    waitingSessions: () => waitingSessions,
     taskChecks,
   });
   const cli = (sessionId: string, ...argv: string[]) =>
@@ -152,6 +154,7 @@ function setup() {
     startWorker,
     firstMessages,
     startedOn,
+    waitingSessions,
   };
 }
 
@@ -636,6 +639,24 @@ describe('a mission with a team', () => {
       approvedAt: null,
       tasks: [{ spec: 'other' }],
     });
+  });
+
+  it('keeps the plan open while the lead waits for an answer', async () => {
+    const { lead, create, start, orchestration, delivered, waitingSessions } =
+      teamSetup();
+    await create('api');
+    await start('t1');
+    waitingSessions.push('lead-chat');
+
+    const answered = await orchestration.approvePlan(
+      lead.id,
+      lead.plan!.tasks,
+      lead.plan!.id!,
+    );
+
+    expect(answered.ok).toBe(false);
+    expect(lead.plan!.approvedAt).toBeNull();
+    expect(delivered).toEqual([]);
   });
 
   it('refuses more tasks without stopping the tasks that already run', async () => {

@@ -180,14 +180,15 @@ test('starts the agents of a mission on the plan as you changed it', async () =>
     await window.getByRole('button', { name: 'Open project' }).click();
     await openNewUi(window);
     const message = window.getByRole('textbox', { name: 'Message' });
-    await message.fill('orchestrate-demo');
+    await message.fill('orchestrate-background');
     await message.press('Enter');
 
     const names = window.getByRole('textbox', { name: 'Task name' });
     await expect(names).toHaveCount(2);
     await names.first().fill('Write the notes');
     await window.getByRole('checkbox', { name: 'Include publish' }).uncheck();
-    await waitForAgentsToFinish(window);
+    await expect(window.getByText(/^Completed in/)).toBeVisible();
+    expect((await appState(window)).runningSessions).toHaveLength(1);
     await snap(window, '63-mission-plan');
     await window.getByRole('button', { name: 'Start 1 agent' }).click();
 

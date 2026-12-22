@@ -1683,6 +1683,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     archive,
     transcript: (sessionId) => chats.transcript(sessionId),
+    waitingSessions: () => chats.waitingSessions(),
   });
 
   const appCommands = createAppCommands({

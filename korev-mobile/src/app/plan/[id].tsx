@@ -27,7 +27,7 @@ import { Loading } from '../../Offline';
 import { TYPE, useTheme, type Theme } from '../../theme';
 import { Button } from '../../ui';
 
-const LEAD_WORKS = 'The lead is working';
+const LEAD_WAITS = 'Answer the lead first';
 
 function taskNames(tasks: PlannedTask[], ids: string[]): string {
   return tasks
@@ -103,8 +103,8 @@ function TaskCard({
   );
 }
 
-function startProblem(toStart: PlannedTask[], leadWorks: boolean) {
-  if (leadWorks) return LEAD_WORKS;
+function startProblem(toStart: PlannedTask[], leadWaits: boolean) {
+  if (leadWaits) return LEAD_WAITS;
   return toStart.length ? planProblem(toStart) : 'Choose a task';
 }
 
@@ -124,14 +124,14 @@ function PlanForm({
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
   const { pending, run } = usePendingAction({ holdOnSuccess: true });
   const planRun = state.runs.find(({ id }) => id === plan.runId);
-  const leadWorks =
+  const leadWaits =
     planRun !== undefined &&
-    state.runningSessions.includes(planRun.coordinatorSessionId);
+    state.waitingSessions.includes(planRun.coordinatorSessionId);
   const othersRemain = tasksRemain(planRun?.tasks ?? [], plan.tasks);
   const toStart = tasksToStart(
     tasks.map((task) => ({ ...task, leftOut: leftOut.has(task.id) })),
   );
-  const problem = startProblem(toStart, leadWorks);
+  const problem = startProblem(toStart, leadWaits);
 
   function include(id: string, included: boolean) {
     const next = new Set(leftOut);
@@ -185,7 +185,7 @@ function PlanForm({
         variant="secondary"
         label={othersRemain ? 'Do not add these' : 'Use one agent instead'}
         pending={pending === 'none'}
-        disabled={leadWorks || pending !== null}
+        disabled={leadWaits || pending !== null}
         onPress={() => approve('none', [])}
       />
     </>

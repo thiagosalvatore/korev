@@ -58,6 +58,8 @@ const NO_MORE_TASKS =
   'The user does not want these tasks. Do not add them again. Go on with the other tasks of the run.';
 const PLAN_CHANGED =
   'The plan changed after you opened it. Look at the new plan, then answer again.';
+const LEAD_WAITS =
+  'The lead waits for your answer in its chat. Answer it first, then approve the plan.';
 const WORK_ALONE =
   'The user wants one agent for this. Do all of the work yourself, in this workspace.';
 const RUN_PAUSED_TITLE = 'Orchestration paused';
@@ -148,6 +150,7 @@ export interface OrchestrationDeps {
   stopWorkspace(workspace: Workspace): void;
   archive(workspaceId: string): Promise<Result>;
   transcript(sessionId: string): Promise<ChatItem[]>;
+  waitingSessions(): string[];
   taskChecks: TaskChecks;
 }
 
@@ -1412,6 +1415,8 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       if (!plan || plan.approvedAt !== null || !run)
         return { ok: false, message: 'There is no plan to approve' };
       if (plan.id !== planId) return { ok: false, message: PLAN_CHANGED };
+      if (deps.waitingSessions().includes(run.coordinatorSessionId))
+        return { ok: false, message: LEAD_WAITS };
       const problem = planProblem(tasks) ?? unknownPlace(lead, tasks);
       if (problem) return { ok: false, message: problem };
       approvePlannedTasks(run, plan.tasks, tasks);
