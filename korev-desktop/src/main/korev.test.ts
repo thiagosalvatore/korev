@@ -1749,8 +1749,10 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     if (!created.ok) throw new Error(created.message);
     const [coordinator] = created.value;
     const { settings, workspaces } = await korev.api.getState();
-    workspaces.find((ws) => ws.id === coordinator.id)!.teamCopy =
-      soloTeam(settings);
+    workspaces.find((ws) => ws.id === coordinator.id)!.teamCopy = {
+      ...soloTeam(settings),
+      addAgents: 'freely',
+    };
 
     const woken = await contextFileOnceWritten(
       coordinator,
@@ -2242,6 +2244,25 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toEqual(['user', 'assistant', 'tool', 'result']);
   });
 
+  it('reads a file that an answer names, and nothing outside its repositories', async () => {
+    const repo = await addRepo();
+    const ask = await askAndWait([repo.id], 'Where is the README?');
+    const checkout = path.join(home, 'korev', 'workspaces', 'acme', '.ask');
+    const read = (file: string) => korev.api.readAskFile(ask.id, file);
+
+    const readme = await read('README.md');
+    expect(readme).toMatchObject({ repoId: repo.id, path: 'README.md' });
+    expect(await read(path.join(checkout, 'README.md'))).toEqual(readme);
+    expect(await read(`${repo.name}/README.md`)).toEqual(readme);
+    expect(await read('../../../.shrc')).toBeNull();
+    expect(await read('missing.ts')).toBeNull();
+
+    await writeFile(path.join(repo.path, 'README.md'), 'A later text\n');
+    git(repo.path, 'commit', '-qam', 'Change the README');
+    git(checkout, 'checkout', '-q', '--detach', 'main');
+    expect(await read('README.md')).toEqual(readme);
+  });
+
   it('answers an Ask chat without a repository in an empty folder', async () => {
     const askDir = path.join(home, 'korev', 'workspaces', '.ask');
     await mkdir(path.join(askDir, '.context'), { recursive: true });
@@ -2422,6 +2443,62 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     const fresh = await waitForExplainer(started.value.sessionId, 'ready');
     expect(fresh.patch).toContain('+Install it now.');
     expect(fresh.latestRevision).toBe(fresh.ref.revision);
+  });
+
+  it('explains a mission as one change, with a part for each workspace', async () => {
+    chosenDirectory = await initRepo('api');
+    const api = await addRepo();
+    chosenDirectory = await initRepo('web');
+    const web = await addRepo();
+    const created = await korev.api.createWorkspaces([api.id, web.id], null);
+    if (!created.ok) throw new Error(created.message);
+    const [lead, worker] = created.value;
+    await waitUntilCreated(lead.id);
+    await waitUntilCreated(worker.id);
+    for (const [workspace, text] of [
+      [lead, 'the endpoint'],
+      [worker, 'the menu'],
+    ] as const)
+      await writeFile(path.join(workspace.path, 'NOTES.md'), `${text}\n`);
+    const target = { kind: 'mission', missionId: lead.id } as const;
+
+    const started = await korev.api.startExplainer(target);
+    if (!started.ok) throw new Error(started.message);
+    const ready = await waitForExplainer(started.value.sessionId, 'ready');
+
+    expect(started.value.askChatId).not.toBeNull();
+    expect(ready.ref.parts?.map((part) => part.workspaceId)).toEqual([
+      lead.id,
+      worker.id,
+    ]);
+    expect(ready.patch).toMatch(
+      /### Part 1: .*\+the endpoint.*### Part 2: .*\+the menu/s,
+    );
+    expect(ready.latestRevision).toBe(ready.ref.revision);
+    expect(await korev.api.startExplainer(target)).toEqual(started);
+
+    await writeFile(path.join(worker.path, 'NOTES.md'), 'another menu\n');
+    const later = await explainerOf(started.value.sessionId);
+    expect(later.latestRevision).not.toBe(ready.ref.revision);
+
+    await korev.api.updateSettings({ briefingFocus: 'hold-turn' });
+    await korev.api.updateExplainer(started.value.sessionId);
+    await korev.api.stop(started.value.sessionId);
+    const failed = await waitForExplainer(started.value.sessionId, 'failed');
+    expect(failed.patch).toBe(ready.patch);
+    expect(failed.writtenAt).toBe(ready.writtenAt);
+
+    await korev.api.archiveWorkspace(lead.id);
+    await waitFor(async () =>
+      Boolean((await korev.api.getState()).workspaces[0].archivedAt),
+    );
+    await korev.api.deleteWorkspace(lead.id);
+    await korev.api.updateSettings({ briefingFocus: 'Tests' });
+    const updated = await korev.api.updateExplainer(started.value.sessionId);
+    expect(updated.ok).toBe(true);
+    const rest = await waitForExplainer(started.value.sessionId, 'ready');
+    expect(rest.ref.parts).toHaveLength(1);
+    expect(rest.patch).toContain('+another menu');
   });
 
   it('asks for the audio briefing in the chosen language and focus areas', async () => {
@@ -5274,6 +5351,92 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       const workspace = await startedMission('personal:careful.toml');
 
       expect(await agentArgs(workspace)).toContain('--permission-mode plan');
+    });
+
+    it('starts a question with a plan when the team always asks', async () => {
+      await writeTeam(
+        home,
+        'careful.toml',
+        'name = "Careful"\nadd_agents = "always-ask"\n[lead]\nagent = "claude"\n',
+      );
+      const repo = await addRepo();
+      const ask = await askAndWait([repo.id], 'Where is the README?');
+
+      const started = await korev.api.startFromAsk(
+        ask.id,
+        'personal:careful.toml',
+      );
+
+      if (!started.ok) throw new Error(started.message);
+      const { workspace } = await waitUntilCreated(started.value[0].id);
+      const sessionId = workspace.sessions[0].id;
+      await waitFor(async () => (await userMessages(sessionId)).length === 2);
+      await waitForTurn(sessionId);
+      expect(await agentArgs(workspace)).toContain('--permission-mode plan');
+    });
+
+    async function workerOf(lead: Workspace, title: string) {
+      const find = async () =>
+        (await korev.api.getState()).workspaces.find(
+          ({ groupId, name }) => groupId !== null && name === title,
+        );
+      await waitFor(async () => Boolean(await find()));
+      const { workspace } = await waitUntilCreated((await find())!.id);
+      await waitForTurn(workspace.sessions[0].id);
+      expect(workspace.id).not.toBe(lead.id);
+      return workspace;
+    }
+
+    async function leadHears(lead: Workspace, file: string, text: string) {
+      const heard = path.join(lead.path, '.context', file);
+      await waitFor(async () =>
+        (await readFile(heard, 'utf8').catch(() => '')).includes(text),
+      );
+      await waitFor(
+        async () => !(await korev.api.getState()).runningSessions.length,
+      );
+    }
+
+    async function leadWith(text: string, team: string) {
+      await writeTeam(home, 'squad.toml', `name = "Squad"\n${team}`);
+      const repo = await addRepo();
+      const created = await korev.api.createWorkspaces(
+        [repo.id],
+        task(text),
+        undefined,
+        'personal:squad.toml',
+      );
+      if (!created.ok) throw new Error(created.message);
+      return created.value[0];
+    }
+
+    it('keeps a role that cannot edit from changing files', async () => {
+      const lead = await leadWith(
+        'lead-a-scout',
+        '[lead]\nagent = "claude"\n[[roles]]\nid = "scout"\nagent = "claude"\njoins = "planning"\ncan_edit = false\n',
+      );
+
+      const scout = await workerOf(lead, 'look');
+      const { workspace } = await workspaceState(lead.id);
+      await leadHears(workspace, 'coordinator-idle', 't1');
+
+      expect(await agentArgs(scout)).toContain('You cannot change files');
+      expect(existsSync(path.join(scout.path, 'agent-note.txt'))).toBe(false);
+    });
+
+    it('starts a task from the work of the task before it', async () => {
+      const lead = await leadWith(
+        'lead-a-chain',
+        'add_agents = "freely"\n[lead]\nagent = "claude"\n',
+      );
+
+      const first = await workerOf(lead, 'first');
+      const second = await workerOf(lead, 'second');
+      const { workspace } = await workspaceState(lead.id);
+      await leadHears(workspace, 'coordinator-woken', 't2 (second)');
+
+      expect(second.baseBranch).toBe(first.branch);
+      expect(existsSync(path.join(second.path, 'first.txt'))).toBe(true);
     });
 
     it('works as before when nobody chose a team', async () => {

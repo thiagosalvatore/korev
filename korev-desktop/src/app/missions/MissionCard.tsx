@@ -1,11 +1,4 @@
-import {
-  Badge,
-  Button,
-  cn,
-  DiffStat,
-  Icon,
-  type BadgeTone,
-} from '../../design-system';
+import { Badge, cn, DiffStat, Icon, type BadgeTone } from '../../design-system';
 import { timeAgo } from '../../shared/format';
 import { finishedTasks, needLabel } from '../../shared/mission-labels';
 import {
@@ -20,7 +13,7 @@ import { currentActivity, lastLine } from '../BoardByTask';
 import { useTranscript } from '../hooks';
 import { MissionProgress } from './MissionProgress';
 import { MissionRepos } from './MissionRepos';
-import { openMission, openMissionPage } from './navigation';
+import { openMission } from './navigation';
 import { MissionActions } from './review/MissionActions';
 
 interface MissionCardProps {
@@ -186,7 +179,6 @@ function MissionKindIcon({ mission }: { mission: Mission }) {
 
 export function MissionCard({ state, mission }: MissionCardProps) {
   const badge = missionBadge(mission);
-  const isReady = mission.status === 'ready-to-merge';
   return (
     <article
       className={cn(
@@ -213,17 +205,6 @@ export function MissionCard({ state, mission }: MissionCardProps) {
         {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null}
         <Facts state={state} mission={mission} />
         <div className="relative z-1 ml-auto flex items-center gap-1.5">
-          {isReady ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                openMissionPage({ kind: 'review', id: mission.id })
-              }
-            >
-              Review
-            </Button>
-          ) : null}
           <MissionActions state={state} mission={mission} />
         </div>
       </div>

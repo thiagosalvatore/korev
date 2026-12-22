@@ -2,19 +2,18 @@ import type { ReactNode } from 'react';
 import { cn } from '../../design-system';
 import { setUi, useUi, type MissionPane } from '../ui-store';
 
-const PANES: { id: MissionPane; label: string }[] = [
-  { id: 'chat', label: 'Chat' },
-  { id: 'work', label: 'Work' },
-];
+const PANES: MissionPane[] = ['chat', 'work'];
 
 export function ChatAndWork({
   chat,
   work,
   workFirst = false,
+  workLabel = 'Work',
 }: {
   chat: ReactNode;
   work: ReactNode | null;
   workFirst?: boolean;
+  workLabel?: string;
 }) {
   const chosen = useUi((ui) => ui.missionPane);
   const workHidden = useUi((ui) => ui.workHidden);
@@ -29,7 +28,7 @@ export function ChatAndWork({
     <div className="@container flex min-h-0 flex-1 flex-col">
       {work ? (
         <div className="flex gap-1 border-b border-border-1 px-3 py-1.5 @4xl:hidden">
-          {PANES.map(({ id, label }) => (
+          {PANES.map((id) => (
             <button
               key={id}
               type="button"
@@ -37,7 +36,7 @@ export function ChatAndWork({
               className="cursor-pointer rounded-md border-0 bg-transparent px-2.5 py-1 text-sm text-fg-2 aria-pressed:bg-active aria-pressed:text-fg-1"
               onClick={() => setUi({ missionPane: id })}
             >
-              {label}
+              {id === 'chat' ? 'Chat' : workLabel}
             </button>
           ))}
         </div>
@@ -56,7 +55,7 @@ export function ChatAndWork({
         </section>
         {work ? (
           <section
-            aria-label="Work"
+            aria-label={workLabel}
             data-mission-work
             className={cn(
               paneClass('work'),

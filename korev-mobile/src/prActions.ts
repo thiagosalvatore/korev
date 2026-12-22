@@ -1,4 +1,4 @@
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import type { KorevApi } from '../../korev-desktop/src/shared/api';
 import {
   MERGE_STEPS,
@@ -57,6 +57,16 @@ export function archiveWorkspace(api: KorevApi, workspace: Workspace) {
   );
 }
 
+async function mergePr(api: KorevApi, workspace: Workspace, pr: PrStatus) {
+  const result = await api.mergePr(workspace.id, pr.number);
+  if (result.ok && result.value === 'accepted')
+    Alert.alert(
+      `GitHub accepted the merge of #${pr.number}`,
+      'It has not merged it yet.',
+    );
+  return result;
+}
+
 export function runStep(
   api: KorevApi,
   step: PrStep,
@@ -85,7 +95,7 @@ export function runStep(
       `Squash merge "${pr.title}" into ${pr.baseRefName}.`,
       label,
       failure,
-      () => api.mergePr(workspace.id, pr.number),
+      () => mergePr(api, workspace, pr),
     );
   return Linking.openURL(pr.url);
 }

@@ -1,9 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { KorevBridge } from '../src/shared/api';
 import { fakeGithub, type FakePr } from './fake-gh';
 import {
   appState,
@@ -11,24 +10,16 @@ import {
   git,
   launch,
   openNewUi,
-  snap,
   waitForAgentsToFinish,
 } from './helpers';
+import {
+  CALL_TIMEOUT_MS,
+  callKorev,
+  snapEverySize,
+  startMissionInTwoRepos,
+} from './two-repo-mission';
 
 test.setTimeout(120_000);
-
-const CALL_TIMEOUT_MS = 20_000;
-
-function callKorev(window: Page, method: string, ...args: unknown[]) {
-  return window.evaluate(
-    ([name, values]) =>
-      (globalThis as unknown as { korev: KorevBridge }).korev.call(
-        name,
-        values,
-      ),
-    [method, args] as const,
-  );
-}
 
 function openPr(repoPath: string, number: number, title: string): FakePr {
   const repo = path.basename(repoPath);
@@ -50,25 +41,6 @@ function openPr(repoPath: string, number: number, title: string): FakePr {
   };
 }
 
-async function snapEverySize(window: Page, name: string) {
-  for (const theme of ['dark', 'light']) {
-    await callKorev(window, 'updateSettings', { theme });
-    await expect(window.locator('html')).toHaveAttribute('data-theme', theme);
-    for (const [width, height] of [
-      [960, 600],
-      [1440, 900],
-    ]) {
-      await window.setViewportSize({ width, height });
-      expect(
-        await window.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-      await snap(window, `${name}-${theme}-${width}`);
-    }
-  }
-}
-
 test('stops when the second repository fails, survives a restart, and goes on', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
   const api = await createRepo(home, 'acme-api');
@@ -82,29 +54,7 @@ test('stops when the second repository fails, survives a restart, and goes on', 
 
   let { app, window } = await launch(home, api, [github.bin]);
   try {
-    await window.getByRole('button', { name: 'Open project' }).click();
-    await expect(
-      window.getByRole('heading', { name: 'New workspace' }),
-    ).toBeVisible();
-    await app.evaluate(({ dialog }, repoPath) => {
-      dialog.showOpenDialog = (async () => ({
-        canceled: false,
-        filePaths: [repoPath],
-      })) as typeof dialog.showOpenDialog;
-    }, web);
-    await callKorev(window, 'addRepo');
-    const { repos } = await appState(window);
-    await callKorev(
-      window,
-      'createWorkspaces',
-      repos.map(({ id }) => id),
-      null,
-    );
-    const idle = async () =>
-      Object.values((await appState(window)).runtime).filter(
-        ({ status }) => status === 'idle',
-      ).length;
-    await expect.poll(idle, { timeout: CALL_TIMEOUT_MS }).toBe(2);
+    await startMissionInTwoRepos(app, window, web);
     for (const { sessions } of (await appState(window)).workspaces)
       await callKorev(window, 'send', sessions[0].id, {
         text: `open-pr ${first.url} ${second.url}`,

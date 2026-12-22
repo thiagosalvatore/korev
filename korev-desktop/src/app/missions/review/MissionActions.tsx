@@ -1,6 +1,6 @@
 import { Button, Icon, LoadingRing } from '../../../design-system';
 import { mergePlan, missionMergeHolder } from '../../../shared/merge-order';
-import type { Mission } from '../../../shared/missions';
+import type { Mission, MissionStatus } from '../../../shared/missions';
 import {
   primaryPr,
   type AppState,
@@ -9,8 +9,15 @@ import {
 } from '../../../shared/model';
 import { hasDiff, loadingPrUrls } from '../../../shared/workspaces';
 import { archiveWorkspace, createPr } from '../../actions';
+import { useUi } from '../../ui-store';
 import { nextAction } from '../../WorkspaceHeader';
+import { openMissionPage } from '../navigation';
 import { mergeLabel, openMergeDialog } from './MergeDialog';
+
+const NOT_TO_REVIEW: ReadonlySet<MissionStatus> = new Set([
+  'working',
+  'merged',
+]);
 
 export interface MissionActionsProps {
   state: AppState;
@@ -116,12 +123,30 @@ function NextStep({
   );
 }
 
+function ReviewButton({ state, mission }: MissionActionsProps) {
+  const reviewing = useUi((ui) => ui.missionPage.kind === 'review');
+  const changed = mission.workspaces.some(
+    ({ id, archivedAt }) => !archivedAt && hasDiff(state.runtime[id]),
+  );
+  if (reviewing || !changed || NOT_TO_REVIEW.has(mission.status)) return null;
+  return (
+    <Button
+      size="sm"
+      icon="eye"
+      onClick={() => openMissionPage({ kind: 'review', id: mission.id })}
+    >
+      Review
+    </Button>
+  );
+}
+
 export function MissionActions({ state, mission }: MissionActionsProps) {
   if (!mission.workspaces.length || mission.status === 'archived') return null;
   const merge = missionMergeHolder(mission)?.merge;
   const openDialog = () => openMergeDialog(mission.id);
   return (
     <div className="flex flex-none items-center gap-1.5">
+      <ReviewButton state={state} mission={mission} />
       {merge ? (
         <MergeProgress merge={merge} onOpen={openDialog} />
       ) : (

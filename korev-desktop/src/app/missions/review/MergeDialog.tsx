@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Dialog, Icon, LoadingRing } from '../../../design-system';
 import {
   canMergeMission,
@@ -12,6 +12,7 @@ import { RepoAvatar } from '../../RepoAvatar';
 import { Banner } from '../../ui/Banner';
 import { reportFailure } from '../../ui/toast';
 import { setUi, useUi } from '../../ui-store';
+import { usePendingComments } from './pending-comments';
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -90,9 +91,22 @@ function warningsOf(mission: Mission): string[] {
     .map(({ name }) => name);
 }
 
-function Warnings({ mission }: { mission: Mission }) {
-  const warnings = warningsOf(mission);
-  if (!warnings.length) return null;
+function UnsentComments({ mission }: { mission: Mission }) {
+  const count = usePendingComments(mission).flatMap(
+    ({ comments }) => comments,
+  ).length;
+  if (!count) return null;
+  return (
+    <WarningLine>
+      <b className="font-semibold text-fg-1">
+        {plural(count, 'comment')} not sent.
+      </b>{' '}
+      The agents do not know about {count === 1 ? 'it' : 'them'} yet.
+    </WarningLine>
+  );
+}
+
+function WarningLine({ children }: { children: ReactNode }) {
   return (
     <p className="m-0 flex items-start gap-2 text-sm text-fg-2">
       <Icon
@@ -100,13 +114,21 @@ function Warnings({ mission }: { mission: Mission }) {
         size={15}
         className="mt-0.5 text-warning-text"
       />
-      <span>
-        <b className="font-semibold text-fg-1">
-          {plural(warnings.length, 'warning')}:
-        </b>{' '}
-        {warnings.join(', ')}. You can still merge.
-      </span>
+      <span>{children}</span>
     </p>
+  );
+}
+
+function Warnings({ mission }: { mission: Mission }) {
+  const warnings = warningsOf(mission);
+  if (!warnings.length) return null;
+  return (
+    <WarningLine>
+      <b className="font-semibold text-fg-1">
+        {plural(warnings.length, 'warning')}:
+      </b>{' '}
+      {warnings.join(', ')}. You can still merge.
+    </WarningLine>
   );
 }
 
@@ -208,6 +230,7 @@ function MergeDialog({
           </section>
         ) : null}
         <Warnings mission={mission} />
+        <UnsentComments mission={mission} />
       </div>
     </Dialog>
   );

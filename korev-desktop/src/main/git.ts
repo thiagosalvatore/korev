@@ -409,11 +409,19 @@ export async function hasUnpushedCommits(
   if (!(await branchExists(git, repo, branch))) return false;
   const remoteBranch = `refs/remotes/origin/${branch}`;
   const everOnRemote = await git.tryRun(repo, [
-    ...['reflog', 'show', '--format=%H', remoteBranch],
+    'reflog',
+    'show',
+    '--format=%H',
+    remoteBranch,
   ]);
   const found = await git.run(repo, [
-    ...['rev-list', '-1', '--ignore-missing', `refs/heads/${branch}`],
-    ...['--not', commitOnGithub, remoteBranch],
+    'rev-list',
+    '-1',
+    '--ignore-missing',
+    `refs/heads/${branch}`,
+    '--not',
+    commitOnGithub,
+    remoteBranch,
     ...(everOnRemote ?? '').split('\n').filter(Boolean),
   ]);
   return Boolean(found.trim());
@@ -626,6 +634,37 @@ export async function branchIsIn(
 ): Promise<boolean> {
   const args = ['merge-base', '--is-ancestor', `refs/heads/${branch}`, commit];
   return (await git.tryRun(repo, args)) !== null;
+}
+
+export async function mergeBranch(
+  git: Git,
+  worktree: string,
+  branch: string,
+  env: NodeJS.ProcessEnv,
+): Promise<boolean> {
+  try {
+    await git.run(worktree, ['merge', '--no-edit', branch], env);
+    return true;
+  } catch {
+    await git.tryRun(worktree, ['merge', '--abort']);
+    return false;
+  }
+}
+
+export async function hasOwnCommits(
+  git: Git,
+  repo: string,
+  branch: string,
+  base: string,
+): Promise<boolean> {
+  const count = await git.tryRun(repo, [
+    'rev-list',
+    '--count',
+    `origin/${base}..refs/heads/${branch}`,
+  ]);
+  return count === null
+    ? branchExists(git, repo, branch)
+    : Number(count.trim()) > 0;
 }
 
 export async function hasUpstream(git: Git, worktree: string) {
