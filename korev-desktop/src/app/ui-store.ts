@@ -157,6 +157,7 @@ export interface UiState {
   hideIdleRepos: boolean;
   workspaces: Record<string, WorkspaceUi>;
   explainers: Record<string, ExplainerUi>;
+  prDrafts: Record<string, DiffComment[]>;
   prPicker: PrPickerPurpose | null;
   grid: GridUi;
   palette: PaletteMode;
@@ -203,6 +204,7 @@ const INITIAL: UiState = {
   hideIdleRepos: false,
   workspaces: {},
   explainers: {},
+  prDrafts: {},
   prPicker: null,
   grid: {
     layout: '2x2',

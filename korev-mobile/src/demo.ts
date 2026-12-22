@@ -745,6 +745,9 @@ export function createDemoConnection(): Connection {
     async pullRequest() {
       return NO_PULL_REQUEST;
     },
+    async postPrReview() {
+      return NO_PULL_REQUEST;
+    },
     async reviewPullRequest(repoId, prNumber) {
       const pr = world.inbox.find(
         (entry) => entry.repoId === repoId && entry.number === prNumber,

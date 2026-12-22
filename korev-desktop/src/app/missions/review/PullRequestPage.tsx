@@ -7,6 +7,7 @@ import {
   LoadingRing,
   Spinner,
 } from '../../../design-system';
+import type { DiffComment } from '../../../shared/comments';
 import {
   changedFiles,
   fileChangeOf,
@@ -17,7 +18,9 @@ import type {
   FileChange,
   PullRequestDetails,
   Result,
+  ViewerReview,
 } from '../../../shared/model';
+import type { PlacedDrafts } from '../../../shared/pr-review';
 import { reviewChatOf, workspaceOfPr } from '../../../shared/workspaces';
 import {
   checkOutPullRequest,
@@ -34,6 +37,14 @@ import { REFRESH_FAILED, RefreshButton } from '../../PullRequestsPage';
 import { useUi } from '../../ui-store';
 import { openMission } from '../navigation';
 import { Page } from '../Page';
+import {
+  addDraft,
+  deleteDrafts,
+  draftCount,
+  LostDrafts,
+  ReviewButtons,
+  usePlacedDrafts,
+} from './pr-drafts';
 import { FileButton, ReviewLayout } from './ReviewLayout';
 
 export interface PullRequestPageProps {
@@ -163,12 +174,42 @@ function Description({ pr }: { pr: PullRequestDetails }) {
   );
 }
 
+const REVIEWED: Partial<Record<ViewerReview, string>> = {
+  APPROVED: 'You approved',
+  CHANGES_REQUESTED: 'You asked for changes',
+  COMMENTED: 'You commented',
+};
+
+function YourReview({
+  pr,
+  drafts,
+}: {
+  pr: PullRequestDetails;
+  drafts: PlacedDrafts;
+}) {
+  const count = drafts.onLines.length + drafts.lost.length;
+  const reviewed = pr.viewerReview && REVIEWED[pr.viewerReview];
+  if (!count && !reviewed) return null;
+  return (
+    <p className="m-0 px-2.5 pt-3 text-xs text-fg-3">
+      {reviewed ? `${reviewed}. ` : ''}
+      {count
+        ? `You have ${draftCount(count)} not posted. Nobody sees them until you post.`
+        : ''}
+    </p>
+  );
+}
+
 function FileOfPullRequest({
+  pr,
   file,
   change,
+  comments,
 }: {
+  pr: PullRequestDetails;
   file: FilePatch;
   change: FileChange;
+  comments: DiffComment[];
 }) {
   const layout = useUi((ui) => ui.diffLayout);
   return (
@@ -176,22 +217,31 @@ function FileOfPullRequest({
       change={change}
       patch={file.patch}
       layout={layout}
-      comments={[]}
-      reviewThreads={[]}
+      comments={comments}
+      reviewThreads={pr.threads.filter(
+        ({ path, line }) => path === file.path && line !== null,
+      )}
       viewed={false}
-      onDeleteComment={() => {}}
+      onComment={(draft) => addDraft(pr.url, draft)}
+      onDeleteComment={(id) => deleteDrafts(pr.url, [id])}
     />
   );
 }
 
-function Changes({ state, pr }: { state: AppState; pr: PullRequestDetails }) {
+function Changes({
+  state,
+  pr,
+  patches,
+  drafts,
+}: {
+  state: AppState;
+  pr: PullRequestDetails;
+  patches: FilePatch[];
+  drafts: PlacedDrafts;
+}) {
   const files = useMemo(
-    () =>
-      changedFiles(pr.patch).map((file) => ({
-        file,
-        change: fileChangeOf(file),
-      })),
-    [pr.patch],
+    () => patches.map((file) => ({ file, change: fileChangeOf(file) })),
+    [patches],
   );
   const [onDescription, setOnDescription] = useState(false);
   const [path, setPath] = useState<string | null>(null);
@@ -227,6 +277,8 @@ function Changes({ state, pr }: { state: AppState; pr: PullRequestDetails }) {
               }}
             />
           ))}
+          <YourReview pr={pr} drafts={drafts} />
+          <LostDrafts url={pr.url} lost={drafts.lost} />
           {pr.patchError ? (
             <p
               role="alert"
@@ -239,7 +291,11 @@ function Changes({ state, pr }: { state: AppState; pr: PullRequestDetails }) {
       }
       footer={<OtherActions state={state} pr={pr} />}
     >
-      {shown ? <FileOfPullRequest {...shown} /> : <Description pr={pr} />}
+      {shown ? (
+        <FileOfPullRequest pr={pr} comments={drafts.onLines} {...shown} />
+      ) : (
+        <Description pr={pr} />
+      )}
     </ReviewLayout>
   );
 }
@@ -255,6 +311,9 @@ export function PullRequestPage({
   );
   const repo = state.repos.find(({ id }) => id === repoId);
   const pr = loaded?.ok ? loaded.value : null;
+  const patch = pr?.patch ?? '';
+  const patches = useMemo(() => changedFiles(patch), [patch]);
+  const drafts = usePlacedDrafts(pr?.url ?? '', patches);
   return (
     <Page
       title={`#${number} ${pr?.title ?? ''}`}
@@ -266,7 +325,14 @@ export function PullRequestPage({
           ) : null}
         </span>
       }
-      actions={<RefreshButton refreshing={refreshing} onRefresh={refresh} />}
+      actions={
+        <>
+          <RefreshButton refreshing={refreshing} onRefresh={refresh} />
+          {pr ? (
+            <ReviewButtons pr={pr} drafts={drafts} onPosted={refresh} />
+          ) : null}
+        </>
+      }
     >
       {loaded ? null : <Spinner />}
       {loaded && !loaded.ok ? (
@@ -277,7 +343,9 @@ export function PullRequestPage({
           className="pt-[12vh]"
         />
       ) : null}
-      {pr ? <Changes state={state} pr={pr} /> : null}
+      {pr ? (
+        <Changes state={state} pr={pr} patches={patches} drafts={drafts} />
+      ) : null}
     </Page>
   );
 }

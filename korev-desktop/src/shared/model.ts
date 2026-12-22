@@ -303,7 +303,17 @@ export interface PullRequestDetails {
   baseRefName: string;
   patch: string;
   patchError: string | null;
+  threads: PrThread[];
+  viewerDidAuthor: boolean;
+  viewerReview: ViewerReview | null;
 }
+
+export type ViewerReview =
+  | 'APPROVED'
+  | 'CHANGES_REQUESTED'
+  | 'COMMENTED'
+  | 'DISMISSED'
+  | 'PENDING';
 
 export const INBOX_GROUPS: {
   reason: InboxReason;

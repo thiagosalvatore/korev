@@ -25,6 +25,7 @@ import {
 import { useUi } from '../ui-store';
 import { openMission, openMissionPage } from './navigation';
 import { Page } from './Page';
+import { draftCount } from './review/pr-drafts';
 
 const STACK_INDENT_PX = 18;
 
@@ -63,7 +64,13 @@ export function byMission(
   return [...groups.values()].sort((a, b) => a.prs.length - b.prs.length);
 }
 
-function reviewStatus(state: AppState, pr: InboxPullRequest): InboxStatus {
+function reviewStatus(
+  state: AppState,
+  pr: InboxPullRequest,
+  drafts: number,
+): InboxStatus {
+  if (drafts)
+    return { label: `${draftCount(drafts)} not posted`, tone: 'warning' };
   const review = reviewChatOf(state, pr.url);
   if (review && state.runningSessions.includes(review.session.id))
     return { label: 'An agent is reading it', tone: 'neutral' };
@@ -133,6 +140,7 @@ function openPullRequest({ repoId, number }: InboxPullRequest) {
 }
 
 function Theirs({ state, prs }: { state: AppState; prs: InboxPullRequest[] }) {
+  const drafts = useUi((ui) => ui.prDrafts);
   return (
     <ul className="m-0 list-none p-0">
       {prs.map((pr) => (
@@ -141,7 +149,7 @@ function Theirs({ state, prs }: { state: AppState; prs: InboxPullRequest[] }) {
           state={state}
           pr={pr}
           when={`${pr.author} · ${timeAgo(pr.updatedAt)}`}
-          status={reviewStatus(state, pr)}
+          status={reviewStatus(state, pr, drafts[pr.url]?.length ?? 0)}
           onOpen={() => openPullRequest(pr)}
         />
       ))}
