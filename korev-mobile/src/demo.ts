@@ -28,7 +28,6 @@ import {
   createPrReply,
   DEMO_ARTIFACTS,
   DEMO_AUTOMATION_REPLY,
-  DEMO_BASE_BRANCH,
   DEMO_BRANCHES,
   DEMO_DICTATION,
   DEMO_FILES,
@@ -159,6 +158,19 @@ function withWorkspace(
     ...state,
     workspaces: state.workspaces.map((workspace) =>
       workspace.id === workspaceId ? change(workspace) : workspace,
+    ),
+  };
+}
+
+function withAsk(
+  state: AppState,
+  askChatId: string,
+  patch: Partial<AskChat>,
+): AppState {
+  return {
+    ...state,
+    askChats: state.askChats.map((ask) =>
+      ask.id === askChatId ? { ...ask, ...patch } : ask,
     ),
   };
 }
@@ -903,6 +915,19 @@ export function createDemoConnection(): Connection {
         ...state,
         askChats: state.askChats.filter((ask) => ask.id !== askChatId),
       });
+    },
+    async archiveAskChat(askChatId) {
+      setState(withAsk(state, askChatId, { archivedAt: now() }));
+    },
+    async restoreAskChat(askChatId) {
+      setState(withAsk(state, askChatId, { archivedAt: undefined }));
+    },
+    async markRead(id) {
+      setState(
+        withRuntime(withAsk(state, id, { unread: undefined }), id, () => ({
+          unread: false,
+        })),
+      );
     },
     async registerPushToken() {},
     async unregisterPushToken() {},

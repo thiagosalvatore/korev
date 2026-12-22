@@ -1488,6 +1488,31 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(playSound).not.toHaveBeenCalled();
   });
 
+  it('clears the unread mark of a workspace opened on the phone', async () => {
+    const workspace = await createWorkspace();
+    await sendAndWait(workspace.sessions[0].id, 'Add a note');
+    const unread = async () =>
+      (await korev.api.getState()).runtime[workspace.id].unread;
+    expect(await unread()).toBe(true);
+
+    await korev.api.markRead(workspace.id);
+
+    expect(await unread()).toBe(false);
+  });
+
+  it('archives a question and opens it again', async () => {
+    const { id } = await korev.api.createAskChat([]);
+    const archivedAt = async () =>
+      (await korev.api.getState()).askChats.find((ask) => ask.id === id)
+        ?.archivedAt;
+
+    await korev.api.archiveAskChat(id);
+    expect(await archivedAt()).toEqual(expect.any(String));
+
+    await korev.api.restoreAskChat(id);
+    expect(await archivedAt()).toBeUndefined();
+  });
+
   it('keeps the turn in a chat that is read while its first message is sent', async () => {
     const workspace = await createWorkspace();
     const [session] = workspace.sessions;

@@ -1507,6 +1507,23 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     saveAndEmit();
   }
 
+  function markAskRead(askChatId: string) {
+    const ask = store.state.askChats.find((entry) => entry.id === askChatId);
+    if (!ask?.unread) return;
+    delete ask.unread;
+    saveAndEmit();
+  }
+
+  function markWorkspacesRead(workspaceIds: string[]) {
+    workflow.markSeen(workspaceIds);
+    const unread = workspaceIds
+      .map((workspaceId) => ctx.runtime(workspaceId))
+      .filter((runtime) => runtime.unread);
+    if (!unread.length) return;
+    for (const runtime of unread) runtime.unread = false;
+    ctx.emitState();
+  }
+
   function restoreAskChat(askChatId: string) {
     const ask = store.state.askChats.find((entry) => entry.id === askChatId);
     if (!ask?.archivedAt) return;
@@ -1969,20 +1986,16 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     deleteWorkspace: (workspaceId) => deleteWorkspace(ctx, workspaceId),
     async focusAsk(askChatId) {
       focusedAskChatId = askChatId;
-      const ask = store.state.askChats.find((entry) => entry.id === askChatId);
-      if (!ask?.unread) return;
-      delete ask.unread;
-      saveAndEmit();
+      if (askChatId) markAskRead(askChatId);
     },
     async focusWorkspaces(workspaceIds) {
       ctx.focusedWorkspaceIds = workspaceIds;
-      workflow.markSeen(workspaceIds);
-      const unread = workspaceIds
-        .map((workspaceId) => ctx.runtime(workspaceId))
-        .filter((runtime) => runtime.unread);
-      if (!unread.length) return;
-      for (const runtime of unread) runtime.unread = false;
-      ctx.emitState();
+      markWorkspacesRead(workspaceIds);
+    },
+    async markRead(id) {
+      markAskRead(id);
+      if (store.state.workspaces.some((workspace) => workspace.id === id))
+        markWorkspacesRead([id]);
     },
     async openKorevChat() {
       const existing = store.state.askChats.find((ask) => ask.korev);
@@ -2011,6 +2024,12 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     explainer: (sessionId) => explainers.get(sessionId),
     updateExplainer: (sessionId) => explainers.update(sessionId),
     deleteAskChat,
+    async archiveAskChat(askChatId) {
+      const ask = store.state.askChats.find((entry) => entry.id === askChatId);
+      if (!ask || ask.archivedAt) return;
+      await api.stop(ask.session.id);
+      archiveAskChat(ask);
+    },
     restoreAskChat: async (askChatId) => restoreAskChat(askChatId),
     createAutomation: async (draft) => automations.create(draft),
     updateAutomation: async (automationId, patch) =>

@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { Archive } from 'lucide-react-native';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,48 +9,46 @@ import {
   View,
 } from 'react-native';
 import { timeAgo } from '../../../../../korev-desktop/src/shared/format';
-import type {
-  AppState,
-  Workspace,
-} from '../../../../../korev-desktop/src/shared/model';
-import { workspaceLabel } from '../../../../../korev-desktop/src/shared/workspaces';
-import { attempt } from '../../../attempt';
+import type { AppState } from '../../../../../korev-desktop/src/shared/model';
 import { chooseOption } from '../../../chooseOption';
-import { succeeded } from '../../../haptics';
+import { confirm } from '../../../confirm';
 import { useAppState, usePendingAction } from '../../../hooks';
 import { useConnection } from '../../../korev';
 import { Loading } from '../../../Offline';
-import { archivedWorkspaces } from '../../../history';
+import { history, type HistoryEntry } from '../../../history';
+import { deleteForever, reopen } from '../../../missionActions';
 import { TYPE, useTheme, type Theme } from '../../../theme';
 import { MIN_TOUCH_TARGET } from '../../../ui';
 
 const ICON_SIZE = 18;
 
-type Action = 'restore' | 'delete';
+type Action = 'reopen' | 'delete';
 
-const ACTIONS: readonly Action[] = ['restore', 'delete'];
+const ACTIONS: readonly Action[] = ['reopen', 'delete'];
 
 const LABELS: Record<Action, string> = {
-  restore: 'Unarchive',
+  reopen: 'Reopen',
   delete: 'Delete',
 };
 
-function confirmDelete(workspace: Workspace): Promise<boolean> {
-  return new Promise((resolve) =>
-    Alert.alert(
-      `Delete ${workspaceLabel(workspace)}?`,
-      'Korev removes the workspace and its chats. You cannot undo this.',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    ),
+function confirmDelete({ title, workspaces }: HistoryEntry): Promise<boolean> {
+  const removed = workspaces.length
+    ? `Korev removes ${workspaces.length === 1 ? 'the workspace' : `its ${workspaces.length} workspaces`} and the chats.`
+    : 'Korev removes the chat.';
+  return confirm(
+    `Delete ${title}?`,
+    `${removed} You cannot undo this.`,
+    'Delete',
+    {
+      destructive: true,
+    },
   );
 }
 
-function repoName(state: AppState, workspace: Workspace): string {
-  return state.repos.find((repo) => repo.id === workspace.repoId)?.name ?? '';
+function repoNames(state: AppState, entry: HistoryEntry): string[] {
+  return state.repos
+    .filter((repo) => entry.repoIds.includes(repo.id))
+    .map((repo) => repo.name);
 }
 
 export default function HistoryScreen() {
@@ -61,38 +58,26 @@ export default function HistoryScreen() {
   const styles = makeStyles(theme);
   const { pending, run } = usePendingAction();
   if (!state) return <Loading />;
-  const archived = archivedWorkspaces(state);
+  const entries = history(state);
 
-  async function restore(workspace: Workspace) {
-    const restored = succeeded(
-      await attempt('Korev could not unarchive the workspace', () =>
-        api.restoreWorkspace(workspace.id),
-      ),
-    );
-    if (restored)
-      router.push({
-        pathname: '/workspace/[id]',
-        params: { id: workspace.id },
-      });
-  }
-
-  async function remove(workspace: Workspace) {
-    if (!(await confirmDelete(workspace))) return;
-    succeeded(
-      await attempt('Korev could not delete the workspace', () =>
-        api.deleteWorkspace(workspace.id),
-      ),
+  async function restore(entry: HistoryEntry) {
+    if (!(await reopen(api, entry))) return;
+    const { ask, workspaces } = entry;
+    router.push(
+      ask
+        ? { pathname: '/ask/[id]', params: { id: ask.id } }
+        : { pathname: '/workspace/[id]', params: { id: workspaces[0].id } },
     );
   }
 
-  async function choose(workspace: Workspace) {
-    const action = await chooseOption(
-      workspaceLabel(workspace),
-      ACTIONS,
-      LABELS,
-    );
-    if (action === 'restore') await run(workspace.id, () => restore(workspace));
-    if (action === 'delete') await run(workspace.id, () => remove(workspace));
+  async function remove(entry: HistoryEntry) {
+    if (await confirmDelete(entry)) await deleteForever(api, entry);
+  }
+
+  async function choose(entry: HistoryEntry) {
+    const action = await chooseOption(entry.title, ACTIONS, LABELS);
+    if (action === 'reopen') await run(entry.id, () => restore(entry));
+    if (action === 'delete') await run(entry.id, () => remove(entry));
   }
 
   return (
@@ -100,41 +85,43 @@ export default function HistoryScreen() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.page}
     >
-      {archived.length ? (
+      {entries.length ? (
         <View style={styles.group}>
-          {archived.map((workspace, index) => (
+          {entries.map((entry, index) => (
             <Pressable
-              key={workspace.id}
+              key={entry.id}
               accessibilityRole="button"
-              accessibilityLabel={`Archived workspace ${workspaceLabel(workspace)}`}
-              accessibilityState={{ busy: pending === workspace.id }}
+              accessibilityLabel={`${entry.title}, archived`}
+              accessibilityState={{ busy: pending === entry.id }}
               disabled={pending !== null}
               style={({ pressed }) => [
                 styles.row,
                 index > 0 && styles.divided,
                 pressed && styles.pressed,
               ]}
-              onPress={() => void choose(workspace)}
+              onPress={() => void choose(entry)}
             >
-              {pending === workspace.id ? (
+              {pending === entry.id ? (
                 <ActivityIndicator size="small" color={theme.accentText} />
               ) : (
                 <Archive size={ICON_SIZE} color={theme.fg3} />
               )}
               <View style={styles.text}>
                 <Text style={styles.title} numberOfLines={2}>
-                  {workspaceLabel(workspace)}
+                  {entry.title}
                 </Text>
                 <Text style={styles.detail} numberOfLines={1}>
-                  {repoName(state, workspace)} · archived{' '}
-                  {timeAgo(workspace.archivedAt ?? workspace.createdAt)}
+                  {[
+                    ...repoNames(state, entry),
+                    `archived ${timeAgo(entry.archivedAt)}`,
+                  ].join(' · ')}
                 </Text>
               </View>
             </Pressable>
           ))}
         </View>
       ) : (
-        <Text style={styles.empty}>No archived workspaces.</Text>
+        <Text style={styles.empty}>Nothing is archived.</Text>
       )}
     </ScrollView>
   );

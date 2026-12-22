@@ -644,7 +644,7 @@ export function demoWorld(now: number): DemoWorld {
     API,
     'reliable-payments',
     'Reliable payments',
-    demoSession('demo-session-payments', 'Reliable payments', ago(45)),
+    demoSession('demo-session-payments', 'Reliable payments', ago(110)),
   );
   const paymentsRun: OrchestrationRun = {
     id: 'demo-run-payments',
@@ -724,6 +724,7 @@ export function demoWorld(now: number): DemoWorld {
     ),
     createdAt: ago(180),
     lastMessageAt: ago(178),
+    unread: true,
   };
   const tickets: Automation = {
     id: 'demo-automation-tickets',
