@@ -42,7 +42,7 @@ export interface PatchDiffProps {
   comments: DiffComment[];
   reviewThreads: PrThread[];
   viewed: boolean;
-  onViewedChange: (viewed: boolean) => void;
+  onViewedChange?: (viewed: boolean) => void;
   onComment: (comment: DiffComment) => void;
   onDeleteComment: (id: string) => void;
   onAddThreadToChat?: (thread: PrThread, code: string) => void;
@@ -450,18 +450,20 @@ export function PatchDiff({
           {change.path}
         </span>
         <DiffStat additions={change.additions} deletions={change.deletions} />
-        <label
-          className="flex cursor-pointer items-center gap-1.5 text-xs text-fg-3"
-          title="Mark as viewed (it comes back if the file changes)"
-        >
-          <input
-            type="checkbox"
-            checked={viewed}
-            disabled={patch === null}
-            onChange={(event) => onViewedChange(event.target.checked)}
-          />
-          Viewed
-        </label>
+        {onViewedChange ? (
+          <label
+            className="flex cursor-pointer items-center gap-1.5 text-xs text-fg-3"
+            title="Mark as viewed (it comes back if the file changes)"
+          >
+            <input
+              type="checkbox"
+              checked={viewed}
+              disabled={patch === null}
+              onChange={(event) => onViewedChange(event.target.checked)}
+            />
+            Viewed
+          </label>
+        ) : null}
         {actions}
       </header>
       {collapsed ? null : body}

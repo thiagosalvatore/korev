@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   briefingTrack,
   changedFiles,
+  citedPatch,
   findFilePatch,
   stackPatch,
   hunksForChange,
+  missionPatch,
   parseExplainer,
   parsePrUrl,
   uncoveredFiles,
@@ -185,6 +187,53 @@ describe('hunksForChange', () => {
       endLine: 2,
     });
     expect(rows.filter((row) => row.type === 'del')).toHaveLength(2);
+  });
+});
+
+describe('citedPatch', () => {
+  const [tax] = changedFiles(PATCH);
+
+  it('keeps the file header and the hunks that a step talks about', () => {
+    const patch = citedPatch(tax, [{ file: tax.path, startLine: 2 }]);
+    expect(patch).toContain('+++ b/src/tax.ts');
+    expect(patch.match(/^@@ /gm)).toHaveLength(1);
+  });
+
+  it('keeps the whole file when the cited lines are not in the diff', () => {
+    const patch = citedPatch(tax, [{ file: tax.path, startLine: 900 }]);
+    expect(patch).toBe(tax.patch);
+  });
+});
+
+describe('the parts of a mission', () => {
+  it('keeps files with the same path in two repositories apart', () => {
+    const files = changedFiles(
+      missionPatch([
+        { title: 'acme-api: Endpoint', patch: PATCH },
+        { title: 'acme-web: Menu', patch: PATCH },
+      ]),
+    );
+    expect(
+      files
+        .filter((file) => file.path === 'src/tax.ts')
+        .map((file) => [file.part, file.patch.trim()]),
+    ).toEqual([
+      [1, changedFiles(PATCH)[0].patch.trim()],
+      [2, changedFiles(PATCH)[0].patch.trim()],
+    ]);
+  });
+
+  it('reads the part of a step and of a risk', () => {
+    const parsed = parseExplainer(
+      reply({
+        ...CONTENT,
+        tour: [{ ...CONTENT.tour[0], part: 2 }],
+        risks: [{ level: 'low', title: 'Tax', explanation: 'Check', part: 1 }],
+      }),
+    );
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(parsed.value.tour[0].part).toBe(2);
+    expect(parsed.value.risks[0].part).toBe(1);
   });
 });
 

@@ -2,6 +2,7 @@ import { patchSignature } from '../shared/diff';
 import {
   DEFAULT_BRIEFING_FOCUS,
   EXPLAINER_FENCE,
+  missionPatch,
   parseExplainer,
   stackPatch,
   type Explainer,
@@ -9,14 +10,18 @@ import {
   type ExplainerOpened,
   type ExplainerRef,
   type ExplainerTarget,
+  type MissionPart,
   type StackLayer,
 } from '../shared/explainer';
+import { tasksFirst } from '../shared/merge-order';
+import type { Mission } from '../shared/missions';
 import type {
   AskChat,
   ChatSession,
   Result,
   SendOptions,
 } from '../shared/model';
+import { workspaceLabel } from '../shared/workspaces';
 import type { TurnOutcome } from './chats';
 import { errorMessage, type Context } from './context';
 import { branchPatch } from './git';
@@ -41,10 +46,11 @@ const SHAPE = `{
     "explanation": "First one sentence a person outside the team understands, with no names from the code. Then the details.",
     "why": "Why it is needed.",
     "changes": [{ "file": "path/in/the/diff.ts", "startLine": 10, "endLine": 24 }],
-    "pr": 123
+    "pr": 123,
+    "part": 1
   }],
   "layers": [{ "pr": 123, "summary": "What this pull request adds on top of the one below it." }],
-  "risks": [{ "level": "high | medium | low", "title": "Short title", "explanation": "What to check and why.", "file": "path/in/the/diff.ts" }],
+  "risks": [{ "level": "high | medium | low", "title": "Short title", "explanation": "What to check and why.", "file": "path/in/the/diff.ts", "part": 1 }],
   "questions": ["A question the reviewer could ask the author."],
   "routine": [{ "file": "package-lock.json", "reason": "Why a reviewer can skim it." }],
   "glossary": [{ "term": "A technical word you used", "meaning": "What it means, in one sentence." }],
@@ -75,6 +81,7 @@ const GUIDE = [
   '- Risks are things a reviewer should check by hand: changed behaviour, data, security, missing tests. Say when you are not sure. Do not comment on style.',
   '- Questions are what the reviewer should ask the author.',
   '- "pr" and "layers" are only for a stack of pull requests. Leave them out for one pull request or a branch.',
+  '- "part" is only for a mission. It is the number of the part that the lines or the file come from. The changes of one step all come from one part.',
   '',
   'The briefing is read aloud to a teammate who must understand this change well enough to maintain it. They listen to it instead of reading the diff:',
   '- Write spoken sentences. No Markdown, no backticks, no lists, no code, no line numbers.',
@@ -105,6 +112,7 @@ interface Subject {
   revision: string;
   patch: string;
   layers: PrView[];
+  parts?: MissionPart[];
 }
 
 interface Located {
@@ -117,6 +125,7 @@ export interface ExplainerHost {
   isRunning(sessionId: string): boolean;
   findSession(sessionId: string): Located | null;
   addAskChat(repoIds: string[], session: ChatSession): AskChat;
+  findMission(missionId: string): Mission | null;
 }
 
 export interface Explainers {
@@ -167,18 +176,35 @@ function descriptionLines(layers: PrView[]): string[] {
   );
 }
 
-function describeSubject(target: ExplainerTarget, subject: Subject): string {
-  const lines =
-    target.kind === 'workspace'
-      ? [
-          `Explain the work on this branch compared to its target branch: ${subject.title}.`,
-        ]
-      : [
-          `Explain pull request #${target.number} "${subject.title}"${subject.author ? ` by @${subject.author}` : ''}: ${subject.url}.`,
-          'The checkout is the default branch, so files the pull request adds exist only in the diff.',
-        ];
+function missionLines(title: string, parts: MissionPart[]): string[] {
   return [
-    ...lines,
+    `Explain the work of one mission: "${title}". It has ${parts.length === 1 ? 'one part' : `${parts.length} parts`}, and each part is one branch in one repository:`,
+    ...parts.map((part, index) => `${index + 1}. ${part.title}`),
+    'Explain the mission as one change, so the reviewer understands the whole of it. The diff file has one section per part. Each section starts with a line "### Part N: title".',
+    'Set "part" on each walkthrough step, and on each risk that names a file, to the number of the part its lines come from.',
+    'The checkouts are the default branches, so files the mission adds exist only in the diff.',
+  ];
+}
+
+function targetLines(target: ExplainerTarget, subject: Subject): string[] {
+  switch (target.kind) {
+    case 'workspace':
+      return [
+        `Explain the work on this branch compared to its target branch: ${subject.title}.`,
+      ];
+    case 'mission':
+      return missionLines(subject.title, subject.parts ?? []);
+    case 'pr':
+      return [
+        `Explain pull request #${target.number} "${subject.title}"${subject.author ? ` by @${subject.author}` : ''}: ${subject.url}.`,
+        'The checkout is the default branch, so files the pull request adds exist only in the diff.',
+      ];
+  }
+}
+
+function describeSubject(target: ExplainerTarget, subject: Subject): string {
+  return [
+    ...targetLines(target, subject),
     ...stackLines(subject.layers),
     ...descriptionLines(subject.layers),
   ].join('\n');
@@ -249,6 +275,8 @@ function sameTarget(a: ExplainerTarget, b: ExplainerTarget): boolean {
     return a.repoId === b.repoId && a.number === b.number;
   if (a.kind === 'workspace' && b.kind === 'workspace')
     return a.workspaceId === b.workspaceId;
+  if (a.kind === 'mission' && b.kind === 'mission')
+    return a.missionId === b.missionId;
   return false;
 }
 
@@ -401,10 +429,60 @@ export function createExplainers(
     };
   }
 
+  function missionOf(missionId: string): Mission {
+    const mission = host.findMission(missionId);
+    if (!mission) throw new Error('This mission is gone.');
+    return mission;
+  }
+
+  async function missionPatches(mission: Mission) {
+    const open = tasksFirst(mission).filter(({ archivedAt }) => !archivedAt);
+    const parts = await Promise.all(
+      open.map(async (workspace) => ({
+        workspaceId: workspace.id,
+        repoId: workspace.repoId,
+        title: `${ctx.repo(workspace.repoId).name}: ${workspaceLabel(workspace)}`,
+        patch: await branchPatch(ctx.git, workspace.path, workspace.baseBranch),
+      })),
+    );
+    return parts.filter(({ patch }) => patch.trim());
+  }
+
+  function missionRevision(parts: { workspaceId: string; patch: string }[]) {
+    return parts
+      .map(
+        ({ workspaceId, patch }) => `${workspaceId}:${patchSignature(patch)}`,
+      )
+      .join(' ');
+  }
+
+  async function missionSubject(missionId: string): Promise<Subject> {
+    const mission = missionOf(missionId);
+    const parts = await missionPatches(mission);
+    return {
+      title: mission.title,
+      url: null,
+      author: null,
+      revision: missionRevision(parts),
+      patch: missionPatch(parts),
+      layers: [],
+      parts: parts.map(({ workspaceId, repoId, title }) => ({
+        workspaceId,
+        repoId,
+        title,
+      })),
+    };
+  }
+
   function subject(target: ExplainerTarget): Promise<Subject> {
-    return target.kind === 'pr'
-      ? prSubject(target.repoId, target.number)
-      : workspaceSubject(target.workspaceId);
+    switch (target.kind) {
+      case 'pr':
+        return prSubject(target.repoId, target.number);
+      case 'workspace':
+        return workspaceSubject(target.workspaceId);
+      case 'mission':
+        return missionSubject(target.missionId);
+    }
   }
 
   async function latestRevision(
@@ -413,6 +491,10 @@ export function createExplainers(
     try {
       if (target.kind === 'workspace')
         return (await workspaceLayers(target.workspaceId)).revision;
+      if (target.kind === 'mission')
+        return missionRevision(
+          await missionPatches(missionOf(target.missionId)),
+        );
       const layers = await prLayers(target.repoId, target.number);
       return layers.map((layer) => layer.headRefOid).join(' ');
     } catch {
@@ -433,7 +515,7 @@ export function createExplainers(
   }
 
   function existing(target: ExplainerTarget, revision: string): Located | null {
-    if (target.kind !== 'pr') return null;
+    if (target.kind === 'workspace') return null;
     const ask = ctx.store.state.askChats.find(
       ({ session }) =>
         session.explainer?.status !== 'failed' &&
@@ -448,7 +530,11 @@ export function createExplainers(
       ctx.workspace(target.workspaceId).sessions.push(session);
       return { session, askChatId: null };
     }
-    const ask = host.addAskChat([target.repoId], session);
+    const repoIds =
+      target.kind === 'mission'
+        ? missionOf(target.missionId).repoIds
+        : [target.repoId];
+    const ask = host.addAskChat(repoIds, session);
     return { session, askChatId: ask.id };
   }
 
@@ -459,6 +545,7 @@ export function createExplainers(
       url: found.url,
       author: found.author,
       stack: stackOf(found.layers),
+      parts: found.parts,
       revision: found.revision,
       status: 'writing',
     };

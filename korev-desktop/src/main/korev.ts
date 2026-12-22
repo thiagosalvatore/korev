@@ -56,7 +56,7 @@ import {
   workspaceLabel,
   type MovedOrder,
 } from '../shared/workspaces';
-import { isQuestion } from '../shared/missions';
+import { findMission, isQuestion, missions } from '../shared/missions';
 import { startAgentServer, USER_CLI_SESSION } from './agent-server';
 import { claudeModels, detectAgents, reconcileDefaultModels } from './agents';
 import type { Dictation } from './dictation';
@@ -588,6 +588,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     isRunning: (sessionId) => chats.isRunning(sessionId),
     findSession,
     addAskChat,
+    findMission: (missionId) =>
+      findMission(missions(snapshot()), missionId) ?? null,
   });
   const automations = createAutomations(ctx, {
     send: (sessionId, options) => chats.send(sessionId, options),

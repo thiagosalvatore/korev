@@ -392,11 +392,19 @@ export async function hasUnpushedCommits(
   if (!(await branchExists(git, repo, branch))) return false;
   const remoteBranch = `refs/remotes/origin/${branch}`;
   const everOnRemote = await git.tryRun(repo, [
-    ...['reflog', 'show', '--format=%H', remoteBranch],
+    'reflog',
+    'show',
+    '--format=%H',
+    remoteBranch,
   ]);
   const found = await git.run(repo, [
-    ...['rev-list', '-1', '--ignore-missing', `refs/heads/${branch}`],
-    ...['--not', commitOnGithub, remoteBranch],
+    'rev-list',
+    '-1',
+    '--ignore-missing',
+    `refs/heads/${branch}`,
+    '--not',
+    commitOnGithub,
+    remoteBranch,
     ...(everOnRemote ?? '').split('\n').filter(Boolean),
   ]);
   return Boolean(found.trim());

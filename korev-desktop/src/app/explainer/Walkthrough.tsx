@@ -161,7 +161,7 @@ function isTyping(target: EventTarget | null): boolean {
   return TYPING_TARGETS.has(target.tagName) || target.isContentEditable;
 }
 
-function useArrowKeys(onStep: (step: number) => void) {
+export function useArrowKeys(onStep: (step: number) => void) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
