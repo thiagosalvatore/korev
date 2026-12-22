@@ -70,6 +70,11 @@ export interface KorevApi {
     target: RepoSettingsTarget,
   ): Promise<Result>;
   convertKorevJson(repoId: string): Promise<Result>;
+  answerCommands(
+    repoId: string,
+    commandIds: string[],
+    allow: boolean,
+  ): Promise<void>;
   openRepoSettingsFile(repoId: string, layer: RepoLayer): Promise<void>;
   toggleSpotlight(workspaceId: string): Promise<Result>;
   createFolder(name: string): Promise<RepoFolder>;
@@ -348,6 +353,7 @@ export const REMOTE_METHODS = [
   'answerQuestion',
   'resolveGate',
   'startScript',
+  'answerCommands',
   'stopScript',
   'scriptOutput',
 ] as const satisfies readonly (keyof KorevApi)[];

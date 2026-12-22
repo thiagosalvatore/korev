@@ -964,6 +964,7 @@ export function createDemoConnection(): Connection {
       events.emit('terminal-output', { ref, data: DEMO_RUN_OUTPUT });
       return ok();
     },
+    answerCommands: async () => undefined,
     async stopScript(workspaceId, kind) {
       const ref = `${workspaceId}:${kind}`;
       setState({

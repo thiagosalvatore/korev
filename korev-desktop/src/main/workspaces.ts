@@ -19,7 +19,14 @@ import {
   type Workspace,
   type WorkspaceSource,
 } from '../shared/model';
-import { requireApproved } from './command-approval';
+import {
+  approvedEnvironment,
+  askToRun,
+  cancelApprovals,
+  NOT_ALLOWED,
+  requireApproved,
+  runScriptText,
+} from './command-approval';
 import { errorMessage, terminalRef, type Context } from './context';
 import { planBlock } from '../shared/message';
 import { workspaceLabel, WORKTREE_FAILED } from '../shared/workspaces';
@@ -93,6 +100,8 @@ const QUICK_MODEL_ARGS = [
 const TEXT_REPLY_ARGS = ['--output-format', 'text', '--system-prompt'];
 const NEW_SOURCE: WorkspaceSource = { kind: 'new', baseBranch: null };
 const POOL_DIR = '.pool';
+const SETUP_NOT_ALLOWED = 'Setup did not run: you did not allow it';
+const ARCHIVE_CANCELLED = 'Korev closed before the workspace was archived';
 
 export type SendTask = (
   sessionId: string,
@@ -185,11 +194,16 @@ export async function scriptEnv(
   ctx: Context,
   repo: Repo,
   workspace: Workspace,
+  sessionId?: string,
 ): Promise<NodeJS.ProcessEnv> {
   const config = await repoConfig(ctx, repo);
+  const environment = await approvedEnvironment(ctx, repo, config, {
+    workspaceId: workspace.id,
+    sessionId,
+  });
   return {
     ...ctx.deps.env,
-    ...config.environment,
+    ...environment,
     ...workspaceEnv(repo, workspace),
     ...agentSigningEnv(ctx),
   };
@@ -463,6 +477,19 @@ export async function startScript(
     kind === 'setup' ? config.setup : (runScript?.command ?? '')
   ).trim();
   if (!command) return { ok: false, message: `No ${kind} script configured` };
+  const answer = await askToRun(
+    ctx,
+    repo,
+    runScript ? runScriptText(runScript) : command,
+    { workspaceId: workspace.id },
+  );
+  if (answer !== 'allowed') {
+    if (kind === 'setup' && answer === 'declined') {
+      ctx.runtime(workspace.id).setupError = SETUP_NOT_ALLOWED;
+      ctx.emitState();
+    }
+    return { ok: false, message: NOT_ALLOWED };
+  }
   if (kind === 'run' && config.runMode === 'nonconcurrent') {
     stopOtherRunScripts(ctx, workspace);
   }
@@ -1224,12 +1251,11 @@ export function createLaneWorkspaces(
 async function runArchiveScript(
   ctx: Context,
   workspace: Workspace,
-  config: RepoConfig,
+  command: string,
 ) {
-  if (!config.archive.trim()) return;
   const repo = ctx.repo(workspace.repoId);
   await ctx.deps
-    .run(ctx.deps.shell || DEFAULT_SHELL, ['-lc', config.archive], {
+    .run(ctx.deps.shell || DEFAULT_SHELL, ['-lc', command], {
       cwd: workspace.path,
       env: await scriptEnv(ctx, repo, workspace),
       timeoutMs: ARCHIVE_SCRIPT_TIMEOUT_MS,
@@ -1368,6 +1394,17 @@ export async function archiveWorkspace(
   ctx.setStatus(workspace.id, 'archiving');
   ctx.emitState();
   const config = await workspaceConfig(ctx, workspace);
+  const script = config.archive.trim();
+  const answer = script
+    ? await askToRun(ctx, ctx.repo(workspace.repoId), script, {
+        workspaceId: workspace.id,
+      })
+    : 'declined';
+  if (answer === 'cancelled') {
+    ctx.setStatus(workspace.id, status, message);
+    ctx.emitState();
+    return { ok: false, message: ARCHIVE_CANCELLED };
+  }
   const deleteBranches = config.deleteBranchOnArchive;
   const strays = await removeStrayWorktrees(ctx, workspace, deleteBranches);
   if (!strays.ok) {
@@ -1377,8 +1414,9 @@ export async function archiveWorkspace(
   }
   reportKeptWorktrees(ctx, strays.value);
   stopSessions(workspace);
+  cancelApprovals(ctx, workspace.id);
   ctx.terminals.closeMatching(`${workspace.id}:`);
-  await runArchiveScript(ctx, workspace, config);
+  if (answer === 'allowed') await runArchiveScript(ctx, workspace, script);
   const repo = ctx.repo(workspace.repoId);
   workspace.archiveSnapshot = await createCheckpoint(
     ctx.git,

@@ -339,6 +339,12 @@ test('runs a workspace unattended through the check and review to a draft PR', a
 
     await window.getByRole('textbox', { name: 'Message' }).fill('write-v2');
     await window.getByRole('textbox', { name: 'Message' }).press('Enter');
+    const approval = window.getByRole('dialog', { name: /run commands/ });
+    await expect(
+      approval.getByText('grep -q fixed agent-note.txt'),
+    ).toBeVisible();
+    await snap(window, '30b-approve-commands');
+    await approval.getByRole('button', { name: 'Allow and run' }).click();
     await expect
       .poll(async () => (await appState(window)).workspaces[0].workflow?.reason)
       .toMatchObject({

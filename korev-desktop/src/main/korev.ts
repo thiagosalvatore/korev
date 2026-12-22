@@ -73,6 +73,16 @@ import {
   isSetupToken,
   type SecretBox,
 } from './claude-accounts';
+import {
+  answerCommands,
+  approveExistingCommands,
+  approveWhatYouSave,
+  askAgain,
+  closeApprovals,
+  createApprovals,
+  forgetApprovals,
+  pendingApprovals,
+} from './command-approval';
 import { enableCommitSigning, signingKey } from './commit-signing';
 import { createExplainers } from './explainers';
 import { readConductorRepos, readConductorSettings } from './conductor-import';
@@ -447,6 +457,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     }),
     runningSessions: new Set(),
     creationRetries: new Map(),
+    approvals: createApprovals(),
     planLimits: {},
     agentModels: (agent, claudeAccount) =>
       accountModels({ agents, claudeAccountModels }, agent, claudeAccount),
@@ -492,6 +503,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return found;
     },
   };
+  await approveExistingCommands(ctx);
   const unattendedQueue = createUnattendedQueue(ctx, {
     createWorkspaces: (repoIds, task, source) =>
       createWorkspaces(ctx, repoIds, task, chats.send, null, source),
@@ -627,6 +639,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       ),
       runningSessions: [...ctx.runningSessions],
       waitingSessions: chats.waitingSessions(),
+      commandApprovals: pendingApprovals(ctx),
       runningTerminals: ctx.terminals.running(),
       planLimits: ctx.planLimits,
       spotlights: spotlight.active(),
@@ -1707,6 +1720,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       }
       await removeRepoFromAskChats(ctx.repo(repoId));
       state.repos = state.repos.filter((repo) => repo.id !== repoId);
+      forgetApprovals(ctx, repoId);
       state.workspaceFolders = state.workspaceFolders.filter(
         (folder) => folder.repoId !== repoId,
       );
@@ -1722,12 +1736,17 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     async saveRepoSettings(repoId, patch, target) {
       const repo = ctx.repo(repoId);
-      if (target === 'file') return saveRepoFile(repo.path, patch);
+      if (target === 'file')
+        return approveWhatYouSave(ctx, repo, () =>
+          saveRepoFile(repo.path, patch),
+        );
       applyRepoSettings(repo, patch);
       store.save();
       ctx.emitState();
       return ok(undefined);
     },
+    answerCommands: async (repoId, commandIds, allow) =>
+      answerCommands(ctx, repoId, commandIds, allow),
     convertKorevJson: (repoId) => convertKorevJson(ctx.repo(repoId).path),
     async openRepoSettingsFile(repoId, layer) {
       const file = repoSettingsFile(ctx.repo(repoId).path, layer);
@@ -2297,8 +2316,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       }
       return ok(ctx.terminals.attach(ref, size) ?? '');
     },
-    startScript: (workspaceId, kind, scriptId) =>
-      startScript(ctx, workspacePath(workspaceId), kind, scriptId ?? null),
+    startScript: async (workspaceId, kind, scriptId) => {
+      const workspace = workspacePath(workspaceId);
+      askAgain(ctx, workspace.repoId);
+      return startScript(ctx, workspace, kind, scriptId ?? null);
+    },
     async stopScript(workspaceId, kind) {
       if (!isScriptKind(kind)) return;
       ctx.terminals.close(terminalRef(workspaceId, kind));
@@ -2344,6 +2366,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       startsQueuedTasks = false;
       clearInterval(prWatch);
       clearInterval(automationWatch);
+      closeApprovals(ctx);
       await spotlight.disableAll();
       await ctx.settled();
       await chats.shutdown();

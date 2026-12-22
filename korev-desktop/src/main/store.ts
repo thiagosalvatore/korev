@@ -19,6 +19,7 @@ import {
 } from '../shared/model';
 import type { ExplainerContent } from '../shared/explainer';
 import { ALL_DAYS } from '../shared/schedule';
+import type { ApprovedCommands } from './command-approval';
 import type { FileSystem } from './file-system';
 import {
   allowedSettings,
@@ -50,6 +51,7 @@ export interface PersistedState {
   automations: Automation[];
   unattendedQueue: UnattendedTask[];
   settings: Settings;
+  approvedCommands?: Record<string, ApprovedCommands>;
 }
 
 type AutomationBeforeSchedules = Automation & { intervalMinutes?: number };
@@ -200,6 +202,7 @@ function sanitize(raw: unknown, home: string): PersistedState {
       ? value.unattendedQueue
       : [],
     settings,
+    approvedCommands: value.approvedCommands,
   };
 }
 

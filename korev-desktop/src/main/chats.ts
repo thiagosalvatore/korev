@@ -56,6 +56,7 @@ import {
   automationScratchPath,
   prepareAskWorktree,
 } from './ask-worktrees';
+import { cancelApprovals } from './command-approval';
 import { isSigningFailure, SIGNING_NUDGE } from './commit-signing';
 import { errorMessage, NotFoundError, type Context } from './context';
 import {
@@ -693,7 +694,10 @@ export function createChats(
       .map((other) => ({ repo: ctx.repo(other.repoId), workspace: other }));
   }
 
-  async function turnTarget(owner: Owner): Promise<TurnTarget> {
+  async function turnTarget(
+    owner: Owner,
+    sessionId: string,
+  ): Promise<TurnTarget> {
     if (owner.kind === 'ask') return askTarget(owner.ask);
     const { workspace } = owner;
     const repo = ctx.repo(workspace.repoId);
@@ -706,7 +710,7 @@ export function createChats(
     );
     return {
       cwd: workspace.path,
-      env: await scriptEnv(ctx, repo, workspace),
+      env: await scriptEnv(ctx, repo, workspace, sessionId),
       systemPrompt: systemPrompt(
         repo,
         workspace,
@@ -845,7 +849,7 @@ export function createChats(
         text,
       });
     try {
-      const target = await turnTarget(turn.owner);
+      const target = await turnTarget(turn.owner, session.id);
       const unattended =
         turn.owner.kind === 'workspace' &&
         Boolean(turn.owner.workspace.unattended);
@@ -1290,6 +1294,7 @@ export function createChats(
     const turn = turns.get(sessionId);
     if (!turn) return;
     turn.stopRequested = true;
+    cancelApprovals(ctx, sessionId);
     turn.process?.stop();
   }
 
