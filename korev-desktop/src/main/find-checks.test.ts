@@ -289,4 +289,17 @@ jobs:
       ['npm test', false],
     ]);
   });
+
+  it('follows a call into another folder, but not a script that has the same name', async () => {
+    const goLive = { go: 'kubectl apply' };
+    await writeScripts({ test: 'cd web && npm run go', lint: 'oxlint go' });
+    await writeScripts(goLive, 'web');
+    await write(
+      '.github/workflows/ci.yml',
+      'jobs: { a: { steps: [{ run: npm ci, working-directory: web }] } }',
+    );
+    const found = await findChecks(repo);
+    expect(commands(found)).toEqual(['npm run lint']);
+    expect(found.leftOut).toEqual(['npm test', 'cd web && npm run go']);
+  });
 });

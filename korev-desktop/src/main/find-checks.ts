@@ -20,6 +20,8 @@ const PACKAGE_RUNNERS: [lockfile: string, runner: string][] = [
 ];
 const RUNNER = /^(npm|pnpm|yarn|bun)\b/;
 const OTHER_FOLDER = /\s(?:-C|-w|-F|--(?:workspaces?|prefix|filter|cwd|dir))\b/;
+const LEAVES_FOLDER =
+  /\b(?:cd|turbo|nx|lerna)\b|\s-(?:C|w|F|r)\b|\s--(?:recursive|workspaces?|prefix|filter|cwd|dir)\b/;
 const SIMPLE_CD = /^cd (?:"([^"$`\\]+)"|'([^']+)'|([\w./@%+-]+))$/;
 const ANY_CD = /^\(?\s*(?:cd|pushd|popd)\b/;
 const NAME_PATTERN = /^(?:npm:)?([^*]*[*].*)$/;
@@ -51,6 +53,7 @@ const CHECK_TOOL =
   /^(?:(?:npx|bunx|pnpm exec|uv run|poetry run|bundle exec|python3? -m) )?((?:tsc|eslint|biome|oxlint|prettier|vitest|jest|playwright|cypress|pytest|mypy|ruff|pyright|tox|rspec|rubocop|phpunit|phpstan|golangci-lint|shellcheck|swiftlint)|(?:cargo|go|dotnet|swift|mix|mvn|(?:\.\/)?gradlew|xcodebuild) (?:test|check|clippy|fmt|vet|verify|lint))(?= |$)/;
 
 interface Task {
+  dir: string;
   name: string;
   body: string;
 }
@@ -114,9 +117,9 @@ function parseSafely(parse: (text: string) => unknown, text: string): unknown {
   }
 }
 
-function stringsOf(value: unknown): Task[] {
+function scriptTasks(dir: string, value: unknown): Task[] {
   return Object.entries(table(value)).flatMap(([name, body]) =>
-    typeof body === 'string' ? [{ name, body }] : [],
+    typeof body === 'string' ? [{ dir, name, body }] : [],
   );
 }
 
@@ -148,7 +151,7 @@ async function packageScripts(
   return {
     file,
     dir,
-    tasks: stringsOf(table(manifest).scripts).filter(
+    tasks: scriptTasks(dir, table(manifest).scripts).filter(
       ({ body }) => !body.includes(NO_TESTS),
     ),
     command: (name) =>
@@ -156,7 +159,7 @@ async function packageScripts(
   };
 }
 
-function makeTasks(text: string): Task[] {
+function makeTasks(dir: string, text: string): Task[] {
   const bodies = new Map<string, string>();
   const add = (names: string[], body: string) => {
     for (const name of names)
@@ -173,7 +176,7 @@ function makeTasks(text: string): Task[] {
     current = target[1].split(/ +/);
     add(current, target[2]);
   }
-  return [...bodies].map(([name, body]) => ({ name, body }));
+  return [...bodies].map(([name, body]) => ({ dir, name, body }));
 }
 
 async function makeTargets(
@@ -187,7 +190,7 @@ async function makeTargets(
     return {
       file,
       dir,
-      tasks: makeTasks(text),
+      tasks: makeTasks(dir, text),
       command: (target) => `make ${target}`,
     };
   }
@@ -309,8 +312,13 @@ function everythingItRuns(task: Task, tasks: Task[]): string {
     seen.add(next);
     const isCalled = namesCalled(next.body);
     const hooks = [`pre${next.name}`, `post${next.name}`];
+    const leavesFolder = LEAVES_FOLDER.test(next.body);
     queue.push(
-      ...tasks.filter(({ name }) => isCalled(name) || hooks.includes(name)),
+      ...tasks.filter(
+        ({ name, dir }) =>
+          (dir === next.dir && (isCalled(name) || hooks.includes(name))) ||
+          (leavesFolder && isCalled(name)),
+      ),
     );
   }
   return [...seen].map(({ name, body }) => `${name}\n${body}`).join('\n');
