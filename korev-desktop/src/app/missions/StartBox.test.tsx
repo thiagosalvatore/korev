@@ -271,6 +271,6 @@ describe('StartBox', () => {
     });
     send('Add a note');
     await screen.findByText('Could not send: The disk is full');
-    expect(message().value).toBe('Add a note');
+    await waitFor(() => expect(message().value).toBe('Add a note'));
   });
 });
