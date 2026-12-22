@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { missions } from '../../korev-desktop/src/shared/missions';
 import type { AppState } from '../../korev-desktop/src/shared/model';
 import { demoWorld } from './demoContent';
-import { homeSections, needsYouCount, openTarget } from './home';
+import { homeSections, homeBadgeCount, openTarget, otherChats } from './home';
 
 const NOW = Date.parse('2026-11-22T12:00:00Z');
 
@@ -43,9 +43,26 @@ describe('homeSections', () => {
   });
 });
 
-describe('needsYouCount', () => {
+describe('homeBadgeCount', () => {
   it('counts a mission once, however many things it needs', () => {
-    expect(needsYouCount(demoWorld(NOW).state)).toBe(2);
+    expect(homeBadgeCount(demoWorld(NOW).state)).toBe(2);
+  });
+});
+
+describe('otherChats', () => {
+  it('lists the chats that are not missions, without automation runs', () => {
+    const { state } = demoWorld(NOW);
+    const [question] = state.askChats;
+    const review = {
+      ...question,
+      id: 'review',
+      reviewOf: 'https://github.com/acme/acme-api/pull/87',
+    };
+    const chats = otherChats({
+      ...state,
+      askChats: [...state.askChats, review],
+    });
+    expect(chats.map((ask) => ask.id)).toEqual(['review']);
   });
 });
 

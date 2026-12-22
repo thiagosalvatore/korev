@@ -56,11 +56,7 @@ function Screens() {
           <Stack.Screen name="workspace/[id]" options={{ title: '' }} />
           <Stack.Screen
             name="new"
-            options={{ ...TASK_SHEET, title: 'New workspace' }}
-          />
-          <Stack.Screen
-            name="ask/new"
-            options={{ ...TASK_SHEET, title: 'Ask a question' }}
+            options={{ ...TASK_SHEET, title: 'New mission' }}
           />
           <Stack.Screen
             name="settings"
