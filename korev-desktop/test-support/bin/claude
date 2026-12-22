@@ -117,6 +117,15 @@ case "$message" in
       *'"allow"'*) touch approved.txt ;;
     esac
     ;;
+  *wait-in-background*)
+    until [ -f .context/reply-now ]; do sleep 0.05; done
+    echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"bg-1","task_type":"local_bash"}]}'
+    echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":5,"session_id":"fake-session"}'
+    IFS= read -r steered
+    echo "$steered" > .context/steered
+    echo '{"type":"user","message":{"role":"user","content":"ack"}}'
+    echo '{"type":"system","subtype":"background_tasks_changed","tasks":[]}'
+    ;;
   *withdrawn-approval*)
     echo '{"type":"control_request","request_id":"req-withdrawn","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"touch approved.txt"}}}'
     echo '{"type":"control_cancel_request","request_id":"req-withdrawn"}'

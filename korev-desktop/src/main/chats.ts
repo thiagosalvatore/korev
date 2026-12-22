@@ -117,7 +117,8 @@ const ASK_PLAN_MESSAGE =
 const LANES_ELSEWHERE_NOTE =
   '## Lanes in other workspaces\nThese lanes are built at the same time in other linked workspaces. Do not build them here: ';
 const KOREV_CLI_LINE =
-  'You can coordinate other agents with the korev command (also at $KOREV_CLI): start workers in linked workspaces, message them and get their results back. Run `korev help` to see how.';
+  'You can coordinate other agents with the korev command (also at $KOREV_CLI): start workers in linked workspaces, message them and get their results back. Run `korev help` to see how. After you start workers, end your turn. Their messages reach you only between two commands or when your turn ends, so do not wait for them in a command, and run long commands in the background if you can.';
+const WORKING_EVENTS = new Set(['assistant', 'stream_event', 'user']);
 const STATUSES_KEPT_BY_TURNS = new Set([
   'creating',
   'archiving',
@@ -292,6 +293,16 @@ type Owner =
   | { kind: 'workspace'; workspace: Workspace }
   | { kind: 'ask'; ask: AskChat };
 
+type UserItem = Extract<ChatItem, { kind: 'user' }>;
+
+function isQueued(item: ChatItem): item is UserItem {
+  return item.kind === 'user' && Boolean(item.queued);
+}
+
+function isMainAgentWorking(event: Record<string, unknown>): boolean {
+  return WORKING_EVENTS.has(String(event.type)) && !event.parent_tool_use_id;
+}
+
 interface ActiveTurn {
   id: string;
   owner: Owner;
@@ -301,6 +312,7 @@ interface ActiveTurn {
   written: number;
   acknowledged: number;
   backgroundTasks: number;
+  onlyWaitsInBackground: boolean;
   permissions: Map<string, ControlRequest>;
   start: Checkpoint | null;
   startedAt: string;
@@ -897,6 +909,7 @@ export function createChats(
     }
     if (isUserMessageAck(event)) turn.acknowledged += 1;
     turn.backgroundTasks = backgroundTaskCount(event) ?? turn.backgroundTasks;
+    if (isMainAgentWorking(event)) turn.onlyWaitsInBackground = false;
     const updates = parser.feed(event);
     for (const item of updates) {
       const scoped = scopedToTurn(item, turn.id);
@@ -907,9 +920,13 @@ export function createChats(
     if (updates.some(isFailedSigning)) nudgeAboutSigning(session, items, turn);
     const allConsumed =
       turn.acknowledged >= turn.written || turn.acknowledged === 0;
-    if (event.type === 'result' && allConsumed && turn.backgroundTasks === 0) {
+    if (event.type !== 'result' || !allConsumed) return updates.length;
+    if (turn.backgroundTasks === 0) {
       turn.isFinishing = true;
       turn.process?.closeInput();
+    } else {
+      turn.onlyWaitsInBackground = true;
+      steerQueued(session.id, items, turn);
     }
     return updates.length;
   }
@@ -1059,9 +1076,7 @@ export function createChats(
 
   async function sendQueued(sessionId: string, options: SendOptions) {
     const items = await transcript(sessionId);
-    const queued = items.flatMap((item) =>
-      item.kind === 'user' && item.queued ? [item] : [],
-    );
+    const queued = items.filter(isQueued);
     if (!queued.length || !canStartTurn(sessionId)) return;
     const { owner } = locate(sessionId);
     const start =
@@ -1136,6 +1151,7 @@ export function createChats(
       written: 0,
       acknowledged: 0,
       backgroundTasks: 0,
+      onlyWaitsInBackground: false,
       permissions: new Map(),
       start,
       startedAt: ctx.deps.now().toISOString(),
@@ -1164,17 +1180,28 @@ export function createChats(
       return false;
     process.write(claudeUserMessage(message.text));
     turn.written += 1;
+    turn.onlyWaitsInBackground = false;
     upsert(sessionId, items, userItem(message.text, message.fromKorev));
     return true;
   }
 
-  function queuesUserMessage(options: SendOptions) {
-    return !options.fromKorev && ctx.store.state.settings.queueWhileRunning;
+  function steerQueued(sessionId: string, items: ChatItem[], turn: ActiveTurn) {
+    if (turn.stopRequested || isHeld(sessionId)) return;
+    for (const item of items.filter(isQueued))
+      if (steer(sessionId, items, turn, item))
+        removeItem(sessionId, items, item);
+  }
+
+  function queuesUserMessage(options: SendOptions, turn: ActiveTurn) {
+    return (
+      !options.fromKorev &&
+      !turn.onlyWaitsInBackground &&
+      ctx.store.state.settings.queueWhileRunning
+    );
   }
 
   function findQueued(items: ChatItem[], itemId: string) {
-    const item = items.find((entry) => entry.id === itemId);
-    return item?.kind === 'user' && item.queued ? item : null;
+    return items.filter(isQueued).find((item) => item.id === itemId) ?? null;
   }
 
   function removeItem(sessionId: string, items: ChatItem[], item: ChatItem) {
@@ -1249,6 +1276,19 @@ export function createChats(
     );
   }
 
+  function answerWaitingRequest(
+    sessionId: string,
+    items: ChatItem[],
+    options: SendOptions,
+  ): Result | null {
+    const planId = waitingRequestId(sessionId, PLAN_TOOL);
+    if (planId) return sendPlanFeedback(sessionId, items, planId, options.text);
+    const questionId = waitingRequestId(sessionId, QUESTION_TOOL);
+    return questionId
+      ? replyToQuestion(sessionId, items, questionId, options)
+      : null;
+  }
+
   function answerWithMessage(
     sessionId: string,
     items: ChatItem[],
@@ -1268,10 +1308,7 @@ export function createChats(
     });
   }
 
-  function userItem(
-    text: string,
-    fromKorev = false,
-  ): Extract<ChatItem, { kind: 'user' }> {
+  function userItem(text: string, fromKorev = false): UserItem {
     return {
       id: ctx.deps.newId(),
       kind: 'user',
@@ -1317,16 +1354,14 @@ export function createChats(
     const items = await transcript(sessionId);
     const active = turns.get(sessionId);
     if (active) {
-      const planId = waitingRequestId(sessionId, PLAN_TOOL);
-      if (planId)
-        return sendPlanFeedback(sessionId, items, planId, options.text);
-      const questionId = waitingRequestId(sessionId, QUESTION_TOOL);
-      if (questionId)
-        return replyToQuestion(sessionId, items, questionId, options);
+      const answered = options.fromKorev
+        ? null
+        : answerWaitingRequest(sessionId, items, options);
+      if (answered) return answered;
       if (!options.fromKorev) loop.userSent(sessionId);
       if (
         active.stopRequested ||
-        queuesUserMessage(options) ||
+        queuesUserMessage(options, active) ||
         !steer(sessionId, items, active, options)
       )
         queue(sessionId, items, options);

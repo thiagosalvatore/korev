@@ -4697,6 +4697,52 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await queuedMessages(session.id)).toEqual([]);
   });
 
+  async function waitInBackground() {
+    const workspace = await createWorkspace();
+    const [session] = workspace.sessions;
+    const context = path.join(workspace.path, '.context');
+    await mkdir(context, { recursive: true });
+    await korev.api.send(session.id, task('wait-in-background'));
+    await waitFor(async () => existsSync(path.join(context, 'claude-args')));
+    return {
+      session,
+      steered: path.join(context, 'steered'),
+      reply: () => writeFile(path.join(context, 'reply-now'), ''),
+    };
+  }
+
+  it('sends a queued message once the agent only waits for a background task', async () => {
+    const { session, steered, reply } = await waitInBackground();
+    await korev.api.send(session.id, task('Also add tests'));
+    expect(await queuedMessages(session.id)).toHaveLength(1);
+
+    await reply();
+
+    await waitFor(async () => existsSync(steered));
+    expect(await readFile(steered, 'utf8')).toContain('Also add tests');
+    expect(await queuedMessages(session.id)).toEqual([]);
+    expect(
+      (await userMessages(session.id)).filter(
+        (text) => text === 'Also add tests',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('does not queue a message while the agent only waits for a background task', async () => {
+    const { session, steered, reply } = await waitInBackground();
+    await reply();
+    await waitFor(async () =>
+      (await korev.api.transcript(session.id)).some(
+        (item) => item.kind === 'result',
+      ),
+    );
+
+    await korev.api.send(session.id, task('Also add tests'));
+
+    await waitFor(async () => existsSync(steered));
+    expect(await readFile(steered, 'utf8')).toContain('Also add tests');
+  });
+
   it('removes a queued message', async () => {
     const { session } = await holdTurn();
     await korev.api.send(session.id, task('Also add tests'));
@@ -4766,6 +4812,26 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(written).toContain('"Which database?":"Postgres"');
     expect(written).toContain('"Which tests?":"Only smoke tests"');
     expect(await userMessages(session.id)).toContain('Only smoke tests');
+  });
+
+  it('keeps a question open for the user when another agent sends a message', async () => {
+    const workspace = await createWorkspace();
+    const [session] = workspace.sessions;
+    const question = async () =>
+      (await korev.api.transcript(session.id)).find(
+        (item) => item.kind === 'permission',
+      );
+    await korev.api.send(session.id, task('ask-two-questions'));
+    await waitFor(async () => Boolean(await question()));
+
+    await korev.api.send(session.id, {
+      ...task('The worker is done'),
+      fromKorev: true,
+    });
+
+    expect(await question()).toMatchObject({ status: 'pending' });
+    expect(await userMessages(session.id)).toContain('The worker is done');
+    await korev.api.stop(session.id);
   });
 
   it('answers a waiting question with the picks alone when the message is empty', async () => {
