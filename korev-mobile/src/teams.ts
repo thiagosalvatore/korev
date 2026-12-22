@@ -1,8 +1,10 @@
 import type { Settings } from '../../korev-desktop/src/shared/model';
 import {
   AUTO_TEAM_ID,
+  loadout,
   teamFor,
   teamsFor,
+  type TeamAgent,
   type TeamEntry,
 } from '../../korev-desktop/src/shared/teams';
 
@@ -24,4 +26,14 @@ export function pickedTeam(
       .map((id) => teamFor(teams, id, repoIds))
       .find((entry) => entry?.team) ?? undefined
   );
+}
+
+export function leadChoice(settings: Settings, lead?: TeamAgent) {
+  const defaultLead = {
+    agent: settings.defaultAgent,
+    model: '',
+    effort: '',
+    prompt: '',
+  };
+  return loadout(lead ?? defaultLead, settings);
 }
