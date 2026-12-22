@@ -102,6 +102,7 @@ describe('remote server', () => {
     'renameWorkspaceFolder',
     'deleteWorkspaceFolder',
     'moveWorkspace',
+    'moveMission',
     'startFromAsk',
   ])('lets the phone call %s', async (method) => {
     const handler = vi.fn(() => ({ ok: true }));

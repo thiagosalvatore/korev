@@ -16,6 +16,7 @@ import type {
   WorkspaceSource,
 } from '../shared/model';
 import { formatComments } from '../shared/comments';
+import { explainedWorkspaceIds } from '../shared/explainer';
 import { linkRepoId, type NewWorkspaceLink } from '../shared/korev-link';
 import type { Mission } from '../shared/missions';
 import { supportsClaudeShip } from '../shared/model';
@@ -27,7 +28,7 @@ import {
   workspaceLabel,
 } from '../shared/workspaces';
 import { api } from './bridge';
-import { saveDraft } from './chat/Composer';
+import { loadDraft, saveDraft } from './chat/Composer';
 import {
   focusedGridPane,
   freeTab,
@@ -94,6 +95,19 @@ function showChat(state: AppState, workspaceId: string, sessionId: string) {
   setUi({ missionPane: 'chat' });
 }
 
+export function openFoundChat(
+  state: AppState,
+  workspace: Workspace,
+  sessionId: string,
+) {
+  openMissionPage({
+    kind: 'mission',
+    id: workspace.id,
+    focus: workspace.archivedAt !== null,
+  });
+  showChat(state, workspace.id, sessionId);
+}
+
 export function toggleHandsFree() {
   setUi((ui) => ({ handsFree: !ui.handsFree }));
 }
@@ -112,9 +126,18 @@ export function openNewWorkspace(repoId: string | null, unattended = false) {
   void api.focusWorkspaces([]);
 }
 
+function addToDraft(text: string) {
+  const draft = loadDraft(NEW_WORKSPACE_DRAFT_KEY).trimEnd();
+  saveDraft(NEW_WORKSPACE_DRAFT_KEY, draft ? `${draft}\n\n${text}` : text);
+}
+
 let linksOpened = 0;
 
 export function openNewWorkspaceLink(state: AppState, link: NewWorkspaceLink) {
+  if (getUi().newUi) {
+    if (link.prompt) addToDraft(link.prompt);
+    return openNewWorkspace(linkRepoId(state.repos, link.repo));
+  }
   if (link.prompt) saveDraft(NEW_WORKSPACE_DRAFT_KEY, link.prompt);
   linksOpened += 1;
   setUi({
@@ -171,6 +194,11 @@ function isAskOpen(askChatId: string): boolean {
 export async function deleteAsk(ask: AskChat) {
   await api.deleteAskChat(ask.id);
   if (isAskOpen(ask.id)) openAsk(null, ask.repoIds);
+}
+
+export async function archiveQuestion(ask: AskChat) {
+  await api.archiveAskChat(ask.id);
+  toast(`Archived ${ask.session.title}`);
 }
 
 export async function restoreAsk(ask: AskChat) {
@@ -520,12 +548,29 @@ function showExplanationIn(review: AskChat) {
   openAsk(review.id);
 }
 
+export function openExplainerChat(ask: AskChat) {
+  updateExplainerUi(ask.session.id, () => ({ mode: 'chat' }));
+  openAsk(ask.id);
+}
+
 export function openExplanation(state: AppState, sessionId: string) {
   const explainerChat = state.askChats.find(
     (entry) => entry.session.id === sessionId,
   );
   const review = explainerChat && reviewExplainedBy(state, explainerChat);
   if (review) return showExplanationIn(review);
+  const explained = explainerChat?.session.explainer;
+  const reviewed =
+    explained &&
+    explainedWorkspaceIds(explained).find((id) =>
+      state.workspaces.some((ws) => ws.id === id),
+    );
+  if (getUi().newUi && reviewed)
+    return openMissionPage({
+      kind: 'review',
+      id: reviewed,
+      briefingAt: Date.now(),
+    });
   updateExplainerUi(sessionId, () => ({ mode: 'explainer' }));
   const workspace = state.workspaces.find((ws) =>
     ws.sessions.some((session) => session.id === sessionId),

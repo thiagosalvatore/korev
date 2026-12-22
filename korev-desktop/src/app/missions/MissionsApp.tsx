@@ -3,15 +3,15 @@ import { cn } from '../../design-system';
 import { findMission, missions, type Mission } from '../../shared/missions';
 import type { AppState } from '../../shared/model';
 import { api } from '../bridge';
-import { CommandPalette, type PaletteItem } from '../CommandPalette';
+import { CommandPalette } from '../CommandPalette';
+import { NowPlaying } from '../explainer/NowPlaying';
 import { useFocusNowAndOnReturn } from '../hooks';
-import { setUi, useUi } from '../ui-store';
+import { useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
 import { HomePage } from './HomePage';
-import { missionLine } from '../../shared/mission-labels';
 import { MissionGone, MissionPage, QuestionPage } from './MissionPage';
 import { MissionSidebar } from './MissionSidebar';
-import { openMission } from './navigation';
+import { missionPaletteItems } from './palette';
 import { PullRequestsPage } from './PullRequestsPage';
 import { OpenMergeDialog } from './review/MergeDialog';
 import { PullRequestPage } from './review/PullRequestPage';
@@ -19,28 +19,6 @@ import { ReviewPage } from './review/ReviewPage';
 import { ScheduledPage } from './ScheduledPage';
 import { SettingsPage } from './SettingsPage';
 import { workspaceOnScreen } from './shown-workspace';
-
-const LEAVE_NEW_UI: PaletteItem = {
-  id: 'old-ui',
-  label: 'Go back to the current Korev',
-  icon: 'undo-2',
-  section: 'Actions',
-  run: () => setUi({ newUi: false }),
-};
-
-function paletteItems(open: Mission[]): PaletteItem[] {
-  const items = open.map(
-    (mission): PaletteItem => ({
-      id: `mission:${mission.id}`,
-      label: mission.title,
-      detail: missionLine(mission),
-      icon: mission.kind === 'question' ? 'message-square' : 'layers',
-      section: 'Missions',
-      run: () => openMission(mission.id),
-    }),
-  );
-  return [LEAVE_NEW_UI, ...items];
-}
 
 function CurrentPage({ state, all }: { state: AppState; all: Mission[] }) {
   const page = useUi((ui) => ui.missionPage);
@@ -64,7 +42,13 @@ function CurrentPage({ state, all }: { state: AppState; all: Mission[] }) {
     case 'review': {
       const mission = findMission(all, page.id);
       if (!mission) return <MissionGone />;
-      return <ReviewPage key={mission.id} state={state} mission={mission} />;
+      return (
+        <ReviewPage
+          key={`${mission.id}:${page.briefingAt}`}
+          state={state}
+          mission={mission}
+        />
+      );
     }
     case 'pull-request':
       return (
@@ -121,6 +105,15 @@ function useFilesWorkspaceId(state: AppState): string | null {
   return workspace && !workspace.archivedAt ? workspace.id : null;
 }
 
+function usePaletteItems(state: AppState, all: Mission[]) {
+  const isOpen = useUi((ui) => ui.palette === 'all');
+  const route = useUi((ui) => ui.missionPage);
+  return useMemo(
+    () => (isOpen ? missionPaletteItems(state, all, route) : []),
+    [isOpen, state, all, route],
+  );
+}
+
 export function MissionsApp({ state }: { state: AppState }) {
   const sidebar = useUi(
     (ui) => ui.sidebar && ui.missionPage.kind !== 'settings',
@@ -130,12 +123,18 @@ export function MissionsApp({ state }: { state: AppState }) {
     () => all.filter((mission) => mission.status !== 'archived'),
     [all],
   );
-  const items = useMemo(() => paletteItems(open), [open]);
+  const items = usePaletteItems(state, all);
   const filesWorkspaceId = useFilesWorkspaceId(state);
   useFocusOnOpenMission(state, all);
   return (
     <div className="flex h-screen overflow-hidden bg-frame text-fg-1">
-      {sidebar ? <MissionSidebar missions={open} repos={state.repos} /> : null}
+      {sidebar ? (
+        <MissionSidebar state={state} missions={open}>
+          <NowPlaying state={state} placement="sidebar" />
+        </MissionSidebar>
+      ) : (
+        <NowPlaying state={state} placement="floating" />
+      )}
       <main
         className={cn(
           'my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-app ring-1 ring-border-1',

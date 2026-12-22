@@ -146,8 +146,10 @@ test('answers from Home, and shows what runs and what is new', async () => {
     await snapEverySize(window, '55-home-finished');
 
     await expect(missions.getByText('Your questions')).toBeVisible();
-    await missions.getByRole('button', { name: /Answered/ }).click();
-    await expect(missions.getByText('Your questions')).toBeHidden();
+    await missions.getByRole('button', { name: /New answer/ }).click();
+    await expect(
+      missions.getByRole('button', { name: /Answered/ }),
+    ).toBeVisible();
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });
@@ -230,6 +232,71 @@ test('shows every mission on a board and in a list', async () => {
     await expect(window.getByRole('tab', { name: 'Board' })).toBeHidden();
   } finally {
     await stopAgents(window);
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('moves a mission to a folder, and finds chats, pages and links in Home', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    const message = window.getByRole('textbox', { name: 'Message' });
+    const missions = window.getByRole('navigation', { name: 'Missions' });
+    const [{ id: repoId }] = (await appState(window)).repos;
+    for (let index = 0; index < 7; index += 1)
+      await callKorev(window, 'createWorkspaces', [repoId], null);
+    await window.getByRole('tab', { name: 'Ask' }).click();
+    await message.fill('Where is the README?');
+    await message.press('Enter');
+    await waitForAgentsToFinish(window);
+    await expect(missions.getByRole('button')).toHaveCount(7);
+    await missions.getByRole('button', { name: 'Show 2 more' }).click();
+    await expect(missions.getByRole('button')).toHaveCount(9);
+    await missions.getByRole('button', { name: 'Show fewer' }).click();
+
+    await window.getByRole('button', { name: 'Move to a folder' }).click();
+    await window.getByRole('menuitem', { name: 'New folder…' }).click();
+    await window.getByRole('textbox', { name: 'Name' }).fill('Launch');
+    await window.getByRole('button', { name: 'Create' }).click();
+    await window.getByRole('button', { name: 'Folder: Launch' }).click();
+    await expect(
+      window.getByRole('menuitem', { name: 'Delete this folder' }),
+    ).toBeVisible();
+    await snapEverySize(window, '59-mission-folder');
+    await window.keyboard.press('Escape');
+    await window.getByRole('button', { name: 'All missions' }).click();
+    await window.getByRole('tab', { name: 'List' }).click();
+    await window
+      .getByRole('combobox', { name: 'Folder' })
+      .selectOption('Launch');
+    await expect(window.getByText('1 open mission')).toBeVisible();
+
+    await window.getByRole('button', { name: 'Search' }).click();
+    const search = window.getByRole('textbox', { name: 'Search' });
+    await snapEverySize(window, '60-command-menu');
+    await search.fill('readme');
+    await window
+      .getByRole('option', { name: /README/ })
+      .last()
+      .click();
+    await expect(
+      window.getByRole('heading', { name: 'Finding the README' }),
+    ).toBeVisible();
+
+    await window.getByRole('button', { name: 'Home', exact: true }).click();
+    await message.fill('My own words');
+    await app.evaluate(
+      ({ app: electronApp }, link) =>
+        electronApp.emit('open-url', { preventDefault: () => {} }, link),
+      `korev://new-workspace?repo=acme-web&prompt=${encodeURIComponent('Fix the login bug')}`,
+    );
+    await expect(message).toHaveValue('My own words\n\nFix the login bug');
+    await expect(message).toBeFocused();
+  } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });
   }

@@ -1183,7 +1183,10 @@ function addLaneWorkspace(
 }
 
 function laneFolderId(ctx: Context, origin: Workspace): string {
-  if (origin.folderId) return origin.folderId;
+  const current = ctx.store.state.workspaceFolders.find(
+    ({ id }) => id === origin.folderId,
+  );
+  if (current) return current.id;
   const folder = {
     id: ctx.deps.newId(),
     repoId: origin.repoId,

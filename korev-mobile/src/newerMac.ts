@@ -10,6 +10,7 @@ export const workspaceEditsProbe: Probe = (api) => api.renameWorkspace('', '');
 export const archiveAskProbe: Probe = (api) => api.archiveAskChat('');
 export const startFromAskProbe: Probe = (api) => api.startFromAsk('');
 export const archiveMissionProbe: Probe = (api) => api.archiveMission([]);
+export const mergeMissionProbe: Probe = (api) => api.mergeMission('', []);
 
 const probes = new WeakMap<KorevApi, Map<Probe, Promise<boolean>>>();
 

@@ -18,7 +18,8 @@ export type RiskLevel = (typeof RISK_LEVELS)[number];
 
 export type ExplainerTarget =
   | { kind: 'pr'; repoId: string; number: number }
-  | { kind: 'workspace'; workspaceId: string };
+  | { kind: 'workspace'; workspaceId: string }
+  | { kind: 'mission'; missionId: string };
 
 export type ExplainerStatus = 'writing' | 'ready' | 'failed';
 
@@ -28,12 +29,19 @@ export interface StackLayer {
   url: string;
 }
 
+export interface MissionPart {
+  workspaceId: string;
+  repoId: string;
+  title: string;
+}
+
 export interface ExplainerRef {
   target: ExplainerTarget;
   title: string;
   url: string | null;
   author: string | null;
   stack?: StackLayer[];
+  parts?: MissionPart[];
   revision: string;
   status: ExplainerStatus;
   error?: string;
@@ -51,6 +59,7 @@ export interface TourStep {
   why: string;
   changes: CodeChange[];
   pr?: number;
+  part?: number;
 }
 
 export interface LayerSummary {
@@ -63,6 +72,7 @@ export interface Risk {
   title: string;
   explanation: string;
   file?: string;
+  part?: number;
 }
 
 export interface BriefingChapter {
@@ -86,6 +96,12 @@ export interface BriefingTrack {
   file?: string;
 }
 
+export interface RoutineFile {
+  file: string;
+  reason: string;
+  part?: number;
+}
+
 export interface ExplainerContent {
   headline: string;
   summary: string;
@@ -95,7 +111,7 @@ export interface ExplainerContent {
   tour: TourStep[];
   risks: Risk[];
   questions: string[];
-  routine: { file: string; reason: string }[];
+  routine: RoutineFile[];
   glossary: { term: string; meaning: string }[];
   layers?: LayerSummary[];
   briefing?: Briefing;
@@ -105,6 +121,7 @@ export interface Explainer {
   ref: ExplainerRef;
   content: ExplainerContent | null;
   patch: string;
+  writtenAt?: string;
   latestRevision: string | null;
 }
 
@@ -118,6 +135,7 @@ export interface FilePatch {
   deleted: boolean;
   patch: string;
   pr: number | null;
+  part: number | null;
 }
 
 export interface LayerPatch {
@@ -127,6 +145,8 @@ export interface LayerPatch {
 }
 
 type Json = Record<string, unknown>;
+
+const PART_NUMBER = 'the number of a part of the mission';
 
 class ShapeError extends Error {}
 
@@ -176,10 +196,14 @@ function codeChange(value: unknown, at: string): CodeChange {
   return change;
 }
 
-function optionalNumber(value: unknown, at: string): number | undefined {
+function optionalNumber(
+  value: unknown,
+  at: string,
+  what = 'a pull request number',
+): number | undefined {
   if (value === undefined || value === null) return undefined;
   if (Number.isInteger(value)) return value as number;
-  throw new ShapeError(`${at} must be a pull request number`);
+  throw new ShapeError(`${at} must be ${what}`);
 }
 
 function tourStep(value: unknown, at: string): TourStep {
@@ -192,6 +216,8 @@ function tourStep(value: unknown, at: string): TourStep {
   };
   const pr = optionalNumber(entry.pr, `${at}.pr`);
   if (pr !== undefined) step.pr = pr;
+  const part = optionalNumber(entry.part, `${at}.part`, PART_NUMBER);
+  if (part !== undefined) step.part = part;
   return step;
 }
 
@@ -212,6 +238,19 @@ function risk(value: unknown, at: string): Risk {
   };
   const file = optionalText(entry.file, `${at}.file`);
   if (file) parsed.file = file;
+  const part = optionalNumber(entry.part, `${at}.part`, PART_NUMBER);
+  if (part !== undefined) parsed.part = part;
+  return parsed;
+}
+
+function routineFile(value: unknown, at: string): RoutineFile {
+  const entry = record(value, at);
+  const parsed: RoutineFile = {
+    file: text(entry.file, `${at}.file`),
+    reason: text(entry.reason, `${at}.reason`),
+  };
+  const part = optionalNumber(entry.part, `${at}.part`, PART_NUMBER);
+  if (part !== undefined) parsed.part = part;
   return parsed;
 }
 
@@ -266,7 +305,7 @@ function content(value: unknown): ExplainerContent {
     tour,
     risks: list(root.risks, 'risks', risk),
     questions: list(root.questions, 'questions', text),
-    routine: list(root.routine, 'routine', pair('file', 'reason')),
+    routine: list(root.routine, 'routine', routineFile),
     glossary: list(root.glossary, 'glossary', pair('term', 'meaning')),
     briefing: briefing(root.briefing),
   };
@@ -330,13 +369,19 @@ const FILE_HEADER = /^diff --git a\/(.+) b\/(.+)$/;
 const NEW_PATH = /^\+\+\+ b\/(.+)$/m;
 const DELETED_FILE = /^deleted file mode/m;
 
+const FILE_OR_SECTION = /^(?=diff --git |### Pull request #|### Part \d)/m;
 const LAYER_HEADER = /^### Pull request #(\d+)/;
+const PART_HEADER = /^### Part (\d+)/;
 
-function filePatch(patch: string, pr: number | null): FilePatch {
+function filePatch(
+  patch: string,
+  pr: number | null,
+  part: number | null,
+): FilePatch {
   const header = FILE_HEADER.exec(patch.split('\n', 1)[0]);
   const deleted = DELETED_FILE.test(patch);
   const path = NEW_PATH.exec(patch)?.[1] ?? header?.[2] ?? '';
-  return { path, deleted, patch, pr };
+  return { path, deleted, patch, pr, part };
 }
 
 export function stackPatch(layers: LayerPatch[]): string {
@@ -348,45 +393,77 @@ export function stackPatch(layers: LayerPatch[]): string {
     .join('\n');
 }
 
+export function missionPatch(
+  parts: { title: string; patch: string }[],
+): string {
+  return parts
+    .map(
+      ({ title, patch }, index) => `### Part ${index + 1}: ${title}\n${patch}`,
+    )
+    .join('\n');
+}
+
 export function changedFiles(patch: string): FilePatch[] {
   let pr: number | null = null;
+  let partNumber: number | null = null;
   const files: FilePatch[] = [];
-  for (const part of patch.split(/^(?=diff --git |### Pull request #)/m)) {
+  for (const part of patch.split(FILE_OR_SECTION)) {
     const layer = LAYER_HEADER.exec(part);
+    const missionPart = PART_HEADER.exec(part);
     if (layer) pr = Number(layer[1]);
-    else if (part.startsWith('diff --git ')) files.push(filePatch(part, pr));
+    else if (missionPart) partNumber = Number(missionPart[1]);
+    else if (part.startsWith('diff --git '))
+      files.push(filePatch(part, pr, partNumber));
   }
   return files;
+}
+
+export interface PatchSection {
+  pr?: number;
+  part?: number;
 }
 
 export function findFilePatch(
   files: FilePatch[],
   path: string,
-  pr?: number,
+  { pr, part }: PatchSection = {},
 ): FilePatch | undefined {
   const inFile = (file: FilePatch) => file.path === path;
+  const inSection = (file: FilePatch) =>
+    part === undefined ? file.pr === pr : file.part === part;
   return (
-    files.findLast((file) => inFile(file) && file.pr === pr) ??
+    files.findLast((file) => inFile(file) && inSection(file)) ??
     files.findLast(inFile)
   );
 }
 
-export function explainedFiles(content: ExplainerContent): Set<string> {
-  return new Set([
-    ...content.tour.flatMap((step) =>
-      step.changes.map((change) => change.file),
-    ),
-    ...content.routine.map((entry) => entry.file),
-  ]);
+function fileLabel({ path, part }: FilePatch): string {
+  return part === null ? path : `${path} (part ${part})`;
 }
 
 export function uncoveredFiles(
   content: ExplainerContent,
   patch: string,
 ): string[] {
-  const explained = explainedFiles(content);
-  const changed = new Set(changedFiles(patch).map((file) => file.path));
-  return [...changed].filter((path) => !explained.has(path));
+  const files = changedFiles(patch);
+  const named = [
+    ...content.tour.flatMap((step) =>
+      step.changes.map(({ file }) => findFilePatch(files, file, step)),
+    ),
+    ...content.routine.map((entry) => findFilePatch(files, entry.file, entry)),
+  ];
+  const explained = new Set(named.flatMap((file) => file ?? []).map(fileLabel));
+  return [...new Set(files.map(fileLabel))].filter(
+    (label) => !explained.has(label),
+  );
+}
+
+export function explainedWorkspaceIds({
+  target,
+  parts = [],
+}: Pick<ExplainerRef, 'target' | 'parts'>): string[] {
+  if (target.kind !== 'mission') return [];
+  return [target.missionId, ...parts.map(({ workspaceId }) => workspaceId)];
 }
 
 function hunks(rows: DiffRow[]): DiffRow[][] {
@@ -410,6 +487,16 @@ export function hunksForChange(file: FilePatch, change: CodeChange): DiffRow[] {
   return hunks(rows)
     .filter((hunk) => hunk.some(cited))
     .flat();
+}
+
+const HUNK_START = /^(?=@@ )/m;
+
+export function citedPatch(file: FilePatch, changes: CodeChange[]): string {
+  const [header, ...hunks] = file.patch.split(HUNK_START);
+  const cited = hunks.filter((patch) =>
+    changes.some((change) => hunksForChange({ ...file, patch }, change).length),
+  );
+  return [header, ...(cited.length ? cited : hunks)].join('');
 }
 
 const PR_URL = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/;

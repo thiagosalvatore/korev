@@ -230,7 +230,7 @@ function Step({
             <CodeExcerpt
               key={part}
               change={change}
-              file={findFilePatch(files, change.file, step.pr)}
+              file={findFilePatch(files, change.file, step)}
               styles={styles}
             />
           ))}
@@ -509,8 +509,8 @@ function Explanation({
               ))}
             </View>
           ) : null}
-          {content.routine.map((entry) => (
-            <Text key={entry.file} style={styles.muted}>
+          {content.routine.map((entry, index) => (
+            <Text key={index} style={styles.muted}>
               <Text style={styles.mono}>{entry.file}</Text> {entry.reason}
             </Text>
           ))}

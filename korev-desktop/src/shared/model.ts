@@ -183,6 +183,17 @@ export interface RepoCheck {
   when: RepoCheckTime;
 }
 
+export interface FoundCheck extends RepoCheck {
+  file: string;
+  inCi: boolean;
+}
+
+export interface FoundChecks {
+  read: string[];
+  checks: FoundCheck[];
+  leftOut: string[];
+}
+
 export interface RepoConfig {
   setup: string;
   archive: string;
@@ -233,7 +244,7 @@ export interface RepoFolder {
 
 export interface WorkspaceFolder {
   id: string;
-  repoId: string;
+  repoId: string | null;
   name: string;
   forLanes?: boolean;
 }
@@ -653,6 +664,7 @@ export type UnattendedSource = 'cli' | 'automation' | 'new-workspace';
 export interface UnattendedTask {
   id: string;
   repoId: string;
+  folderId?: string | null;
   prompt: string;
   goal: boolean;
   source: UnattendedSource;
@@ -831,6 +843,7 @@ export interface AskChat {
   session: ChatSession;
   createdAt: string;
   lastMessageAt: string;
+  folderId?: string | null;
   automationRun?: AutomationRun;
   reviewOf?: string;
   archivedAt?: string;
@@ -838,6 +851,13 @@ export interface AskChat {
   unread?: boolean;
   error?: string;
   korev?: boolean;
+  commits?: Record<string, string>;
+}
+
+export interface AskFile {
+  repoId: string;
+  path: string;
+  text: string;
 }
 
 export interface ReReview {

@@ -42,7 +42,7 @@ export interface ComposerToolbarProps {
 }
 
 export const CHIP =
-  'flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent px-2 text-xs text-fg-3 hover:bg-hover hover:text-fg-1';
+  'flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent px-2 text-xs whitespace-nowrap text-fg-3 hover:bg-hover hover:text-fg-1';
 
 export const QUEUED_HINT = 'Queued until the agent finishes';
 

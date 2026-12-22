@@ -41,7 +41,7 @@ import {
 } from './korev';
 import { mergePlan } from '../shared/merge-order';
 import { missions } from '../shared/missions';
-import { soloTeam } from '../shared/teams';
+import { soloTeam, type TeamCheck } from '../shared/teams';
 import { askSections } from '../shared/workspaces';
 import type { RemoteSettings } from './remote-access';
 import type { Release } from './updates';
@@ -2196,6 +2196,25 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toEqual(['user', 'assistant', 'tool', 'result']);
   });
 
+  it('reads a file that an answer names, and nothing outside its repositories', async () => {
+    const repo = await addRepo();
+    const ask = await askAndWait([repo.id], 'Where is the README?');
+    const checkout = path.join(home, 'korev', 'workspaces', 'acme', '.ask');
+    const read = (file: string) => korev.api.readAskFile(ask.id, file);
+
+    const readme = await read('README.md');
+    expect(readme).toMatchObject({ repoId: repo.id, path: 'README.md' });
+    expect(await read(path.join(checkout, 'README.md'))).toEqual(readme);
+    expect(await read(`${repo.name}/README.md`)).toEqual(readme);
+    expect(await read('../../../.shrc')).toBeNull();
+    expect(await read('missing.ts')).toBeNull();
+
+    await writeFile(path.join(repo.path, 'README.md'), 'A later text\n');
+    git(repo.path, 'commit', '-qam', 'Change the README');
+    git(checkout, 'checkout', '-q', '--detach', 'main');
+    expect(await read('README.md')).toEqual(readme);
+  });
+
   it('answers an Ask chat without a repository in an empty folder', async () => {
     const askDir = path.join(home, 'korev', 'workspaces', '.ask');
     await mkdir(path.join(askDir, '.context'), { recursive: true });
@@ -2376,6 +2395,62 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     const fresh = await waitForExplainer(started.value.sessionId, 'ready');
     expect(fresh.patch).toContain('+Install it now.');
     expect(fresh.latestRevision).toBe(fresh.ref.revision);
+  });
+
+  it('explains a mission as one change, with a part for each workspace', async () => {
+    chosenDirectory = await initRepo('api');
+    const api = await addRepo();
+    chosenDirectory = await initRepo('web');
+    const web = await addRepo();
+    const created = await korev.api.createWorkspaces([api.id, web.id], null);
+    if (!created.ok) throw new Error(created.message);
+    const [lead, worker] = created.value;
+    await waitUntilCreated(lead.id);
+    await waitUntilCreated(worker.id);
+    for (const [workspace, text] of [
+      [lead, 'the endpoint'],
+      [worker, 'the menu'],
+    ] as const)
+      await writeFile(path.join(workspace.path, 'NOTES.md'), `${text}\n`);
+    const target = { kind: 'mission', missionId: lead.id } as const;
+
+    const started = await korev.api.startExplainer(target);
+    if (!started.ok) throw new Error(started.message);
+    const ready = await waitForExplainer(started.value.sessionId, 'ready');
+
+    expect(started.value.askChatId).not.toBeNull();
+    expect(ready.ref.parts?.map((part) => part.workspaceId)).toEqual([
+      lead.id,
+      worker.id,
+    ]);
+    expect(ready.patch).toMatch(
+      /### Part 1: .*\+the endpoint.*### Part 2: .*\+the menu/s,
+    );
+    expect(ready.latestRevision).toBe(ready.ref.revision);
+    expect(await korev.api.startExplainer(target)).toEqual(started);
+
+    await writeFile(path.join(worker.path, 'NOTES.md'), 'another menu\n');
+    const later = await explainerOf(started.value.sessionId);
+    expect(later.latestRevision).not.toBe(ready.ref.revision);
+
+    await korev.api.updateSettings({ briefingFocus: 'hold-turn' });
+    await korev.api.updateExplainer(started.value.sessionId);
+    await korev.api.stop(started.value.sessionId);
+    const failed = await waitForExplainer(started.value.sessionId, 'failed');
+    expect(failed.patch).toBe(ready.patch);
+    expect(failed.writtenAt).toBe(ready.writtenAt);
+
+    await korev.api.archiveWorkspace(lead.id);
+    await waitFor(async () =>
+      Boolean((await korev.api.getState()).workspaces[0].archivedAt),
+    );
+    await korev.api.deleteWorkspace(lead.id);
+    await korev.api.updateSettings({ briefingFocus: 'Tests' });
+    const updated = await korev.api.updateExplainer(started.value.sessionId);
+    expect(updated.ok).toBe(true);
+    const rest = await waitForExplainer(started.value.sessionId, 'ready');
+    expect(rest.ref.parts).toHaveLength(1);
+    expect(rest.patch).toContain('+another menu');
   });
 
   it('asks for the audio briefing in the chosen language and focus areas', async () => {
@@ -3171,10 +3246,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toBe(`${TEAM_TOKEN}\n`);
   });
 
-  it('keeps the Claude account of an Ask when it moves to a workspace', async () => {
+  it('keeps the Claude account and the folder of an Ask when it moves to a workspace', async () => {
     const team = await addTeamAccount();
     const repo = await addRepo();
     const ask = await korev.api.createAskChat([repo.id]);
+    const folder = await korev.api.createWorkspaceFolder(null, 'Launch');
+    await korev.api.moveMission(ask.id, folder.id);
     await korev.api.updateSession(ask.session.id, { claudeAccount: team.id });
     await sendAndWait(ask.session.id, 'Where is the README?');
 
@@ -3187,6 +3264,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await waitForTurn(sessionId);
     const state = await korev.api.getState();
     expect(state.workspaces[0].sessions[0].claudeAccount).toBe(team.id);
+    expect(state.workspaces[0].folderId).toBe(folder.id);
   });
 
   it('titles a chat on the Claude account picked for it', async () => {
@@ -5134,7 +5212,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
     let state = await korev.api.getState();
     expect(state.workspaceFolders).toEqual([
-      { id: folder.id, repoId: workspace.repoId, name: 'Wave 2' },
+      {
+        id: folder.id,
+        repoId: workspace.repoId,
+        name: 'Wave 2',
+        forLanes: false,
+      },
     ]);
     expect(state.workspaces[0].folderId).toBe(folder.id);
 
@@ -5175,6 +5258,55 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
     await sendAndWait(sessionId, 'total-cost-9');
     expect(await costAfterTheTurn()).toEqual({ spent: 13, isPartial: true });
+  });
+
+  it('moves a whole mission into a folder of no repository, and out when the folder goes', async () => {
+    const repos = await addRepos('api');
+    const created = await korev.api.createWorkspaces(
+      repos.map(({ id }) => id),
+      task('Add a CSV import'),
+    );
+    if (!created.ok) throw new Error(created.message);
+    const [lead] = created.value;
+    const question = await korev.api.createAskChat([repos[0].id]);
+    await korev.api.updateSettings({ maxUnattended: 0 });
+    await korev.api.queueUnattended({
+      repoId: repos[0].id,
+      prompt: 'Update the packages',
+      goal: false,
+      source: 'new-workspace',
+    });
+    const [waiting] = (await korev.api.getState()).unattendedQueue;
+    const folder = await korev.api.createWorkspaceFolder(null, 'Launch');
+    const folderIds = async () =>
+      missions(await korev.api.getState()).map(({ folderId }) => folderId);
+
+    for (const { id } of [lead, question, waiting])
+      await korev.api.moveMission(id, folder.id);
+
+    expect(await folderIds()).toEqual([folder.id, folder.id, folder.id]);
+    const { workspaces } = await korev.api.getState();
+    expect(workspaces.map(({ folderId }) => folderId)).toEqual([
+      folder.id,
+      folder.id,
+    ]);
+
+    await korev.api.deleteWorkspaceFolder(folder.id);
+
+    expect(await folderIds()).toEqual([null, null, null]);
+  });
+
+  it('keeps a folder when its repository goes and a mission of another one is in it', async () => {
+    const [acme, api] = await addRepos('api');
+    const folder = await korev.api.createWorkspaceFolder(acme.id, 'Launch');
+    const question = await korev.api.createAskChat([api.id]);
+    await korev.api.moveMission(question.id, folder.id);
+
+    await korev.api.removeRepo(acme.id);
+
+    expect((await korev.api.getState()).workspaceFolders).toEqual([
+      { id: folder.id, repoId: null, name: 'Launch', forLanes: false },
+    ]);
   });
 
   it('keeps folders and repository order after a restart', async () => {
@@ -5363,6 +5495,116 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
         await waitUntilCreated(id);
         await waitForTurn(sessions[0].id);
       }
+    });
+
+    async function approvedNames(repoId: string): Promise<string[]> {
+      await korev.shutdown();
+      const { approvedCommands } = JSON.parse(
+        await readFile(
+          path.join(home, 'user-data', 'korev-state.json'),
+          'utf8',
+        ),
+      );
+      korev = await openKorev();
+      return approvedCommands[repoId]?.names ?? [];
+    }
+
+    async function repoWithATeam() {
+      const repo = await addRepo();
+      await writeTeam(
+        repoPath,
+        'squad.toml',
+        'name = "Squad"\n[lead]\nagent = "claude"\n[[checks]]\nname = "old"\nrun = "./old.sh"\n',
+      );
+      return repo;
+    }
+
+    async function missionWith({ id }: { id: string }, team: string) {
+      const created = await korev.api.createWorkspaces(
+        [id],
+        task('Add a CSV import'),
+        undefined,
+        team,
+      );
+      if (!created.ok) throw new Error(created.message);
+      const { workspace } = await waitUntilCreated(created.value[0].id);
+      await waitForTurn(workspace.sessions[0].id);
+      return workspace;
+    }
+
+    it('asks for the commands of a repository team that has the name of yours', async () => {
+      const repo = await repoWithATeam();
+      await writeTeam(
+        home,
+        'mine.toml',
+        'name = "Squad"\n[lead]\nagent = "claude"\n',
+      );
+
+      const mission = await missionWith(repo, 'personal:mine.toml');
+
+      expect(mission.team).toBe(`repo:${repo.id}:squad.toml`);
+      expect(await approvedNames(repo.id)).toEqual([]);
+    });
+
+    it('asks for the commands that came into your team from a repository', async () => {
+      const repo = await repoWithATeam();
+      const copiedFrom = `repo:${repo.id}:squad.toml`;
+      const theirs = (await korev.api.teams()).find(
+        ({ id }) => id === copiedFrom,
+      )!;
+      const typed: TeamCheck = {
+        name: 'mine',
+        run: 'npm t ',
+        when: 'each-task',
+      };
+      const checks = [...theirs.team!.checks, typed];
+
+      const saved = await korev.api.saveTeam({
+        id: null,
+        team: { ...theirs.team!, name: 'Copy', checks },
+        prompts: {},
+        seen: null,
+        copiedFrom,
+      });
+
+      if (!saved.ok) throw new Error(saved.message);
+      const mission = await missionWith(repo, saved.value);
+      expect(mission.teamCopy?.checks.at(-1)?.run).toBe('npm t');
+      expect(await approvedNames(repo.id)).not.toContain('old');
+    });
+
+    it('goes back to Auto when you delete the default team', async () => {
+      await writeTeam(
+        home,
+        'mine.toml',
+        'name = "Mine"\n[lead]\nagent = "claude"\n',
+      );
+      await korev.api.updateSettings({ defaultTeam: 'personal:mine.toml' });
+
+      await korev.api.deleteTeam('personal:mine.toml');
+
+      expect((await korev.api.getState()).settings.defaultTeam).toBeNull();
+    });
+
+    it('allows a command that you type into a team of a repository, but not one that was in its file', async () => {
+      const repo = await repoWithATeam();
+      const id = `repo:${repo.id}:squad.toml`;
+      const seen = (await korev.api.teams()).find((entry) => entry.id === id)!;
+      const typed: TeamCheck = {
+        name: 'size',
+        run: 'npm run size',
+        when: 'before-pr',
+      };
+
+      const saved = await korev.api.saveTeam({
+        id,
+        team: { ...seen.team!, checks: [...seen.team!.checks, typed] },
+        prompts: {},
+        seen,
+      });
+
+      expect(saved).toEqual({ ok: true, value: id });
+      expect(await approvedNames(repo.id)).toEqual(['size']);
     });
 
     it('starts nothing with a team that is gone', async () => {

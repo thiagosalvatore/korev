@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { DiffComment } from '../shared/comments';
+import type { MissionStatus } from '../shared/missions';
 import {
   EMPTY_INBOX_FILTER,
   type InboxFilter,
@@ -63,7 +64,7 @@ export type MissionRoute =
       worksAlone?: boolean;
     }
   | { kind: 'mission'; id: string; focus?: boolean }
-  | { kind: 'review'; id: string }
+  | { kind: 'review'; id: string; briefingAt?: number }
   | { kind: 'pull-request'; repoId: string; number: number }
   | { kind: 'missions'; layout: MissionsLayout }
   | { kind: 'pull-requests' }
@@ -126,6 +127,7 @@ export interface ExplainerUi {
   mode: ExplainerMode;
   step: number;
   understood: number[];
+  writtenAt?: string;
 }
 
 export interface UiState {
@@ -135,6 +137,7 @@ export interface UiState {
   workHidden: boolean;
   archivingMission: boolean;
   sideBySide: (string | null)[];
+  unfoldedGroups: MissionStatus[];
   pageBeforeSettings: MissionRoute;
   page: Page;
   workspaceId: string | null;
@@ -180,6 +183,7 @@ const INITIAL: UiState = {
   workHidden: false,
   archivingMission: false,
   sideBySide: [],
+  unfoldedGroups: [],
   pageBeforeSettings: { kind: 'home' },
   page: { kind: 'workspace' },
   workspaceId: null,

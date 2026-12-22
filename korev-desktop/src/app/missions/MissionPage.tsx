@@ -1,13 +1,24 @@
+import { useState } from 'react';
 import { Badge, Button, IconButton, type BadgeTone } from '../../design-system';
 import { askRepoNames, timeAgo } from '../../shared/format';
 import { costText, missionCost } from '../../shared/mission-cost';
 import { MISSION_GROUPS } from '../../shared/mission-labels';
-import type { Mission, MissionStatus } from '../../shared/missions';
+import {
+  isQuestion,
+  type Mission,
+  type MissionStatus,
+} from '../../shared/missions';
 import type { AppState, AskChat, Workspace } from '../../shared/model';
 import { explainerOfReview } from '../../shared/workspaces';
-import { reopenMission } from '../actions';
+import {
+  archiveQuestion,
+  reopenMission,
+  restoreAsk,
+  startFromAsk,
+} from '../actions';
 import { api } from '../bridge';
 import { ChatView } from '../chat/ChatView';
+import { ShareChatButton } from '../chat/exportConversation';
 import { NO_DRAG } from '../layout';
 import { useUi, type MissionRoute } from '../ui-store';
 import { ArchiveMissionDialog } from './ArchiveMissionDialog';
@@ -20,6 +31,7 @@ import { openMissionPage, showWork } from './navigation';
 import { Page } from './Page';
 import { MissionActions } from './review/MissionActions';
 import { shownWorkspaces, showsTasks } from './shown-workspace';
+import { SourcesPane } from './SourcesPane';
 import { TaskList } from './TaskList';
 
 export interface MissionPageProps {
@@ -83,11 +95,11 @@ function ShowWorkButton() {
   );
 }
 
-function ClosedMission({ mission }: { mission: Mission }) {
+function InHistory({ what, onReopen }: { what: string; onReopen: () => void }) {
   return (
     <div className="flex items-center gap-3 rounded-lg bg-raised px-3.5 py-3 text-sm text-fg-2">
-      <span className="flex-1">This mission is in history.</span>
-      <Button size="sm" onClick={() => reopenMission(mission)}>
+      <span className="flex-1">This {what} is in history.</span>
+      <Button size="sm" onClick={onReopen}>
         Reopen
       </Button>
     </div>
@@ -159,9 +171,16 @@ function StartedMission({
         chat={
           <MissionChat
             state={state}
-            workspace={lead}
+            workspace={archived ? (focused ?? lead) : lead}
             placeholder={leadPlaceholder(mission)}
-            closed={archived ? <ClosedMission mission={mission} /> : undefined}
+            closed={
+              archived ? (
+                <InHistory
+                  what="mission"
+                  onReopen={() => void reopenMission(mission)}
+                />
+              ) : undefined
+            }
           />
         }
         work={
@@ -189,13 +208,15 @@ function WaitingMission({ state, mission }: MissionPageProps) {
     <Page
       title={mission.title}
       beside={<MissionFacts state={state} mission={mission} />}
+      actions={<FolderMenu state={state} mission={mission} />}
     >
       <div className="flex max-w-[720px] flex-col items-start gap-3 p-6">
         <p className="m-0 text-sm whitespace-pre-wrap text-fg-1 select-text">
           {queued?.prompt}
         </p>
         <p className="m-0 text-sm text-fg-3">
-          It starts when another mission that works alone stops.
+          {mission.needs[0]?.text ??
+            'It starts when another mission that works alone stops.'}
         </p>
         <Button
           size="sm"
@@ -211,6 +232,33 @@ function WaitingMission({ state, mission }: MissionPageProps) {
   );
 }
 
+function StartBuildingButton({
+  state,
+  ask,
+}: {
+  state: AppState;
+  ask: AskChat;
+}) {
+  const [starting, setStarting] = useState(false);
+  const running = state.runningSessions.includes(ask.session.id);
+  return (
+    <Button
+      size="sm"
+      variant="primary"
+      className={NO_DRAG}
+      disabled={running}
+      loading={starting}
+      title="Continue this conversation in a new mission"
+      onClick={async () => {
+        setStarting(true);
+        await startFromAsk(ask).finally(() => setStarting(false));
+      }}
+    >
+      Start building from this
+    </Button>
+  );
+}
+
 export function QuestionPage({
   state,
   ask,
@@ -218,6 +266,8 @@ export function QuestionPage({
   state: AppState;
   ask: AskChat;
 }) {
+  const aboutCode = ask.repoIds.length > 0;
+  const showsFiles = aboutCode && !ask.reviewOf;
   return (
     <Page
       title={ask.session.title}
@@ -227,6 +277,34 @@ export function QuestionPage({
           <span className="min-w-0 truncate text-xs text-fg-3">
             {askRepoNames(state, ask)} · {timeAgo(ask.createdAt)}
           </span>
+        </>
+      }
+      actions={
+        <>
+          {aboutCode && !ask.archivedAt ? (
+            <StartBuildingButton state={state} ask={ask} />
+          ) : null}
+          {showsFiles ? <ShowWorkButton /> : null}
+          {isQuestion(ask) ? (
+            <FolderMenu
+              state={state}
+              mission={{ id: ask.id, folderId: ask.folderId ?? null }}
+            />
+          ) : null}
+          <ShareChatButton
+            session={ask.session}
+            context={{ repo: askRepoNames(state, ask), branch: null }}
+            className={NO_DRAG}
+          />
+          {ask.archivedAt ? null : (
+            <IconButton
+              icon="archive"
+              label="Archive"
+              size="sm"
+              className={NO_DRAG}
+              onClick={() => void archiveQuestion(ask)}
+            />
+          )}
         </>
       }
     >
@@ -240,9 +318,18 @@ export function QuestionPage({
             session={ask.session}
             placeholder="Ask a follow-up"
             linkedExplainer={explainerOfReview(state, ask)}
+            closed={
+              ask.archivedAt ? (
+                <InHistory
+                  what="question"
+                  onReopen={() => void restoreAsk(ask)}
+                />
+              ) : undefined
+            }
           />
         }
-        work={null}
+        work={showsFiles ? <SourcesPane state={state} ask={ask} /> : null}
+        workLabel="Files"
       />
     </Page>
   );

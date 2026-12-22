@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { finishedAt, missions, missionTeam } from './missions';
+import { finishedAt, isLaneFolder, missions, missionTeam } from './missions';
+import { missionGroups, missionLine } from './mission-labels';
 import { defaultSettings } from './settings-registry';
 import { soloTeam } from './teams';
 import {
@@ -288,10 +289,67 @@ describe('what counts as a mission', () => {
     });
   });
 
+  it('says why a waiting mission could not start', () => {
+    const problem = 'The team Feature squad is gone';
+    const mission = only(
+      appState({
+        unattendedQueue: [
+          {
+            id: 'q1',
+            repoId: 'web',
+            prompt: 'Update the packages',
+            goal: false,
+            source: 'cli',
+            problem,
+          },
+        ],
+      }),
+    );
+    expect(mission.status).toBe('waiting');
+    expect(missionLine(mission)).toBe(problem);
+  });
+
   it('reads the state of a Mac that has no queue yet', () => {
     const older = appState({ workspaces: [workspace('one')] });
     delete (older as Partial<AppState>).unattendedQueue;
     expect(only(older).id).toBe('one');
+  });
+});
+
+describe('isLaneFolder', () => {
+  const lanes = ['one', 'two'].map((id) =>
+    workspace(id, { groupId: 'g', folderId: 'f' }),
+  );
+  const folder = { id: 'f', repoId: 'web', name: 'one' };
+
+  it('knows a folder that Korev made by its name, but never hides one that a person made', () => {
+    expect(isLaneFolder(lanes, folder)).toBe(true);
+    expect(isLaneFolder(lanes, { ...folder, forLanes: false })).toBe(false);
+  });
+});
+
+describe('missionGroups', () => {
+  it('keeps read questions with your questions, new answers and new missions first', () => {
+    const groups = missionGroups(
+      missions(
+        appState({
+          workspaces: [workspace('old'), workspace('newer')],
+          askChats: [
+            ask('read', { lastMessageAt: '2026-01-03' }),
+            ask('unread', { unread: true }),
+          ],
+        }),
+      ),
+    );
+    expect(
+      groups.map(({ label, missions: found }) => [
+        label,
+        found.map(({ id }) => id),
+      ]),
+    ).toEqual([
+      ['Your questions', ['unread', 'read']],
+      ['Open', ['newer', 'old']],
+    ]);
   });
 });
 

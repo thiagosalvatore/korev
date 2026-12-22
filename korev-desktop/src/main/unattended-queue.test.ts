@@ -122,6 +122,7 @@ describe('unattended queue', () => {
     queue.add([
       {
         repoId: 'repo',
+        folderId: 'launch',
         prompt: 'Fix it',
         goal: false,
         source: 'new-workspace',
@@ -134,6 +135,7 @@ describe('unattended queue', () => {
 
     expect(started).toEqual([{ ...options, text: 'Fix it', planMode: false }]);
     expect(sources).toEqual([{ kind: 'new', baseBranch: 'release' }]);
+    expect(state.workspaces[0].folderId).toBe('launch');
   });
 
   it('keeps a task that cannot start, says why once, and tries again later', async () => {

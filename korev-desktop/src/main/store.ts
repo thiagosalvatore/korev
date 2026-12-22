@@ -17,7 +17,7 @@ import {
   type WorkspaceFolder,
   type Workspace,
 } from '../shared/model';
-import type { ExplainerContent } from '../shared/explainer';
+import type { ExplainerContent, MissionPart } from '../shared/explainer';
 import { ALL_DAYS } from '../shared/schedule';
 import type { ApprovedCommands } from './command-approval';
 import type { FileSystem } from './file-system';
@@ -52,6 +52,7 @@ export interface PersistedState {
   unattendedQueue: UnattendedTask[];
   settings: Settings;
   approvedCommands?: Record<string, ApprovedCommands>;
+  copiedCommands?: string[];
 }
 
 type AutomationBeforeSchedules = Automation & { intervalMinutes?: number };
@@ -211,6 +212,7 @@ function sanitize(raw: unknown, home: string): PersistedState {
       : [],
     settings,
     approvedCommands: value.approvedCommands,
+    copiedCommands: value.copiedCommands,
   };
 }
 
@@ -228,13 +230,22 @@ export interface Store {
   saveExplainerGuide(guide: string): Promise<string>;
   saveExplainerContent(
     sessionId: string,
-    content: ExplainerContent,
+    content: StoredContent,
   ): Promise<void>;
+}
+
+export interface StoredContent extends ExplainerContent {
+  explained?: {
+    patch: string;
+    revision: string;
+    parts?: MissionPart[];
+    writtenAt: string;
+  };
 }
 
 export interface StoredExplainer {
   patch: string;
-  content: ExplainerContent | null;
+  content: StoredContent | null;
 }
 
 export function attachmentsDir(userDataPath: string): string {
@@ -322,7 +333,7 @@ export async function openStore(
       ]);
       return {
         patch: patch?.toString('utf8') ?? '',
-        content: (content as ExplainerContent | null) ?? null,
+        content: (content as StoredContent | null) ?? null,
       };
     },
     saveExplainerPatch: (sessionId, patch) =>

@@ -104,6 +104,7 @@ function setup() {
           checkResults.shift() ?? { kind: 'passed' },
       ),
       cancel: vi.fn(),
+      output: vi.fn(async () => 'saved output'),
     },
     hasChanges: vi.fn(async () => true),
     taskChecked: vi.fn(
@@ -500,6 +501,28 @@ describe('a mission with a team', () => {
       code: 'check-failed',
       fixes: 1,
     });
+  });
+
+  it('gives the failed checks new attempts when you send them back', async () => {
+    const t = setupTeam();
+    t.workspace.checkRuns = [
+      { id: 'c1', command: 'npm run lint', state: 'passed' },
+      { id: 'c2', command: 'npm test', state: 'failed' },
+    ] as Workspace['checkRuns'];
+    t.running.add('builder');
+    expect(await t.workflow.sendFailedChecks('ws')).toMatchObject({
+      ok: false,
+    });
+    t.running.clear();
+
+    expect(await t.workflow.sendFailedChecks('ws')).toEqual(OK);
+    await t.finishTurn('builder', turn());
+
+    expect(t.host.checks.output.mock.calls).toEqual([['ws', 'c2']]);
+    expect(t.sent[0].sessionId).toBe('builder');
+    expect(t.sent[0].text).toContain('npm test');
+    expect(t.sent[0].text).toContain('saved output');
+    expect(t.workspace.workflow?.reason?.code).toBe('clean');
   });
 
   it('checks again after your next message, also with an open PR', async () => {

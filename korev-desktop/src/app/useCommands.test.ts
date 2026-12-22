@@ -5,7 +5,7 @@ import type { NewWorkspaceLink } from '../shared/korev-link';
 import type { AppState, Repo } from '../shared/model';
 import { NEW_WORKSPACE_DRAFT_KEY } from './actions';
 import { loadDraft, saveDraft } from './chat/Composer';
-import { getUi, resetUiForTests } from './ui-store';
+import { getUi, resetUiForTests, setUi } from './ui-store';
 import { useCommands } from './useCommands';
 
 afterEach(() => {
@@ -90,5 +90,23 @@ describe('useCommands links', () => {
       expect(getUi().page).toMatchObject({ kind: 'new-workspace' }),
     );
     expect(loadDraft(NEW_WORKSPACE_DRAFT_KEY)).toBe('keep me');
+  });
+
+  it('opens Home in the new UI and adds the link text below your draft', async () => {
+    setUi({ newUi: true });
+    saveDraft(NEW_WORKSPACE_DRAFT_KEY, 'my draft');
+    bridgeWithLinks([[{ prompt: 'Fix the login bug', repo: 'posthog' }]]);
+    renderHook(() => useCommands(state));
+    await waitFor(() =>
+      expect(getUi().missionPage).toMatchObject({
+        kind: 'home',
+        mode: 'build',
+        repoIds: ['r2'],
+      }),
+    );
+    expect(getUi().newUi).toBe(true);
+    expect(loadDraft(NEW_WORKSPACE_DRAFT_KEY)).toBe(
+      'my draft\n\nFix the login bug',
+    );
   });
 });

@@ -1,12 +1,15 @@
+import type { ReactNode } from 'react';
 import { cn, Icon, IconButton, Kbd, type IconName } from '../../design-system';
-import { findMission, type Mission } from '../../shared/missions';
-import type { Repo } from '../../shared/model';
+import type { Mission, MissionStatus } from '../../shared/missions';
+import type { AppState, Repo } from '../../shared/model';
 import { DRAG_REGION, NO_DRAG } from '../layout';
 import { setUi, useUi, type MissionRoute } from '../ui-store';
-import { MISSION_GROUPS, missionLine } from '../../shared/mission-labels';
+import { missionLine } from '../../shared/mission-labels';
 import { MissionIcon } from './MissionIcon';
 import { MissionRepos } from './MissionRepos';
 import { openMission, openMissionPage } from './navigation';
+import { isOnPage, sidebarGroups, type SidebarGroup } from './sidebar-groups';
+import { UsageMenu } from './UsageMenu';
 
 const ROW =
   'flex w-full cursor-pointer rounded-md border-0 bg-transparent px-2 text-left hover:bg-hover aria-[current=page]:bg-active';
@@ -61,11 +64,7 @@ function NavRow({
 }
 
 function MissionRow({ mission, repos }: { mission: Mission; repos: Repo[] }) {
-  const current = useUi(
-    ({ missionPage }) =>
-      missionPage.kind === 'mission' &&
-      findMission([mission], missionPage.id) !== undefined,
-  );
+  const current = useUi(({ missionPage }) => isOnPage(mission, missionPage));
   return (
     <button
       type="button"
@@ -89,13 +88,54 @@ function MissionRow({ mission, repos }: { mission: Mission; repos: Repo[] }) {
   );
 }
 
-export function MissionSidebar({
-  missions,
+function toggleGroup(status: MissionStatus) {
+  setUi(({ unfoldedGroups }) => ({
+    unfoldedGroups: unfoldedGroups.includes(status)
+      ? unfoldedGroups.filter((unfolded) => unfolded !== status)
+      : [...unfoldedGroups, status],
+  }));
+}
+
+function GroupSection({
+  group: { label, status, missions, rows, unfolded },
   repos,
 }: {
-  missions: Mission[];
+  group: SidebarGroup;
   repos: Repo[];
 }) {
+  const hidden = missions.length - rows.length;
+  return (
+    <section>
+      <h2 className="m-0 px-2 pt-3.5 pb-1 text-xs font-medium text-fg-3">
+        {label} <span className="ml-0.5">{missions.length}</span>
+      </h2>
+      {rows.map((mission) => (
+        <MissionRow key={mission.id} mission={mission} repos={repos} />
+      ))}
+      {hidden || unfolded ? (
+        <button
+          type="button"
+          className={cn(ROW, 'py-1 pl-8.5 text-xs text-fg-3 hover:text-fg-1')}
+          onClick={() => toggleGroup(status)}
+        >
+          {unfolded ? 'Show fewer' : `Show ${hidden} more`}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+export function MissionSidebar({
+  state,
+  missions,
+  children,
+}: {
+  state: AppState;
+  missions: Mission[];
+  children?: ReactNode;
+}) {
+  const page = useUi((ui) => ui.missionPage);
+  const unfoldedGroups = useUi((ui) => ui.unfoldedGroups);
   const needsYou = missions.filter(
     ({ status }) => status === 'needs-you',
   ).length;
@@ -141,23 +181,19 @@ export function MissionSidebar({
         aria-label="Missions"
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
       >
-        {MISSION_GROUPS.map(({ label, status }) => {
-          const group = missions.filter((mission) => mission.status === status);
-          if (!group.length) return null;
-          return (
-            <section key={status}>
-              <h2 className="m-0 px-2 pt-3.5 pb-1 text-xs font-medium text-fg-3">
-                {label} <span className="ml-0.5">{group.length}</span>
-              </h2>
-              {group.map((mission) => (
-                <MissionRow key={mission.id} mission={mission} repos={repos} />
-              ))}
-            </section>
-          );
-        })}
+        {sidebarGroups(missions, page, unfoldedGroups).map((group) => (
+          <GroupSection key={group.status} group={group} repos={state.repos} />
+        ))}
+        {missions.length ? null : (
+          <p className="m-0 px-2 py-4 text-xs text-fg-3">
+            Your missions will show here, with the ones that need you first.
+          </p>
+        )}
       </nav>
-      <div className="p-2">
+      {children}
+      <div className="flex items-center gap-1 p-2">
         <NavRow {...SETTINGS} />
+        <UsageMenu state={state} />
       </div>
     </aside>
   );

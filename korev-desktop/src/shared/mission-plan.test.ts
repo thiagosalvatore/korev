@@ -92,4 +92,17 @@ describe('approvePlannedTasks', () => {
 
     expect(moved.tasks).toEqual([started]);
   });
+
+  it('keeps a task behind the running work that a removed task waited for', () => {
+    const started = { ...task('t1'), status: 'dispatched' as const };
+    const chain = run([started, task('t2', ['t1']), task('t3', ['t2'])]);
+    const shown = [planned('t2'), planned('t3', ['t2'])];
+
+    approvePlannedTasks(chain, shown, [planned('t3')]);
+
+    expect(chain.tasks.map(({ id, deps }) => [id, deps])).toEqual([
+      ['t1', []],
+      ['t3', ['t1']],
+    ]);
+  });
 });

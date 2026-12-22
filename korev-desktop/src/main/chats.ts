@@ -264,6 +264,7 @@ export function askSystemPrompt(repos: Repo[], checkouts: string[]): string {
         `- ${repo.name}: ${checkouts[index]} (origin/${repo.defaultBranch})`,
     ),
     `Read the code to answer. Do not edit files, create branches or commit. When the user asks for a plan, write the whole plan in your reply.`,
+    `Korev shows the lines that you name next to your answer. Name the ones that prove it, ${repos.length > 1 ? 'with the repository first: `web/src/app.ts:12`' : 'like this: `src/app.ts:12`'} or \`:12-18\` for a range.`,
     `You may run commands that act outside these checkouts, like posting a pull request review with gh. The user approves each one.`,
   ].join('\n');
 }
@@ -705,6 +706,13 @@ export function createChats(
         prepareAskWorktree(ctx.git, root, repo, askWorktreeInUse(repo.id, ask)),
       ),
     );
+    const heads = await Promise.all(
+      checkouts.map((dir) => ctx.git.run(dir, ['rev-parse', 'HEAD'])),
+    );
+    ask.commits = Object.fromEntries(
+      repos.map(({ id }, index) => [id, heads[index].trim()]),
+    );
+    ctx.store.save();
     return {
       cwd: checkouts[0],
       env: ctx.deps.env,
