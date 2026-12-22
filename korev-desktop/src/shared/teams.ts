@@ -410,19 +410,26 @@ export function stepsFor(team: Team, config: RepoConfig): TeamSteps {
   };
 }
 
+export function allSteps(
+  team: Team | null,
+  config: RepoConfig,
+  unattended: boolean,
+): TeamSteps {
+  if (team) return stepsFor(team, config);
+  return {
+    checks: config.checks,
+    attempts: MAX_CHECK_ROUNDS,
+    review: config.agentReview || unattended,
+    reviewer: null,
+  };
+}
+
 export function loopSteps(
   team: Team | null,
   config: RepoConfig,
   unattended: boolean,
 ): TeamSteps | null {
-  const steps = team
-    ? stepsFor(team, config)
-    : {
-        checks: config.checks,
-        attempts: MAX_CHECK_ROUNDS,
-        review: config.agentReview || unattended,
-        reviewer: null,
-      };
+  const steps = allSteps(team, config, unattended);
   const checksAlone =
     team !== null && steps.checks.some(({ when }) => when === 'each-task');
   return steps.review || checksAlone || unattended ? steps : null;

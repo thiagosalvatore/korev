@@ -2387,12 +2387,18 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const workspace = workspacePath(workspaceId);
       const pr = trackedPr(workspaceId, prNumber);
       if (!pr) return fail(`Pull request #${prNumber} is not tracked here`);
-      const problem = await mergePr(deps.run, deps.env, workspace.path, pr);
+      askAgain(ctx, workspace.repoId);
+      const problem =
+        (await workflow.checkBeforeMerge(workspaceId)) ??
+        (await mergePr(deps.run, deps.env, workspace.path, pr));
       await refreshPrs(workspaceId);
       return problem ? fail(problem) : ok(undefined);
     },
     async createPr(workspaceId, sessionId) {
       const workspace = ctx.workspace(workspaceId);
+      askAgain(ctx, workspace.repoId);
+      const checked = await workflow.createPr(workspaceId, sessionId);
+      if (checked) return checked;
       return sendToActiveSession(
         workspaceId,
         sessionId,
