@@ -2397,6 +2397,62 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(fresh.latestRevision).toBe(fresh.ref.revision);
   });
 
+  it('explains a mission as one change, with a part for each workspace', async () => {
+    chosenDirectory = await initRepo('api');
+    const api = await addRepo();
+    chosenDirectory = await initRepo('web');
+    const web = await addRepo();
+    const created = await korev.api.createWorkspaces([api.id, web.id], null);
+    if (!created.ok) throw new Error(created.message);
+    const [lead, worker] = created.value;
+    await waitUntilCreated(lead.id);
+    await waitUntilCreated(worker.id);
+    for (const [workspace, text] of [
+      [lead, 'the endpoint'],
+      [worker, 'the menu'],
+    ] as const)
+      await writeFile(path.join(workspace.path, 'NOTES.md'), `${text}\n`);
+    const target = { kind: 'mission', missionId: lead.id } as const;
+
+    const started = await korev.api.startExplainer(target);
+    if (!started.ok) throw new Error(started.message);
+    const ready = await waitForExplainer(started.value.sessionId, 'ready');
+
+    expect(started.value.askChatId).not.toBeNull();
+    expect(ready.ref.parts?.map((part) => part.workspaceId)).toEqual([
+      lead.id,
+      worker.id,
+    ]);
+    expect(ready.patch).toMatch(
+      /### Part 1: .*\+the endpoint.*### Part 2: .*\+the menu/s,
+    );
+    expect(ready.latestRevision).toBe(ready.ref.revision);
+    expect(await korev.api.startExplainer(target)).toEqual(started);
+
+    await writeFile(path.join(worker.path, 'NOTES.md'), 'another menu\n');
+    const later = await explainerOf(started.value.sessionId);
+    expect(later.latestRevision).not.toBe(ready.ref.revision);
+
+    await korev.api.updateSettings({ briefingFocus: 'hold-turn' });
+    await korev.api.updateExplainer(started.value.sessionId);
+    await korev.api.stop(started.value.sessionId);
+    const failed = await waitForExplainer(started.value.sessionId, 'failed');
+    expect(failed.patch).toBe(ready.patch);
+    expect(failed.writtenAt).toBe(ready.writtenAt);
+
+    await korev.api.archiveWorkspace(lead.id);
+    await waitFor(async () =>
+      Boolean((await korev.api.getState()).workspaces[0].archivedAt),
+    );
+    await korev.api.deleteWorkspace(lead.id);
+    await korev.api.updateSettings({ briefingFocus: 'Tests' });
+    const updated = await korev.api.updateExplainer(started.value.sessionId);
+    expect(updated.ok).toBe(true);
+    const rest = await waitForExplainer(started.value.sessionId, 'ready');
+    expect(rest.ref.parts).toHaveLength(1);
+    expect(rest.patch).toContain('+another menu');
+  });
+
   it('asks for the audio briefing in the chosen language and focus areas', async () => {
     await korev.api.updateSettings({
       briefingFocus: 'Error handling\n\nTests\n',

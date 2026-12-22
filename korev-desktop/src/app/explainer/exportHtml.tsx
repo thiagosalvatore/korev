@@ -214,7 +214,7 @@ export function ExplainerDocument({
                 </div>
               ) : null}
               {step.changes.map((change, part) => {
-                const file = findFilePatch(files, change.file, step.pr);
+                const file = findFilePatch(files, change.file, step);
                 const rows = file ? hunksForChange(file, change) : [];
                 return (
                   <div key={part} className="code">
@@ -262,8 +262,8 @@ export function ExplainerDocument({
             </div>
           ) : null}
           <ul>
-            {content.routine.map((entry) => (
-              <li key={entry.file}>
+            {content.routine.map((entry, index) => (
+              <li key={index}>
                 <span className="mono">{entry.file}</span>{' '}
                 <span className="muted">{entry.reason}</span>
               </li>
