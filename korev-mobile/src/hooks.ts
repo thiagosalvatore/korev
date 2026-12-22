@@ -15,11 +15,9 @@ import {
   type ModelChoice,
   type Settings,
 } from '../../korev-desktop/src/shared/model';
-import {
-  autoTeam,
-  loadout,
-  type TeamAgent,
-  type TeamEntry,
+import type {
+  TeamAgent,
+  TeamEntry,
 } from '../../korev-desktop/src/shared/teams';
 import {
   currentAnswers,
@@ -30,6 +28,7 @@ import {
 } from './answered';
 import type { ConnectionStatus } from './connection';
 import { useConnection } from './korev';
+import { leadChoice } from './teams';
 
 export function useConnectionStatus(): ConnectionStatus {
   const connection = useConnection();
@@ -144,8 +143,7 @@ type Loadout = Pick<TeamAgent, 'agent' | 'model' | 'effort'>;
 
 export function useModelChoice(settings: Settings, lead?: TeamAgent) {
   const [chosen, setChosen] = useState<Loadout | null>(null);
-  const base = lead ?? autoTeam(settings).lead;
-  const { agent, model, effort } = chosen ?? loadout(base, settings);
+  const { agent, model, effort } = chosen ?? leadChoice(settings, lead);
   function choose(choice: ModelChoice) {
     setChosen({
       agent: choice.agent,

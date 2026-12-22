@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { Settings } from '../../korev-desktop/src/shared/model';
 import {
   autoTeam,
   soloTeam,
   type TeamEntry,
 } from '../../korev-desktop/src/shared/teams';
 import { demoWorld } from './demoContent';
-import { pickedTeam, teamsForRepos } from './teams';
+import { leadChoice, pickedTeam, teamsForRepos } from './teams';
 
 const { settings } = demoWorld(Date.now()).state;
 
@@ -58,5 +59,16 @@ describe('pickedTeam', () => {
     expect(picked([auto, night, { ...nightOfApi, team: null }], null)).toBe(
       'auto',
     );
+  });
+});
+
+describe('leadChoice', () => {
+  it('uses the default agent on an older Mac without team settings', () => {
+    const { autoTeam: _, ...olderSettings } = settings;
+    expect(leadChoice(olderSettings as Settings)).toEqual({
+      agent: settings.defaultAgent,
+      model: settings.defaultModels[settings.defaultAgent],
+      effort: settings.defaultEffort[settings.defaultAgent],
+    });
   });
 });
