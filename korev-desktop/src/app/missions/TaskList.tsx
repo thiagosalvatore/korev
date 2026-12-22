@@ -35,6 +35,7 @@ const TASK_LOOKS: Record<
     line: 'Needs you',
   },
   working: { icon: LOADING_ICON, tone: 'text-fg-3', line: 'Working' },
+  paused: { icon: 'circle-pause', tone: 'text-fg-3', line: 'Paused' },
   'ready-to-merge': {
     icon: 'circle-check',
     tone: 'text-success-text',

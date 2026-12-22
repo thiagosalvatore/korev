@@ -216,6 +216,7 @@ import {
 import { createVoiceCommands } from './voice-commands';
 import { createGhBackoff } from './gh-backoff';
 import { createMissionMerges } from './merge-mission';
+import { createMissionPauses } from './mission-pause';
 import { createMergeTarget } from './merge-target';
 
 export const PR_POLL_MS = 30_000;
@@ -577,7 +578,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
           .then(() => refreshPrs(workspaceId))
           .catch(() => null),
       );
-      if (shuttingDown) return;
+      if (shuttingDown || missionPauses.wasStopped(links.sessionId)) return;
       ctx.background(
         orchestration.turnFinished(links.sessionId).catch(() => undefined),
       );
@@ -587,14 +588,19 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       automations.turnFinished(session, outcome);
       reviewTurnFinished(session, outcome);
       questionTurnFinished(session, outcome);
-      if (!shuttingDown) workflow.turnFinished(session, outcome);
+      if (shuttingDown) return;
+      missionPauses.turnFinished(session.id);
+      workflow.turnFinished(session, outcome);
     },
     (workspace, attention) => voice.announce(workspace, attention),
     {
-      isLoopTurn: (sessionId) => workflow.isLoopTurn(sessionId),
+      isLoopTurn: (sessionId) =>
+        missionPauses.wasStopped(sessionId) || workflow.isLoopTurn(sessionId),
       userSent: (sessionId) => workflow.userSent(sessionId),
+      holdsTurn: (workspaceId) => missionPauses.isPaused(workspaceId),
     },
   );
+  const missionPauses = createMissionPauses(ctx, chats, () => workflow);
   const voice = createVoiceCommands(ctx, {
     transcript: (sessionId) => chats.transcript(sessionId),
     waitingSessions: () => chats.waitingSessions(),
@@ -634,6 +640,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   );
 
   async function deleteWithCheckOutput(workspaceId: string) {
+    missionPauses.handOver(workspaceId);
     await deleteWorkspace(ctx, workspaceId);
     const isGone = !store.state.workspaces.some(
       (workspace) => workspace.id === workspaceId,
@@ -683,6 +690,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     stopWorkspace(workspace);
   }
 
+  function giveUpStoppedChat(sessionId: string) {
+    const { id } = workspaceChat(sessionId)!.workspace;
+    workflow.stopLoop(id);
+    orchestration.interruptTasks([id]);
+    missionPauses.forgetChat(sessionId);
+  }
+
   function coordinates({ id }: Workspace): boolean {
     return ctx.store.state.runs.some(
       (run) => run.coordinatorWorkspaceId === id,
@@ -709,6 +723,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     }
     for (const workspace of open)
       if (workspace.archivedAt) workspace.archivedWithMission = true;
+    if (result.ok) missionPauses.clear(workspaceIds);
     saveAndEmit();
     return result;
   }
@@ -738,7 +753,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   async function archiveFinishedCoordinator(lane: Workspace) {
     const coordinator = finishedCoordinator(lane);
     if (!coordinator || coordinator.keepAfterMerge) return;
-    if (hasRunningSession(coordinator)) return;
+    if (isBusy(coordinator)) return;
     const config = await workspaceConfig(ctx, coordinator);
     if (!config.archiveOnMerge) return;
     if (
@@ -972,6 +987,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       ),
     isBusy: (workspace) =>
       hasRunningSession(workspace) ||
+      workspace.sessions.some(({ id }) => missionPauses.wasStopped(id)) ||
       (workspace.workflow?.stage ?? 'idle') !== 'idle',
     hasUnpushedCommits: (workspace, pr) =>
       hasUnpushedCommits(
@@ -1351,7 +1367,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
 
   function isBusy(workspace: Workspace) {
     return (
-      hasRunningSession(workspace) || workspace.workflow?.stage === 'checking'
+      hasRunningSession(workspace) ||
+      workspace.workflow?.stage === 'checking' ||
+      missionPauses.isPaused(workspace.id)
     );
   }
 
@@ -1562,6 +1580,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const plan = latestPlan(history);
     if (!plan) return fail('There is no plan to approve');
     startLanes(chat.workspace, chat.session, plan, history, lanes, unattended);
+    chat.session.planMode = false;
     return chats.send(
       sessionId,
       korevPrompt(chat.session, approvedPlanMessage(plan, lanes)),
@@ -2490,6 +2509,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     archiveWorkspace: (workspaceId) => archive(workspaceId),
     archiveMission,
     restoreMission,
+    pauseMission: (workspaceId) => missionPauses.pause(workspaceId, 'you'),
+    resumeMission: (workspaceId) => missionPauses.resume(workspaceId),
     retryWorkspace: async (workspaceId) => retryCreation(ctx, workspaceId),
     resumeRun: (runId) => orchestration.resumeRun(runId),
     resumeTask: (runId, taskId) => orchestration.resumeTask(runId, taskId),
@@ -2619,7 +2640,12 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     approveMissionPlan: (workspaceId, tasks, planId) =>
       orchestration.approvePlan(workspaceId, tasks, planId),
     handoffPlan,
-    revert: (sessionId, itemId) => chats.revert(sessionId, itemId),
+    async revert(sessionId, itemId) {
+      const reverted = await chats.revert(sessionId, itemId);
+      if (reverted.ok && missionPauses.wasStopped(sessionId))
+        giveUpStoppedChat(sessionId);
+      return reverted;
+    },
     async changes(workspaceId) {
       const workspace = workspacePath(workspaceId);
       if (!workspace.archivedAt) return refreshStats(ctx, workspace);

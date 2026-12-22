@@ -674,6 +674,26 @@ export function createDemoConnection(): Connection {
       return ok();
     },
 
+    async pauseMission(workspaceId) {
+      setState(
+        withWorkspace(state, workspaceId, (workspace) => ({
+          ...workspace,
+          pause: { by: 'you', at: now(), stopped: [], waiting: [] },
+        })),
+      );
+      return ok();
+    },
+
+    async resumeMission(workspaceId) {
+      setState(
+        withWorkspace(state, workspaceId, (workspace) => ({
+          ...workspace,
+          pause: undefined,
+        })),
+      );
+      return ok();
+    },
+
     async archiveWorkspace(workspaceId) {
       setState(
         withWorkspace(state, workspaceId, (workspace) => ({

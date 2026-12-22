@@ -50,6 +50,7 @@ const WORKING_ORDER: MissionStatus[] = [
   'working',
   'in-review',
   'waiting',
+  'paused',
   'idle',
 ];
 const DONE_ORDER: MissionStatus[] = ['answered', 'idle', 'merged', 'archived'];

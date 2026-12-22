@@ -218,7 +218,7 @@ describe('merging a mission', () => {
     [
       'an agent that works again',
       () => (busy = true),
-      '#92 is being changed by its agent.',
+      '#92 is not finished: its agent is paused or still works.',
     ],
     [
       'commits that are only on this Mac',

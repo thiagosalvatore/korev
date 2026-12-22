@@ -188,6 +188,8 @@ export interface KorevApi {
   archiveWorkspace(workspaceId: string): Promise<Result>;
   archiveMission(workspaceIds: string[]): Promise<Result>;
   restoreMission(workspaceIds: string[]): Promise<Result>;
+  pauseMission(workspaceId: string): Promise<Result>;
+  resumeMission(workspaceId: string): Promise<Result>;
   retryWorkspace(workspaceId: string): Promise<Result>;
   restoreWorkspace(workspaceId: string): Promise<Result>;
   deleteWorkspace(workspaceId: string): Promise<void>;
@@ -354,6 +356,8 @@ export const REMOTE_METHODS = [
   'archiveWorkspace',
   'archiveMission',
   'restoreMission',
+  'pauseMission',
+  'resumeMission',
   'retryWorkspace',
   'restoreWorkspace',
   'deleteWorkspace',

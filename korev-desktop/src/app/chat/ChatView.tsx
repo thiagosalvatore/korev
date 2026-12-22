@@ -23,6 +23,7 @@ import {
   openDiff,
   openAsk,
   openFile,
+  resumeMission,
   selectWorkspace,
   sendToChat,
 } from '../actions';
@@ -30,6 +31,7 @@ import { AGENT_ICONS } from '../agentIcons';
 import { api } from '../bridge';
 import { loadoutChoices, modelChoices } from '../../shared/format';
 import { toWorkspaceRelative } from '../../shared/fileRefs';
+import { missionPause } from '../../shared/missions';
 import { useRepoGithubUrl, useTranscript } from '../hooks';
 import { reportFailure, toast } from '../ui/toast';
 import {
@@ -99,6 +101,20 @@ function splitQueued(items: ChatItem[]) {
     queued: items.filter(isQueued),
     sent: items.filter((item) => !isQueued(item)),
   };
+}
+
+function PausedBar({ workspaceId }: { workspaceId: string }) {
+  return (
+    <div className="mb-2 flex items-center gap-2.5 rounded-lg bg-raised px-3.5 py-2 text-sm text-fg-2">
+      <Icon name="circle-pause" size={15} className="flex-none text-fg-3" />
+      <span className="flex-1">
+        This mission is paused. Messages wait until it continues.
+      </span>
+      <Button size="sm" onClick={() => void resumeMission(workspaceId)}>
+        Resume
+      </Button>
+    </div>
+  );
 }
 
 function WaitingForLane({ lead, repo }: { lead: Workspace; repo: string }) {
@@ -177,6 +193,7 @@ export function ChatView({
   const agent = state.agents.find((entry) => entry.agent === session.agent);
   const claudeAccount = chatClaudeAccount(session, state.settings);
   const archived = Boolean(workspace?.archivedAt);
+  const paused = workspace && missionPause(state, workspace.id) !== null;
   const chatRepoId = workspace?.repoId ?? repoId ?? null;
   const repoUrl = useRepoGithubUrl(chatRepoId);
   const wide = useUi((ui) => ui.wideChat);
@@ -370,9 +387,14 @@ export function ChatView({
                 onRespond={(response) => pending.respond(question.id, response)}
               />
             ) : null}
+            {workspace && paused ? (
+              <PausedBar workspaceId={workspace.id} />
+            ) : null}
             <QueuedMessages
               messages={queued}
-              onSendNow={(itemId) => void sendQueuedNow(itemId)}
+              onSendNow={
+                paused ? undefined : (itemId) => void sendQueuedNow(itemId)
+              }
               onRemove={(itemId) => void removeQueued(itemId)}
             />
             <Composer

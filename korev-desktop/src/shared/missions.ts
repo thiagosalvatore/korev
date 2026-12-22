@@ -4,6 +4,7 @@ import {
   taskIsRunning,
   type AppState,
   type AskChat,
+  type MissionPause,
   type OrchestrationRun,
   type OrchestrationTask,
   type PrStatus,
@@ -24,6 +25,7 @@ import {
 export type MissionStatus =
   | 'needs-you'
   | 'working'
+  | 'paused'
   | 'ready-to-merge'
   | 'in-review'
   | 'answered'
@@ -86,6 +88,7 @@ export interface Mission {
   worksAlone: boolean;
   team: string | null;
   costLimit: number | null;
+  pause: MissionPause | null;
 }
 
 export type MissionState = Pick<
@@ -386,9 +389,16 @@ function interruptedNeeds(tasks: MissionTask[]): MissionNeed[] {
     }));
 }
 
+function wasStopped(pause: MissionPause | null, workspace?: Workspace) {
+  return Boolean(
+    workspace?.sessions.some(({ id }) => pause?.stopped.includes(id)),
+  );
+}
+
 function finishedNeeds(
   state: MissionState,
   team: WorkspaceGroup,
+  pause: MissionPause | null,
 ): MissionNeed[] {
   const reportsToTheLead = new Set(
     team.runs.flatMap((run) => [
@@ -402,6 +412,7 @@ function finishedNeeds(
         state.runtime[workspace.id]?.unread &&
         !reportsToTheLead.has(workspace.id) &&
         !onlyMerges(state, workspace) &&
+        !wasStopped(pause, workspace) &&
         workspaceStatus(state, workspace) === 'idle',
     )
     .map((workspace) => {
@@ -420,14 +431,15 @@ function teamNeeds(
   team: WorkspaceGroup,
   tasks: MissionTask[],
   working: boolean,
+  pause: MissionPause | null,
 ): MissionNeed[] {
   return [
     ...team.runs.flatMap(runNeeds),
     ...team.workspaces
       .filter((workspace) => !workspace.archivedAt)
       .flatMap((workspace) => workspaceNeed(state, workspace) ?? []),
-    ...(working ? [] : interruptedNeeds(tasks)),
-    ...finishedNeeds(state, team),
+    ...(working || pause ? [] : interruptedNeeds(tasks)),
+    ...finishedNeeds(state, team, pause),
   ].sort((a, b) => NEED_ORDER.indexOf(a.kind) - NEED_ORDER.indexOf(b.kind));
 }
 
@@ -446,21 +458,65 @@ function oldestFirst(workspaces: Workspace[]): Workspace[] {
   return [...workspaces].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+export function missionWorkspaces(
+  state: Pick<MissionState, 'workspaces' | 'runs'>,
+  workspaceId: string,
+): Workspace[] {
+  const group = workspaceGroups(state).find(({ workspaces }) =>
+    workspaces.some(({ id }) => id === workspaceId),
+  );
+  return oldestFirst(group?.workspaces ?? []);
+}
+
 export function missionTeam(
   state: Pick<MissionState, 'workspaces' | 'runs'>,
   workspaceId: string,
 ): Team | null {
-  const group = workspaceGroups(state).find(({ workspaces }) =>
-    workspaces.some(({ id }) => id === workspaceId),
+  return missionWorkspaces(state, workspaceId)[0]?.teamCopy ?? null;
+}
+
+function pauseOf(workspaces: Workspace[]): MissionPause | null {
+  return workspaces.find((workspace) => workspace.pause)?.pause ?? null;
+}
+
+export function missionPause(
+  state: Pick<MissionState, 'workspaces' | 'runs'>,
+  workspaceId: string,
+): MissionPause | null {
+  return pauseOf(missionWorkspaces(state, workspaceId));
+}
+
+function pausedTask(task: MissionTask, workspaces: Workspace[]): MissionTask {
+  const pause = pauseOf(workspaces);
+  if (!pause) return task;
+  const workspace = workspaces.find(({ id }) => id === task.workspaceId);
+  const isHeld =
+    task.status === 'working' ||
+    (task.status === 'idle' && wasStopped(pause, workspace));
+  return isHeld ? { ...task, status: 'paused' } : task;
+}
+
+export function agentsWork(
+  state: Pick<MissionState, 'runningSessions' | 'waitingSessions'>,
+  mission: Mission,
+): boolean {
+  const works = ({ id }: { id: string }) =>
+    state.runningSessions.includes(id) && !state.waitingSessions.includes(id);
+  return mission.workspaces.some(
+    ({ archivedAt, sessions, workflow }) =>
+      !archivedAt &&
+      (sessions.some(works) || (workflow && workflow.stage !== 'idle')),
   );
-  return (group && oldestFirst(group.workspaces)[0].teamCopy) ?? null;
 }
 
 function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
   const workspaces = oldestFirst(team.workspaces);
   const [first] = workspaces;
   const lead = workspaces.find((workspace) => !workspace.archivedAt);
-  const tasks = [...runTasks(state, team), ...laneTasks(state, team)];
+  const pause = pauseOf(workspaces);
+  const tasks = [...runTasks(state, team), ...laneTasks(state, team)].map(
+    (task) => pausedTask(task, workspaces),
+  );
   const taskWorkspaces = new Set(tasks.map((task) => task.workspaceId));
   const statuses = [
     ...tasks.map((task) => task.status),
@@ -470,12 +526,14 @@ function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
       .filter((status) => status !== 'idle'),
   ];
   const working = statuses.includes('working');
-  const needs = lead ? teamNeeds(state, team, tasks, working) : [];
+  const needs = lead ? teamNeeds(state, team, tasks, working, pause) : [];
   const teamStatus = (): MissionStatus => {
     if (!lead) return 'archived';
     if (needs.length) return 'needs-you';
+    const progress = progressStatus(statuses);
+    if (pause && progress !== 'merged') return 'paused';
     if (working || workspaces.some(isMerging)) return 'working';
-    return progressStatus(statuses);
+    return progress;
   };
   return {
     id: first.id,
@@ -494,6 +552,7 @@ function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
     worksAlone: workspaces.some((workspace) => workspace.unattended),
     team: first.team ?? null,
     costLimit: first.costLimit ?? null,
+    pause,
   };
 }
 
@@ -521,6 +580,7 @@ const NO_WORK = {
   needs: [],
   team: null,
   costLimit: null,
+  pause: null,
 };
 
 function questionNeed(ask: AskChat): MissionNeed {

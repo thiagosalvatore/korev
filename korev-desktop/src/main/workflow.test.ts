@@ -557,6 +557,89 @@ describe('a mission with a team', () => {
     expect(t.sent.at(-1)?.text).toContain('commit and push the fix');
   });
 
+  it('stops the checks of a paused mission, and runs them again when it continues', async () => {
+    const t = setupTeam();
+    let release = () => {};
+    t.host.checks.run.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ kind: 'cancelled' });
+        }),
+    );
+    t.workflow.turnFinished(chat('builder'), turn());
+    await vi.waitFor(() =>
+      expect(t.workspace.workflow?.stage).toBe('checking'),
+    );
+    t.workspace.pause = { by: 'you', at: '', stopped: [], waiting: [] };
+    t.workflow.holdChecks('ws');
+    expect(t.host.checks.cancel).toHaveBeenCalledWith('ws');
+    release();
+    await t.settled();
+    t.workflow.interruptAll();
+    expect(t.workspace.workflow?.stage).toBe('checking');
+
+    delete t.workspace.pause;
+    t.workflow.continueChecks('ws');
+    await t.settled();
+    expect(t.host.checks.run).toHaveBeenCalledTimes(2);
+    expect(t.workspace.workflow?.reason?.code).toBe('clean');
+  });
+
+  it('does not go on when a pause stops the test without the fix', async () => {
+    const t = setupTeam();
+    t.host.fixesBug.mockResolvedValue(true);
+    t.host.checks.runWithoutFix.mockImplementationOnce(async () => {
+      t.workspace.pause = { by: 'you', at: '', stopped: [], waiting: [] };
+      t.workflow.holdChecks('ws');
+      return undefined;
+    });
+    await t.finishTurn('builder', turn());
+    expect(t.workspace.workflow?.stage).toBe('checking');
+
+    delete t.workspace.pause;
+    t.workflow.continueChecks('ws');
+    await t.settled();
+    expect(t.host.checks.runWithoutFix).toHaveBeenCalledTimes(2);
+    expect(t.workspace.workflow?.reason?.code).toBe('clean');
+  });
+
+  it('checks the work from before a pause, also when nothing changes after it', async () => {
+    const t = setupTeam();
+    t.workspace.pause = {
+      by: 'you',
+      at: '',
+      stopped: ['builder'],
+      waiting: [],
+    };
+    await t.finishTurn('builder', turn({ stopped: true, files: undefined }));
+    expect(t.host.checks.run).not.toHaveBeenCalled();
+
+    delete t.workspace.pause;
+    await t.finishTurn('builder', turn({ files: [] }));
+    expect(t.host.checks.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a review round open while its mission is paused', async () => {
+    const t = setup();
+    armWorkflow(t.workspace, 'builder');
+    await t.finishTurn('builder', turn());
+    t.workspace.pause = {
+      by: 'you',
+      at: '',
+      stopped: [t.reviewId()],
+      waiting: [],
+    };
+    await t.finishTurn(t.reviewId(), turn({ stopped: true }));
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'reviewing',
+      round: 1,
+    });
+
+    delete t.workspace.pause;
+    await t.finishTurn(t.reviewId(), turn({ reply: reply(0) }));
+    expect(t.workspace.workflow?.reason?.code).toBe('clean');
+  });
+
   it('stops running checks when you send a message, and starts them again after the turn', async () => {
     const t = setupTeam();
     let release = () => {};
@@ -745,6 +828,23 @@ describe('a mission with a team', () => {
       });
       expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain('stopped');
       expect(t.workspace.workflow?.stage).toBe('checking');
+    });
+
+    it('ends when the mission is paused, and does not start again by itself', async () => {
+      const t = setupMerge();
+      t.host.checks.run.mockImplementationOnce(async () => {
+        t.workspace.pause = { by: 'you', at: '', stopped: [], waiting: [] };
+        t.workflow.holdChecks('ws');
+        return { kind: 'cancelled' };
+      });
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain('stopped');
+      expect(t.workspace.workflow?.stage).toBe('idle');
+      expect(await t.workflow.checkBeforeMerge('ws', pr)).toContain('paused');
+
+      delete t.workspace.pause;
+      t.workflow.continueChecks('ws');
+      await t.settled();
+      expect(t.host.checks.run).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -491,6 +491,14 @@ export async function reopenMission(mission: Mission) {
   if (reportFailure(result)) toast(`Reopened ${mission.title}`, 'success');
 }
 
+export async function pauseMission(workspaceId: string) {
+  reportFailure(await api.pauseMission(workspaceId));
+}
+
+export async function resumeMission(workspaceId: string) {
+  reportFailure(await api.resumeMission(workspaceId));
+}
+
 export async function retryWorkspace(workspace: Workspace) {
   reportFailure(await api.retryWorkspace(workspace.id));
 }

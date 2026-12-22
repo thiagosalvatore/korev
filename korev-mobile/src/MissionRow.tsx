@@ -3,6 +3,7 @@ import {
   Archive,
   Circle,
   CircleCheck,
+  CirclePause,
   Clock,
   Eye,
   GitMerge,
@@ -58,6 +59,7 @@ const ICONS: Record<
   answered: { Icon: MessageSquare, color: 'accentText' },
   'in-review': { Icon: Eye, color: 'fg3' },
   waiting: { Icon: Clock, color: 'fg3' },
+  paused: { Icon: CirclePause, color: 'fg3' },
   idle: { Icon: Circle, color: 'fg4' },
   merged: { Icon: GitMerge, color: 'merged' },
   archived: { Icon: Archive, color: 'fg4' },
@@ -76,6 +78,7 @@ const PROGRESS_COLORS: Record<MissionTaskStatus, keyof Theme> = {
   stopped: 'warning',
   failed: 'danger',
   waiting: 'bgActive',
+  paused: 'bgActive',
   idle: 'bgActive',
 };
 
