@@ -245,6 +245,10 @@ const runWithFakeSqlite: CommandRunner = async (file, args, options) => {
   }
   if (file === 'gh' && args[0] === 'pr' && args[1] === 'edit') {
     ghEdits.push([...args]);
+    const edited = Object.values(prsByUrl).find(
+      ({ number }) => String(number) === args[2],
+    );
+    if (edited) edited.baseRefName = args[args.indexOf('--base') + 1];
     return { exitCode: 0, stdout: '', stderr: '' };
   }
   if (file === 'gh' && isGhMerge(args)) {
@@ -1218,7 +1222,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     for (const url of [first, second])
       Object.assign(prsByUrl[url], {
         mergeable: 'MERGEABLE',
-        headRefOid: 'abc123',
+        headRefOid: git(repoPath, 'rev-parse', 'dev/one'),
       });
     const workspace = await workspaceWithPrs(first, second);
     onGhMerge = ([, , number]) =>
@@ -1234,7 +1238,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(ghMerges).toHaveLength(2);
     expect(ghMerges[0]).toEqual([
       ...['pr', 'merge', '8', '--squash'],
-      ...['--match-head-commit', 'abc123'],
+      ...['--match-head-commit', git(repoPath, 'rev-parse', 'dev/one')],
     ]);
     expect((await merge()).merge?.prs.map((pr) => pr.state)).toEqual([
       'merged',
@@ -1271,6 +1275,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     const lower = fakePr(7, lowerState, now, 'dev/lower');
     const upper = fakePr(8, 'OPEN', now, 'dev/upper');
     prsByUrl[upper].baseRefName = 'dev/lower';
+    prsByUrl[upper].mergeable = 'MERGEABLE';
     return workspaceWithPrs(lower, upper);
   }
 
@@ -1282,6 +1287,55 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       message: '#8 is built on #7. Merge #7 first.',
     });
     expect(ghMerges).toEqual([]);
+  });
+
+  it('does not merge when GitHub does not say what the PR is built on', async () => {
+    const workspace = await workspaceWithUnlinkedStack('OPEN');
+    ghFailure = { exitCode: 1, stdout: '', stderr: 'rate limit' };
+
+    expect(await korev.api.mergePr(workspace.id, 8)).toEqual({
+      ok: false,
+      message: expect.stringContaining('could not read the pull request of'),
+    });
+    expect(ghMerges).toEqual([]);
+  });
+
+  it('leaves a PR alone when its base branch had already merged before', async () => {
+    const workspace = await workspaceWithUnlinkedStack('MERGED');
+    prsByUrl['https://github.com/acme/web/pull/7'].mergedAt =
+      '2020-01-01T00:00:00Z';
+
+    expect(await korev.api.mergePr(workspace.id, 8)).toEqual({
+      ok: false,
+      message: expect.stringContaining('had already merged dev/lower'),
+    });
+    expect([...ghEdits, ...ghMerges]).toEqual([]);
+  });
+
+  it('does not merge commits away that are only on this Mac', async () => {
+    const workspace = await workspaceWithUnlinkedStack('CLOSED');
+    const url = 'https://github.com/acme/web/pull/8';
+    Object.assign(prsByUrl[url], {
+      baseRefName: 'main',
+      headRefOid: 'f'.repeat(40),
+    });
+    await korev.api.prStatuses(workspace.id);
+    const state = await korev.api.getState();
+    const { ready } = mergePlan(state, missions(state)[0]);
+    await korev.api.mergeMission(workspace.id, ready);
+    const merge = async () => (await workspaceState(workspace.id)).workspace;
+    await waitFor(async () => Boolean((await merge()).merge?.stoppedAt));
+
+    expect((await merge()).merge?.error).toContain('does not have the last');
+    expect(ghMerges).toEqual([]);
+
+    git(repoPath, 'update-ref', 'refs/remotes/origin/dev/upper', 'dev/upper');
+    await korev.api.mergeMission(workspace.id, ready);
+    await waitFor(async () => ghMerges.length === 1);
+    expect(await korev.api.removeRepo(workspace.repoId)).toMatchObject({
+      ok: false,
+    });
+    expect((await korev.api.getState()).repos).toHaveLength(1);
   });
 
   it('points a PR at the main branch when the PR below it has merged', async () => {

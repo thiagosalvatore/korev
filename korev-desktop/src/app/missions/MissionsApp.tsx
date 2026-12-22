@@ -12,6 +12,7 @@ import { MissionGone, MissionPage } from './MissionPage';
 import { MissionSidebar } from './MissionSidebar';
 import { openMission } from './navigation';
 import { PullRequestsPage } from './PullRequestsPage';
+import { OpenMergeDialog } from './review/MergeDialog';
 import { PullRequestPage } from './review/PullRequestPage';
 import { ReviewPage } from './review/ReviewPage';
 import { ScheduledPage } from './ScheduledPage';
@@ -134,6 +135,7 @@ export function MissionsApp({ state }: { state: AppState }) {
         <CurrentPage state={state} all={all} open={open} />
       </main>
       <CommandPalette state={state} missionItems={items} />
+      <OpenMergeDialog state={state} missions={open} />
     </div>
   );
 }

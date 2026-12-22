@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Dialog, Icon, LoadingRing } from '../../../design-system';
-import { mergePlan, missionMergeHolder } from '../../../shared/merge-order';
-import type { Mission } from '../../../shared/missions';
+import {
+  canMergeMission,
+  mergePlan,
+  missionMergeHolder,
+} from '../../../shared/merge-order';
+import { findMission, type Mission } from '../../../shared/missions';
 import type { AppState, MergingPr, Repo } from '../../../shared/model';
 import { api } from '../../bridge';
 import { RepoAvatar } from '../../RepoAvatar';
 import { Banner } from '../../ui/Banner';
 import { reportFailure } from '../../ui/toast';
+import { setUi, useUi } from '../../ui-store';
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -120,7 +125,7 @@ function descriptionOf(count: number, stopped: boolean): string {
   return 'Korev checks it once more before it merges.';
 }
 
-export function MergeDialog({
+function MergeDialog({
   state,
   mission,
   onClose,
@@ -133,14 +138,15 @@ export function MergeDialog({
   const running = Boolean(merge && !merge.stoppedAt);
   const stopped = Boolean(merge?.stoppedAt);
   // Frozen while the dialog is open: what you read is what you confirm.
-  const [plan] = useState(() => mergePlan(state, mission));
+  const [plan, setPlan] = useState(() => mergePlan(state, mission));
   const merged = merge?.prs.filter((pr) => pr.state === 'merged') ?? [];
   const shown = running ? merge!.prs : [...merged, ...plan.ready];
   const left = plan.ready.length;
 
   const confirm = async () => {
     const started = await api.mergeMission(mission.id, plan.ready);
-    if (reportFailure(started)) onClose();
+    if (reportFailure(started)) return onClose();
+    setPlan(mergePlan(state, mission));
   };
   const leaveTheRest = async () => {
     await api.stopMissionMerge(mission.id);
@@ -202,5 +208,36 @@ export function MergeDialog({
         <Warnings mission={mission} />
       </div>
     </Dialog>
+  );
+}
+
+export function openMergeDialog(missionId: string) {
+  setUi({ mergeDialog: missionId });
+}
+
+const closeMergeDialog = () => setUi({ mergeDialog: null });
+
+export function OpenMergeDialog({
+  state,
+  missions,
+}: {
+  state: AppState;
+  missions: Mission[];
+}) {
+  const missionId = useUi((ui) => ui.mergeDialog);
+  const mission = missionId ? findMission(missions, missionId) : undefined;
+  const canMerge = mission !== undefined && canMergeMission(mission);
+  useEffect(() => {
+    if (missionId && !canMerge) closeMergeDialog();
+  }, [missionId, canMerge]);
+  if (!mission || !canMerge) return null;
+  const merge = missionMergeHolder(mission)?.merge;
+  return (
+    <MergeDialog
+      key={merge ? (merge.stoppedAt ?? 'running') : 'new'}
+      state={state}
+      mission={mission}
+      onClose={closeMergeDialog}
+    />
   );
 }

@@ -165,6 +165,27 @@ describe('commands in the new UI', () => {
     runCommand(state, 'new-workspace');
     expect(getUi().missionPage).toEqual({ kind: 'home' });
   });
+
+  it('open the merge dialog of the mission, and merge nothing themselves', () => {
+    const pr = {
+      state: 'OPEN',
+      checks: [],
+      stack: null,
+      unansweredThreads: [],
+    };
+    const ready = {
+      ...state,
+      runtime: { ...state.runtime, billing: { status: 'idle', prs: [pr] } },
+    } as unknown as AppState;
+    setUi({ newUi: true, missionPage: { kind: 'mission', id: 'dark-mode' } });
+    runCommand(ready, 'merge-pr');
+    expect(getUi().mergeDialog).toBeNull();
+
+    setUi({ missionPage: { kind: 'mission', id: 'billing' } });
+    runCommand(ready, 'merge-pr');
+    expect(getUi().mergeDialog).toBe('billing');
+    expect(call).not.toHaveBeenCalled();
+  });
 });
 
 describe('opening things in the new UI', () => {

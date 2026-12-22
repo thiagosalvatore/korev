@@ -52,6 +52,7 @@ describe('merging a mission', () => {
   let onWait: () => void;
   let busy: boolean;
   let unpushed: boolean;
+  let closing: boolean;
   let work: Promise<unknown>[];
   let merges: ReturnType<typeof createMissionMerges>;
   let target: (pr: PrStatus) => Result<string>;
@@ -88,7 +89,7 @@ describe('merging a mission', () => {
     now: () => new Date('2026-02-01T10:00:00Z'),
     background: (task) => void work.push(task),
     wait: async () => onWait(),
-    closing: () => false,
+    closing: () => closing,
   });
 
   beforeEach(() => {
@@ -101,6 +102,7 @@ describe('merging a mission', () => {
     onWait = () => undefined;
     busy = false;
     unpushed = false;
+    closing = false;
     target = (entry) => ({ ok: true, value: entry.baseRefName });
     state = {
       repos: [],
@@ -273,6 +275,45 @@ describe('merging a mission', () => {
     await merge();
     expect(merged).toEqual([API, WEB]);
     expect(github[WEB].baseRefName).toBe('main');
+  });
+
+  it('goes on after its own change of the base branch', async () => {
+    github[WEB] = { ...github[WEB], baseRefName: 'merged-long-ago' };
+    state.runtime.menu.prs = [github[WEB]];
+    target = () => ({ ok: true, value: 'main' });
+    await merge();
+    expect(merged).toEqual([API, WEB]);
+  });
+
+  it('believes GitHub when the merge command dies but the merge went through', async () => {
+    onMerge = (url) => {
+      accept(url);
+      if (url === API) throw new Error('gh did not finish in time');
+      return null;
+    };
+    await merge();
+    expect(merged).toEqual([API, WEB]);
+    expect(record()).toBeUndefined();
+  });
+
+  it('stops waiting for a pull request that can no longer merge', async () => {
+    github[API] = { ...github[API], mergeQueued: true };
+    onWait = () => {
+      github[API] = { ...github[API], mergeable: 'CONFLICTING' };
+    };
+    await merge();
+    expect(record()?.error).toBe('#214 is not ready: Resolve conflicts.');
+  });
+
+  it('merges nothing more once Korev closes', async () => {
+    github[API] = { ...github[API], mergeable: 'UNKNOWN' };
+    onWait = () => {
+      closing = true;
+    };
+    await merge();
+    expect(merged).toEqual([]);
+    merges.interruptAll();
+    expect(record()?.error).toBe('Korev closed before the merge was done.');
   });
 
   it('lets go when you leave the rest open, or merge the rest on GitHub', async () => {

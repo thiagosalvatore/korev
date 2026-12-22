@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -29,15 +30,21 @@ function callKorev(window: Page, method: string, ...args: unknown[]) {
   );
 }
 
-function openPr(repo: string, number: number, title: string): FakePr {
+function openPr(repoPath: string, number: number, title: string): FakePr {
+  const repo = path.basename(repoPath);
+  const branch = `add-${repo}`;
+  git(repoPath, 'branch', branch);
   return {
     number,
     url: `https://github.com/acme/${repo}/pull/${number}`,
     title,
     state: 'OPEN',
     mergeable: 'MERGEABLE',
-    headRefName: `add-${repo}`,
-    headRefOid: 'abc123',
+    headRefName: branch,
+    headRefOid: execFileSync('git', ['rev-parse', branch], {
+      cwd: repoPath,
+      encoding: 'utf8',
+    }).trim(),
     baseRefName: 'main',
     createdAt: new Date(Date.now() + CALL_TIMEOUT_MS).toISOString(),
   };
@@ -66,10 +73,8 @@ test('stops when the second repository fails, survives a restart, and goes on', 
   const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
   const api = await createRepo(home, 'acme-api');
   const web = await createRepo(home, 'acme-web');
-  git(api, 'branch', 'add-acme-api');
-  git(web, 'branch', 'add-acme-web');
-  const first = openPr('acme-api', 214, 'Export endpoint');
-  const second = openPr('acme-web', 92, 'Export menu');
+  const first = openPr(api, 214, 'Export endpoint');
+  const second = openPr(web, 92, 'Export menu');
   const github = await fakeGithub(home, [first, second]);
   await github.change(({ refuse }) => {
     refuse[second.url] = 'Required status check "tests" is failing.';

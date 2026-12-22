@@ -2,7 +2,10 @@ import type { AppState, PrStatus, Result, Workspace } from '../shared/model';
 
 export interface MergeTargetDeps {
   state(): Pick<AppState, 'repos' | 'workspaces' | 'runtime'>;
-  latestPrOf(workspace: Workspace, branch: string): Promise<PrStatus | null>;
+  latestPrOf(
+    workspace: Workspace,
+    branch: string,
+  ): Promise<Result<PrStatus | null>>;
 }
 
 function fail(message: string): Result<never> {
@@ -41,7 +44,9 @@ export function createMergeTarget({ state, latestPrOf }: MergeTargetDeps) {
       visited.add(base);
       const ours = madeInKorev(workspace, base);
       if (!ours && base === workspace.baseBranch) break;
-      const below = await latestPrOf(workspace, base);
+      const lookup = await latestPrOf(workspace, base);
+      if (!lookup.ok) return lookup;
+      const below = lookup.value;
       if (!below && ours)
         return fail(
           `#${pr.number} goes into ${base}, which has no pull request of its own yet.`,
@@ -58,6 +63,10 @@ export function createMergeTarget({ state, latestPrOf }: MergeTargetDeps) {
       if (below.state === 'CLOSED')
         return fail(
           `#${pr.number} is built on #${below.number}, which was closed without merging.`,
+        );
+      if (below.mergedAt && below.mergedAt < pr.createdAt)
+        return fail(
+          `#${pr.number} goes into ${base}, but #${below.number} had already merged ${base} when #${pr.number} was opened. Point it at another branch on GitHub, or merge it there.`,
         );
       base = below.baseRefName;
     }

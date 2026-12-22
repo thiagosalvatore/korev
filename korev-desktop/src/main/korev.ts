@@ -45,6 +45,9 @@ import {
   type WorkspaceRuntime,
   type WorkspaceSource,
   type WorkspaceStatus,
+  MERGE_STEPS,
+  nextPrStep,
+  PR_STEPS,
 } from '../shared/model';
 import {
   movedFolder,
@@ -101,7 +104,7 @@ import {
   createGit,
   defaultBranch,
   fileDiff,
-  hasCommitsBeyond,
+  hasUnpushedCommits,
   listFiles,
   removeWorktree,
   listBranches,
@@ -190,6 +193,9 @@ import { createMissionMerges } from './merge-mission';
 import { createMergeTarget } from './merge-target';
 
 export const PR_POLL_MS = 30_000;
+const MOVED_PR_TRIES = 10;
+const MOVED_PR_RETRY_MS = 2_000;
+const MERGE_IS_RUNNING = 'Korev is merging this mission. Stop the merge first.';
 export const IDLE_PR_POLL_FACTOR = 4;
 const SECOND_MS = 1000;
 const PR_CLOCK_SKEW_MS = 60_000;
@@ -579,8 +585,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   );
 
   async function archive(workspaceId: string) {
-    if (missionMerges.isRunning(workspaceId))
-      return fail('Korev is merging this mission. Stop the merge first.');
+    if (missionMerges.isRunning(workspaceId)) return fail(MERGE_IS_RUNNING);
     await spotlight.disableForWorkspace(workspaceId);
     const archived = await archiveWorkspace(
       ctx,
@@ -787,17 +792,21 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   async function latestPrOf(
     workspace: Workspace,
     branch: string,
-  ): Promise<PrStatus | null> {
+  ): Promise<Result<PrStatus | null>> {
     const repo = await repoSlug(workspace);
-    if (!repo) return null;
-    const { prs, branchPrs } = await fetchPrs(
+    if (!repo) return fail('Korev could not find this repository on GitHub.');
+    const { prs, branchPrs, error } = await fetchPrs(
       deps.run,
       deps.env,
       repoPath(workspace),
       { urls: [], branches: [{ repo, branch }] },
     );
     const [url] = branchPrs.values();
-    return prs.get(url) ?? null;
+    if (error || (url && !prs.has(url)))
+      return fail(
+        `Korev could not read the pull request of ${branch} from GitHub. ${error ?? ''}`.trim(),
+      );
+    return ok(prs.get(url) ?? null);
   }
 
   const mergeTarget = createMergeTarget({ state: snapshot, latestPrOf });
@@ -840,13 +849,19 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     isBusy: (workspace) =>
       hasRunningSession(workspace) ||
       (workspace.workflow?.stage ?? 'idle') !== 'idle',
-    hasUnpushedCommits: async (workspace, pr) =>
-      workspace.branch === pr.headRefName &&
-      hasCommitsBeyond(git, workspace.path, pr.headRefOid),
+    hasUnpushedCommits: (workspace, pr) =>
+      hasUnpushedCommits(
+        git,
+        repoPath(workspace),
+        pr.headRefName,
+        pr.headRefOid,
+      ),
     async finished(workspaceIds, merged) {
       const numbers = merged.map((pr) => `#${pr.number}`).join(', ');
       deps.emit('toast', { title: `Merged ${numbers}`, tone: 'success' });
-      await refreshPrsOf(workspaceIds.map((id) => ctx.workspace(id)));
+      await refreshPrsOf(
+        store.state.workspaces.filter(({ id }) => workspaceIds.includes(id)),
+      );
     },
     stopped(workspaceId, problem) {
       const title = 'The merge stopped';
@@ -869,11 +884,34 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const cwd = repoPath(workspace);
     const target = await mergeTarget(workspace, pr);
     if (!target.ok) return target.message;
-    const moved =
-      target.value === pr.baseRefName
-        ? null
-        : await retargetPr(deps.run, deps.env, cwd, pr.number, target.value);
-    return moved ?? mergePr(deps.run, deps.env, cwd, pr);
+    if (target.value === pr.baseRefName)
+      return mergePr(deps.run, deps.env, cwd, pr);
+    const refused = await retargetPr(
+      deps.run,
+      deps.env,
+      cwd,
+      pr.number,
+      target.value,
+    );
+    if (refused) return refused;
+    const moved = await prAfterMove(cwd, pr.url, target.value);
+    if (!moved)
+      return `#${pr.number} now goes into ${target.value}, but GitHub has not checked it yet. Merge it again in a moment.`;
+    const step = nextPrStep(moved);
+    return MERGE_STEPS.has(step)
+      ? mergePr(deps.run, deps.env, cwd, moved)
+      : `#${pr.number} now goes into ${target.value}, and is not ready: ${PR_STEPS[step].label}.`;
+  }
+
+  async function prAfterMove(cwd: string, url: string, base: string) {
+    for (let tries = 0; tries < MOVED_PR_TRIES && !shuttingDown; tries++) {
+      const lookup = { urls: [url], branches: [] };
+      const { prs } = await fetchPrs(deps.run, deps.env, cwd, lookup);
+      const pr = prs.get(url);
+      if (pr?.baseRefName === base && pr.mergeable !== 'UNKNOWN') return pr;
+      await waitWhileOpen(MOVED_PR_RETRY_MS);
+    }
+    return null;
   }
 
   async function refreshPrs(workspaceId: string): Promise<PrStatus[]> {
@@ -1861,12 +1899,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async removeRepo(repoId) {
       const { state } = store;
       const workspaces = state.workspaces.filter((ws) => ws.repoId === repoId);
+      if (workspaces.some(({ id }) => missionMerges.isRunning(id)))
+        return fail(MERGE_IS_RUNNING);
       for (const workspace of workspaces) {
         const archived = await archive(workspace.id);
-        if (!archived.ok) {
-          deps.emit('toast', { title: archived.message, tone: 'danger' });
-          return;
-        }
+        if (!archived.ok) return archived;
         await deleteWorkspace(ctx, workspace.id);
       }
       await removeRepoFromAskChats(ctx.repo(repoId));
@@ -1877,6 +1914,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       );
       store.save();
       ctx.emitState();
+      return ok(undefined);
     },
     async updateRepo(repoId, patch) {
       const repo = ctx.repo(repoId);

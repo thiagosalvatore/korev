@@ -380,14 +380,19 @@ export async function branchExists(git: Git, repo: string, branch: string) {
   return (await git.tryRun(repo, ['rev-parse', '--verify', ref])) !== null;
 }
 
-export async function hasCommitsBeyond(
+// A commit made on GitHub may be unknown here, so Git ignores what it lacks.
+export async function hasUnpushedCommits(
   git: Git,
-  worktree: string,
-  commit: string,
+  repo: string,
+  branch: string,
+  commitOnGithub: string,
 ): Promise<boolean> {
-  const range = `${commit}..HEAD`;
-  const found = await git.tryRun(worktree, ['rev-list', '-1', range]);
-  return Boolean(found?.trim());
+  if (!(await branchExists(git, repo, branch))) return false;
+  const found = await git.stdout(repo, [
+    ...['rev-list', '-1', '--ignore-missing', `refs/heads/${branch}`],
+    ...['--not', commitOnGithub, `refs/remotes/origin/${branch}`],
+  ]);
+  return Boolean(found.trim());
 }
 
 export async function currentBranch(git: Git, worktree: string) {

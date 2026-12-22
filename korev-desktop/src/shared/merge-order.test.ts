@@ -159,6 +159,43 @@ describe('mergePlan', () => {
     ]);
   });
 
+  it('waits for a task that is listed later, also with a pull request on top', () => {
+    const { ready, notReady } = plan([
+      {
+        id: 'first',
+        after: ['base'],
+        prs: [pr(1, 'first', { isDraft: true })],
+      },
+      { id: 'base', repoId: 'api', prs: [pr(2, 'base')] },
+      {
+        id: 'top',
+        repoId: 'api',
+        after: ['first'],
+        prs: [pr(3, 'top', { baseRefName: 'base' })],
+      },
+    ]);
+    expect(numbers(ready)).toEqual([2]);
+    expect(notReady.map(({ pr: { number } }) => number)).toEqual([1, 3]);
+  });
+
+  it('merges what an upper layer needs before the stack, to keep the stack whole', () => {
+    const stack = (openBelow: number) => ({
+      openBelow,
+      openAbove: 1 - openBelow,
+      belowReady: true,
+    });
+    const { ready } = plan([
+      { id: 'bottom', prs: [pr(1, 'bottom', { stack: stack(0) })] },
+      { id: 'endpoint', repoId: 'api', prs: [pr(2, 'endpoint')] },
+      {
+        id: 'top',
+        after: ['bottom', 'endpoint'],
+        prs: [pr(3, 'top', { baseRefName: 'bottom', stack: stack(1) })],
+      },
+    ]);
+    expect(mergeUnits(ready).map(numbers)).toEqual([[2], [1, 3]]);
+  });
+
   it('does not merge a stack that also holds pull requests of somebody else', () => {
     const stack = { openBelow: 1, openAbove: 0, belowReady: true };
     const { ready, notReady } = plan([

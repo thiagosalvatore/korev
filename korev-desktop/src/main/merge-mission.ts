@@ -12,6 +12,7 @@ import {
   type MergingPr,
   type MissionMerge,
   type PrStatus,
+  type PrStep,
   type Result,
   type Workspace,
 } from '../shared/model';
@@ -20,6 +21,11 @@ import { errorMessage } from './context';
 const RETRY_MS = 3_000;
 const QUEUE_POLL_MS = 15_000;
 const MAX_TRIES = 10;
+const CANNOT_MERGE_ANY_MORE: ReadonlySet<PrStep> = new Set([
+  'resolve-conflicts',
+  'fix-errors',
+  'draft',
+]);
 const CLOSED_TOO_EARLY = 'Korev closed before the merge was done.';
 
 export interface MergeHost {
@@ -68,6 +74,9 @@ function sameList(shown: MergingPr[], current: MergingPr[]): boolean {
     );
   return identity(shown) === identity(current);
 }
+
+const notReady = (pr: PrStatus) =>
+  `#${pr.number} is not ready: ${PR_STEPS[nextPrStep(pr)].label}.`;
 
 const isMerged = (pr: PrStatus | undefined) => pr?.state === 'MERGED';
 
@@ -118,6 +127,7 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
     record: MissionMerge,
     confirmed: MergingPr,
     pr: PrStatus | undefined,
+    movedTo: string | null,
   ): Promise<string | null> {
     if (!pr) return `Korev could not read #${confirmed.number} from GitHub.`;
     const name = `#${pr.number}`;
@@ -126,11 +136,9 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
     if (pr.headRefOid !== confirmed.headRefOid)
       return `${name} has new commits since you confirmed.`;
     const base = expectedBase(record, confirmed);
-    if (![base, confirmed.baseRefName].includes(pr.baseRefName))
+    if (![base, confirmed.baseRefName, movedTo].includes(pr.baseRefName))
       return `${name} now goes into ${pr.baseRefName}, not into ${base}.`;
-    const step = nextPrStep(pr);
-    if (!MERGE_STEPS.has(step))
-      return `${name} is not ready: ${PR_STEPS[step].label}.`;
+    if (!MERGE_STEPS.has(nextPrStep(pr))) return notReady(pr);
     const workspace = workspaceOf(confirmed);
     if (host.isBusy(workspace)) return `${name} is being changed by its agent.`;
     if (await host.hasUnpushedCommits(workspace, pr))
@@ -145,10 +153,12 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
     unit: MergingPr[],
   ): Promise<Result<PrStatus[]>> {
     const workspace = workspaceOf(unit[0]);
+    let movedTo: string | null = null;
     for (let tries = 1; ; tries++) {
       const prs = await look(unit);
+      if (host.closing()) return fail(CLOSED_TOO_EARLY);
       for (const [index, confirmed] of unit.entries()) {
-        const problem = await whyNot(record, confirmed, prs[index]);
+        const problem = await whyNot(record, confirmed, prs[index], movedTo);
         if (problem) return fail(problem);
       }
       const found = prs.filter((pr) => pr !== undefined);
@@ -165,6 +175,7 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
       if (moves) {
         const refused = await host.retarget(workspace, bottom, target.value);
         if (refused) return fail(`#${bottom.number}: ${refused}`);
+        movedTo = target.value;
       }
       await host.wait(RETRY_MS);
     }
@@ -186,6 +197,10 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
       if (refused) return `#${top.number}: ${refused}`;
       const closed = prs.find((pr) => pr?.state === 'CLOSED');
       if (closed) return `#${closed.number} was closed.`;
+      const blocked = prs.find(
+        (pr) => pr && CANNOT_MERGE_ANY_MORE.has(nextPrStep(pr)),
+      );
+      if (blocked) return notReady(blocked);
       const queued = prs.some((pr) => pr?.mergeQueued);
       const cannotSee = prs.includes(undefined) && top.state === 'queued';
       if (queued && top.state !== 'queued')
@@ -208,11 +223,12 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
     mark(unit, 'merging');
     const ready = await readyToMerge(record, unit);
     if (!ready.ok) return ready.message;
+    if (host.closing()) return CLOSED_TOO_EARLY;
     const top = ready.value.at(-1)!;
     const refused =
       isMerged(top) || top.mergeQueued
         ? null
-        : await host.merge(workspaceOf(unit.at(-1)!), top);
+        : await host.merge(workspaceOf(unit.at(-1)!), top).catch(errorMessage);
     return untilMerged(record, unit, refused);
   }
 
@@ -249,16 +265,16 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
   ) {
     try {
       if (!(await mergeAll(record, prs))) return;
-      delete holder.merge;
-      host.save();
-      await host.finished(
-        mission.workspaces.map(({ id }) => id),
-        record.prs,
-      );
     } catch (error) {
       halt(record, errorMessage(error));
-      host.stopped(holder.id, errorMessage(error));
+      return host.stopped(holder.id, errorMessage(error));
     }
+    delete holder.merge;
+    host.save();
+    await host.finished(
+      mission.workspaces.map(({ id }) => id),
+      record.prs,
+    );
   }
 
   return {

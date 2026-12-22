@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Button, Icon, LoadingRing } from '../../../design-system';
 import { mergePlan, missionMergeHolder } from '../../../shared/merge-order';
 import type { Mission } from '../../../shared/missions';
@@ -11,7 +10,7 @@ import {
 import { hasDiff, loadingPrUrls } from '../../../shared/workspaces';
 import { archiveWorkspace, createPr } from '../../actions';
 import { nextAction } from '../../WorkspaceHeader';
-import { MergeDialog, mergeLabel } from './MergeDialog';
+import { mergeLabel, openMergeDialog } from './MergeDialog';
 
 export interface MissionActionsProps {
   state: AppState;
@@ -43,6 +42,8 @@ function MergeProgress({
 function withoutPullRequest(state: AppState, workspace: Workspace): boolean {
   const runtime = state.runtime[workspace.id];
   return (
+    runtime?.status === 'idle' &&
+    (workspace.workflow?.stage ?? 'idle') === 'idle' &&
     hasDiff(runtime) &&
     !primaryPr(workspace, runtime) &&
     !loadingPrUrls(workspace, runtime).length
@@ -116,11 +117,9 @@ function NextStep({
 }
 
 export function MissionActions({ state, mission }: MissionActionsProps) {
-  const [dialogOpen, setDialogOpen] = useState(false);
   if (!mission.workspaces.length || mission.status === 'archived') return null;
   const merge = missionMergeHolder(mission)?.merge;
-  const openDialog = () => setDialogOpen(true);
-  const hasSomethingToMerge = merge || mission.status === 'ready-to-merge';
+  const openDialog = () => openMergeDialog(mission.id);
   return (
     <div className="flex flex-none items-center gap-1.5">
       {merge ? (
@@ -128,14 +127,6 @@ export function MissionActions({ state, mission }: MissionActionsProps) {
       ) : (
         <NextStep state={state} mission={mission} onMerge={openDialog} />
       )}
-      {dialogOpen && hasSomethingToMerge ? (
-        <MergeDialog
-          key={merge ? (merge.stoppedAt ?? 'running') : 'new'}
-          state={state}
-          mission={mission}
-          onClose={() => setDialogOpen(false)}
-        />
-      ) : null}
     </div>
   );
 }

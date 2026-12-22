@@ -121,18 +121,41 @@ export function mergePlan(state: MissionState, mission: Mission): MergePlan {
     );
   };
 
+  const stackAbove = (entry: OpenPr): OpenPr[] =>
+    open
+      .filter((upper) => entry.pr.stack && upper.pr.stack)
+      .filter((upper) => isBelow(entry, upper))
+      .flatMap((upper) => [upper, ...stackAbove(upper)]);
+
+  const needs = (entry: OpenPr, other: OpenPr, seen = new Set<OpenPr>()) => {
+    if (seen.has(entry)) return false;
+    seen.add(entry);
+    return neededBy(entry).some(
+      (needed): boolean => needed === other || needs(needed, other, seen),
+    );
+  };
+
+  const isSettled = (entry: OpenPr) =>
+    verdicts.has(entry) && verdicts.get(entry) !== 'visiting';
+
   const visit = (entry: OpenPr) => {
     if (verdicts.has(entry)) return;
     verdicts.set(entry, 'visiting');
     const needed = neededBy(entry);
     needed.forEach(visit);
+    // GitHub rewrites the upper layers of a stack when a lower one merges
+    // alone, so what those layers wait for goes before the whole stack.
+    stackAbove(entry)
+      .flatMap(neededBy)
+      .filter((other) => other !== entry && !needs(other, entry))
+      .forEach(visit);
     const why = reasonToWait(entry, needed);
     verdicts.set(entry, why ? 'not-ready' : 'ready');
     if (why) plan.notReady.push({ pr: entry.pr, why });
     else plan.ready.push(toMergingPr(entry));
     open
       .filter((upper) => isBelow(entry, upper))
-      .filter((upper) => neededBy(upper).every((other) => verdicts.has(other)))
+      .filter((upper) => neededBy(upper).every(isSettled))
       .forEach(visit);
   };
   open.forEach(visit);
@@ -157,4 +180,10 @@ export function mergeUnits(prs: MergingPr[]): MergingPr[][] {
 
 export function missionMergeHolder(mission: Mission): Workspace | null {
   return mission.workspaces.find(({ merge }) => merge) ?? null;
+}
+
+export function canMergeMission(mission: Mission): boolean {
+  return (
+    mission.status === 'ready-to-merge' || missionMergeHolder(mission) !== null
+  );
 }

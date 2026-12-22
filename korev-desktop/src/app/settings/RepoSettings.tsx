@@ -600,7 +600,7 @@ function RemoveRepository({ state, repo }: { state: AppState; repo: Repo }) {
             size="sm"
             variant="danger"
             onClick={async () => {
-              await api.removeRepo(repo.id);
+              if (!reportFailure(await api.removeRepo(repo.id))) return;
               setUi({ page: { kind: 'settings', section: 'general' } });
             }}
           >

@@ -13,6 +13,8 @@ import type {
   PrStatus,
   Workspace,
 } from '../../../shared/model';
+import { resetUiForTests } from '../../ui-store';
+import { OpenMergeDialog } from './MergeDialog';
 import { MissionActions } from './MissionActions';
 
 const call = vi.fn(
@@ -82,7 +84,10 @@ function app(prs: (PrStatus | null)[], extra: Partial<Workspace> = {}) {
 }
 
 const actions = (state: AppState) => (
-  <MissionActions state={state} mission={missions(state)[0]} />
+  <>
+    <MissionActions state={state} mission={missions(state)[0]} />
+    <OpenMergeDialog state={state} missions={missions(state)} />
+  </>
 );
 
 beforeEach(() => {
@@ -92,6 +97,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   call.mockClear();
+  resetUiForTests();
 });
 
 const click = (name: string) =>
@@ -127,6 +133,33 @@ describe('MissionActions', () => {
       'lane-0',
       [expect.objectContaining({ headRefOid: 'endpoint-1' })],
     ]);
+  });
+
+  it('shows the new list when Korev refuses the old one', async () => {
+    const { rerender } = render(actions(app([pr(214, 'endpoint')])));
+    click('Merge');
+    rerender(actions(app([pr(214, 'endpoint', { headRefOid: 'new' })])));
+    call.mockResolvedValueOnce({ ok: false, message: 'Changed' });
+    const confirm = () =>
+      fireEvent.click(screen.getAllByRole('button', { name: 'Merge' })[1]);
+    confirm();
+    await waitFor(() => expect(call).toHaveBeenCalled());
+    await waitFor(() => {
+      confirm();
+      expect(call).toHaveBeenLastCalledWith('mergeMission', [
+        'lane-0',
+        [expect.objectContaining({ headRefOid: 'new' })],
+      ]);
+    });
+  });
+
+  it('does not come back when the mission is ready again later', () => {
+    const ready = app([pr(214, 'endpoint')]);
+    const { rerender } = render(actions(ready));
+    click('Merge');
+    rerender(actions(app([pr(214, 'endpoint', { state: 'MERGED' })])));
+    rerender(actions(ready));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('shows what merged after a stop, why it stopped, and offers the rest', () => {
