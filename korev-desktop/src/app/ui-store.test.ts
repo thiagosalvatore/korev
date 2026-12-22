@@ -9,4 +9,13 @@ describe('ui store', () => {
 
     expect(getUi().gitTab).toBe('changes');
   });
+
+  it('forgets after a restart that you opened the work of a mission', async () => {
+    localStorage.setItem('korev:ui', JSON.stringify({ workOpened: true }));
+    vi.resetModules();
+
+    const { getUi } = await import('./ui-store');
+
+    expect(getUi().workOpened).toBe(false);
+  });
 });

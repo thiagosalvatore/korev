@@ -16,6 +16,9 @@ How the Korev desktop app looks and behaves. The tokens live in
   Rename and Archive. A question has only Archive. A queued mission has no menu.
 - `missions()` in `src/shared/missions.ts` is the only place that decides the status of a
   mission. Do not work out a status in a component.
+- A mission shows only its chat until it has work: changes, a pull request, tasks, a plan, or
+  a tab that you opened. Then the work opens beside the chat. If you hide it while it is
+  empty, only that mission changes. If you hide it later, it stays hidden in every mission.
 - Drag the line between the chat and the work to resize them, and double-click it to reset.
   Korev keeps one split for all missions. Each pane keeps at least 320 px.
 

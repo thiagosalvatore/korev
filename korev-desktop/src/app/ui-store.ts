@@ -142,6 +142,7 @@ export interface UiState {
   missionPage: MissionRoute;
   missionPane: MissionPane | null;
   workHidden: boolean;
+  workOpened: boolean;
   chatShare: number | null;
   archivingMission: string | null;
   renamingMission: string | null;
@@ -192,6 +193,7 @@ const INITIAL: UiState = {
   missionPage: { kind: 'home' },
   missionPane: null,
   workHidden: false,
+  workOpened: false,
   chatShare: null,
   archivingMission: null,
   renamingMission: null,
@@ -266,6 +268,7 @@ function load(): UiState {
       ...saved,
       gitTab: knownGitTab(saved?.gitTab),
       palette: false,
+      workOpened: false,
       archivingMission: null,
       renamingMission: null,
       prPicker: null,

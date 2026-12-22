@@ -1,7 +1,7 @@
 import { findMission, missions, type Mission } from '../../shared/missions';
 import type { AppState, Workspace } from '../../shared/model';
-import { getUi, type MissionRoute } from '../ui-store';
-import { isWorkOnScreen } from './navigation';
+import { getUi, useUi, type MissionRoute } from '../ui-store';
+import { closeEmptyWork, hideWork, isWorkOnScreen } from './navigation';
 
 type OpenMission = Extract<MissionRoute, { kind: 'mission' }>;
 
@@ -45,10 +45,51 @@ export function showsTasks(mission: Mission, focused: Workspace | null) {
   return !focused && mission.tasks.length > 0;
 }
 
+function hasWork(
+  state: AppState,
+  mission: Mission,
+  lead: Workspace,
+  focused: Workspace | null,
+): boolean {
+  const runtime = state.runtime[lead.id];
+  return Boolean(
+    focused ||
+    mission.tasks.length ||
+    hasOpenPlan(lead) ||
+    runtime?.stats?.additions ||
+    runtime?.stats?.deletions ||
+    runtime?.prs.length ||
+    runtime?.setupError ||
+    lead.checkRuns?.some((run) => run.state === 'failed'),
+  );
+}
+
+export function useOpensWork(
+  state: AppState,
+  mission: Mission,
+  lead: Workspace,
+  focused: Workspace | null,
+): boolean {
+  const pickedTab = useUi((ui) => Boolean(ui.workspaces[lead.id]?.workKey));
+  return pickedTab || hasWork(state, mission, lead, focused);
+}
+
+export function useWorkBesideChat(opensWork: boolean): boolean {
+  return useUi((ui) => !ui.workHidden && (opensWork || ui.workOpened));
+}
+
 function shownOnRoute(state: AppState, route: MissionRoute) {
   if (route.kind !== 'mission') return null;
   const mission = findMission(missions(state), route.id);
   return mission ? { mission, ...shownWorkspaces(mission, route) } : null;
+}
+
+export function hideWorkOnScreen(state: AppState) {
+  const shown = shownOnRoute(state, getUi().missionPage);
+  if (!shown?.lead) return hideWork();
+  const { mission, lead, focused } = shown;
+  if (hasWork(state, mission, lead, focused)) return hideWork();
+  closeEmptyWork(lead.id);
 }
 
 export function workTabOnScreen(

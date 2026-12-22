@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '../../design-system';
 import { setUi, useUi, type MissionPane } from '../ui-store';
+import { useWorkBesideChat } from './shown-workspace';
 import { MIN_PANE_WIDTH, SplitHandle } from './SplitHandle';
 
 const PANES: MissionPane[] = ['chat', 'work'];
@@ -10,11 +11,13 @@ const CHAT_SHARE_WORK_FIRST = 1 / 3;
 export function ChatAndWork({
   chat,
   work,
+  opensWork = true,
   workFirst = false,
   workLabel = 'Work',
 }: {
   chat: ReactNode;
   work: ReactNode | null;
+  opensWork?: boolean;
   workFirst?: boolean;
   workLabel?: string;
 }) {
@@ -26,8 +29,8 @@ export function ChatAndWork({
     savedShare ??
     (workFirst ? CHAT_SHARE_WORK_FIRST : CHAT_SHARE);
   const shown = work ? (chosen ?? (workFirst ? 'work' : 'chat')) : 'chat';
-  const workHidden = useUi((ui) => ui.workHidden);
-  const besideChat = Boolean(work) && !workHidden;
+  const workShown = useWorkBesideChat(opensWork);
+  const besideChat = Boolean(work) && workShown;
   const paneClass = (pane: MissionPane) =>
     cn(
       'min-h-0 min-w-0 flex-col @4xl:flex',
@@ -73,7 +76,7 @@ export function ChatAndWork({
             className={cn(
               paneClass('work'),
               'relative @4xl:border-l @4xl:border-border-1',
-              workHidden && '@4xl:hidden',
+              !workShown && '@4xl:hidden',
             )}
           >
             <SplitHandle

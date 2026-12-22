@@ -193,8 +193,8 @@ test('shows the code behind an answer, and starts to build from it', async () =>
       .getByRole('button', { name: 'Start building from this' })
       .click();
     await expect(
-      window.getByRole('tablist', { name: 'Work' }).getByRole('tab'),
-    ).not.toHaveCount(0);
+      window.getByRole('button', { name: /^(Show|Hide) the work$/ }),
+    ).toBeVisible();
     await expect
       .poll(async () => (await appState(window)).askChats.length)
       .toBe(0);

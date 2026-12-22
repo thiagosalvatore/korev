@@ -49,7 +49,11 @@ import {
   showWork,
   TERMINAL_TAB,
 } from './missions/navigation';
-import { workspaceOnScreen, workTabOnScreen } from './missions/shown-workspace';
+import {
+  hideWorkOnScreen,
+  workspaceOnScreen,
+  workTabOnScreen,
+} from './missions/shown-workspace';
 import { openMergeDialog } from './missions/review/MergeDialog';
 import { isOnPage, sidebarGroups } from './missions/sidebar-groups';
 import { toast } from './ui/toast';
@@ -107,7 +111,7 @@ function runMissionCommand(state: AppState, command: AppCommand) {
     case 'merge-pr':
       return mergeOpenMission(state);
     case 'toggle-panel':
-      return isWorkOnScreen() ? hideWork() : showWork();
+      return isWorkOnScreen() ? hideWorkOnScreen(state) : showWork();
     case 'toggle-zen': {
       const zen = !getUi().sidebar && !isWorkOnScreen();
       setUi({ sidebar: zen });
@@ -139,7 +143,7 @@ function runShownWorkspaceCommand(
     case 'new-chat':
       return void newChatInMission(state, workspace);
     case 'close-tab':
-      return closeShownTab(workspace, workTab);
+      return closeShownTab(state, workspace, workTab);
     case 'archive-workspace': {
       const mission = findMission(missions(state), workspace.id);
       return mission && requestArchiveMission(mission);
@@ -159,7 +163,11 @@ function runShownWorkspaceCommand(
   }
 }
 
-function closeShownTab(workspace: Workspace, workTab: string | null) {
+function closeShownTab(
+  state: AppState,
+  workspace: Workspace,
+  workTab: string | null,
+) {
   if (!isWorkOnScreen())
     return void closeTab(workspace, `chat:${activeSessionId(workspace)}`);
   const { extraTabs } = getUi().workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI;
@@ -167,7 +175,7 @@ function closeShownTab(workspace: Workspace, workTab: string | null) {
     (tab) => tabKey(tab) === workTab && workTab !== CHANGES_TAB,
   );
   if (openTab) return void closeTab(workspace, tabKey(openTab));
-  hideWork();
+  hideWorkOnScreen(state);
 }
 
 function mergeOpenMission(state: AppState) {
