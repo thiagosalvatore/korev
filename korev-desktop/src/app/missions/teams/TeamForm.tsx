@@ -175,10 +175,12 @@ function DetailsButton({
 function RoleFields({
   form: { state, team, readOnly, onChange },
   index,
+  onRemove,
   children,
 }: {
   form: TeamFormProps;
   index: number;
+  onRemove: () => void;
   children: ReactNode;
 }) {
   const role = team.roles[index];
@@ -232,7 +234,7 @@ function RoleFields({
             icon="x"
             size="sm"
             label={`Remove ${role.id}`}
-            onClick={() => onChange(withoutRole(team, index))}
+            onClick={onRemove}
           />
         )}
       </span>
@@ -309,7 +311,14 @@ function Agents({ form }: { form: TeamFormProps }) {
         {team.roles.map((role, index) => (
           // oxlint-disable-next-line react/no-array-index-key
           <div key={index} className="contents">
-            <RoleFields form={form} index={index}>
+            <RoleFields
+              form={form}
+              index={index}
+              onRemove={() => {
+                setOpen(null);
+                onChange(withoutRole(team, index));
+              }}
+            >
               <DetailsButton
                 name={role.id}
                 open={open === index}

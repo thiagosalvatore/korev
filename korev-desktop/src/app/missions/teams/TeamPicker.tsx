@@ -16,6 +16,7 @@ export interface TeamPickerProps {
   state: AppState;
   repoIds: string[] | null;
   team: string | null;
+  align?: 'left' | 'right';
   onChange: (teamId: string) => void;
 }
 
@@ -23,6 +24,7 @@ export function TeamPicker({
   state,
   repoIds,
   team,
+  align = 'left',
   onChange,
 }: TeamPickerProps) {
   const [open, setOpen] = useState(false);
@@ -59,7 +61,11 @@ export function TeamPicker({
         <div
           role="menu"
           aria-label="Team"
-          className={cn(PANEL, 'top-[calc(100%+4px)] left-0 w-96')}
+          className={cn(
+            PANEL,
+            'top-[calc(100%+4px)] w-96',
+            align === 'left' ? 'left-0' : 'right-0',
+          )}
         >
           {groups.map((group) => (
             <div key={group.key} role="group" aria-label={group.title}>

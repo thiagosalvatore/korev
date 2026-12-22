@@ -14,6 +14,7 @@ export function DefaultTeamRow({ state }: { state: AppState }) {
       <TeamPicker
         state={state}
         repoIds={null}
+        align="right"
         team={state.settings.defaultTeam}
         onChange={(defaultTeam) => update({ defaultTeam })}
       />

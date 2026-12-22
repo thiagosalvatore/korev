@@ -219,6 +219,25 @@ describe('StartBox', () => {
       ]);
     });
 
+    it('shows the new model when the file of the team changes', async () => {
+      show();
+      await pick('Auto', 'Night shift');
+      replies.teams = [team('personal:night.toml', 'Night shift', 'sonnet')];
+      fireEvent.focus(window);
+
+      await waitFor(async () =>
+        expect(
+          call.mock.calls.filter(([name]) => name === 'teams').length,
+        ).toBeGreaterThan(1),
+      );
+      expect(await started()).toMatchObject([
+        ['web'],
+        { model: 'sonnet' },
+        {},
+        'personal:night.toml',
+      ]);
+    });
+
     it('asks a question with the model of your chats', async () => {
       show();
       await pick('Auto', 'Night shift');

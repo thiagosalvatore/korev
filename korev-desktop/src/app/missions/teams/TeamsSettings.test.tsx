@@ -323,7 +323,9 @@ describe('one team', () => {
       team: { roles: [], addAgents: 'never' },
     });
 
+    press('Prompt and effort of builder');
     press('Remove builder');
+    expect(screen.queryByRole('textbox', { name: /^Prompt of/ })).toBeNull();
     press('Add a role');
     expect(screen.getByLabelText('Before the lead adds agents')).toHaveProperty(
       'value',

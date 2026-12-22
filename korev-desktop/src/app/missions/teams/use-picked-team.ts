@@ -6,6 +6,7 @@ import {
   DEFAULT_TEAM_ID,
   loadout,
   teamFor,
+  type Team,
   type TeamEntry,
 } from '../../../shared/teams';
 import type { useModelChoice } from '../../hooks';
@@ -24,6 +25,11 @@ export function pickedTeam(
   return found.find(Boolean) ?? null;
 }
 
+function leadModel(teamId: string, { lead }: Team, settings: Settings) {
+  const model = loadout(lead, settings);
+  return { model, key: JSON.stringify([teamId, model]) };
+}
+
 export interface PickedTeam {
   teamId: string | null;
   sentId: string;
@@ -39,16 +45,21 @@ export function usePickedTeam(
   const [chosen, pick] = useState<string | null>(null);
   const { teams } = useTeamUi();
   const picked = pickedTeam(teams, repoIds, chosen, state.settings);
-  const { id, team } = building
-    ? (picked ?? { id: null, team: null })
-    : { id: AUTO_TEAM_ID, team: autoTeam(state.settings) };
-  const shownModelOf = useRef(AUTO_TEAM_ID);
+  const auto = leadModel(
+    AUTO_TEAM_ID,
+    autoTeam(state.settings),
+    state.settings,
+  );
+  const pickedLead =
+    picked?.team && leadModel(picked.id, picked.team, state.settings);
+  const lead = building ? pickedLead : auto;
+  const shownKey = useRef(auto.key);
   useEffect(() => {
-    if (!team || shownModelOf.current === id) return;
-    shownModelOf.current = id;
-    showModel(loadout(team.lead, state.settings));
+    if (!lead || shownKey.current === lead.key) return;
+    shownKey.current = lead.key;
+    showModel(lead.model);
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [lead?.key]);
   const isUsable = teamFor(teams ?? [], chosen, repoIds) !== null;
   return {
     teamId: chosen,

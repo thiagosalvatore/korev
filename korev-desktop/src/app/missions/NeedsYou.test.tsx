@@ -14,6 +14,7 @@ import type {
   PrStatus,
   Workspace,
 } from '../../shared/model';
+import { defaultSettings } from '../../shared/settings-registry';
 import { getUi, resetUiForTests, setUi } from '../ui-store';
 import { HomePage } from './HomePage';
 
@@ -68,6 +69,7 @@ function appState(extra: object = {}): AppState {
     waitingSessions: [],
     dictation: { status: 'missing' },
     settings: {
+      ...defaultSettings('/home'),
       defaultAgent: 'claude',
       defaultModels: { claude: 'opus' },
       defaultEffort: { claude: 'high' },

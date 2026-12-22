@@ -69,13 +69,12 @@ test('makes a team, starts a mission with it, and shows a wrong file', async () 
     window.getByRole('button', { name, exact: true }).click();
   const heading = (name: string) =>
     window.getByRole('heading', { level: 1, name, exact: true });
-  const openTeams = async () => {
-    await press('Settings');
+  const openSettingsPage = async (name: string) => {
     await window
       .getByRole('navigation', { name: 'Settings' })
-      .getByRole('button', { name: 'Teams' })
+      .getByRole('button', { name })
       .click();
-    await expect(heading('Teams')).toBeVisible();
+    await expect(heading(name)).toBeVisible();
   };
   const teamName = window.getByRole('textbox', { name: 'Team name' });
   try {
@@ -84,7 +83,8 @@ test('makes a team, starts a mission with it, and shows a wrong file', async () 
       window.getByRole('textbox', { name: 'Message' }),
     ).toBeVisible();
     await openNewUi(window);
-    await openTeams();
+    await press('Settings');
+    await openSettingsPage('Teams');
 
     for (const theme of ['dark', 'light'] as const) {
       await setTheme(window, theme);
@@ -113,6 +113,13 @@ test('makes a team, starts a mission with it, and shows a wrong file', async () 
         await expect(window.getByRole('alert')).toContainText('on line 2');
         await look('wrong');
         await press('All teams');
+        await openSettingsPage('General');
+        await press('Team: Auto');
+        await expect(
+          window.getByRole('menuitem', { name: 'Edit teams' }),
+        ).toBeInViewport({ ratio: 1 });
+        await look('default');
+        await openSettingsPage('Teams');
       }
     }
 
