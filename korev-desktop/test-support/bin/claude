@@ -124,6 +124,18 @@ case "$message" in
     echo '{"type":"user","uuid":"'"$uuid"'","message":{"role":"user","content":"ack"}}'
     IFS= read -r held
     ;;
+  *answer-in-background*)
+    echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"bg-1","task_type":"local_bash"}]}'
+    echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":5,"session_id":"fake-session"}'
+    IFS= read -r steered
+    echo '{"type":"user","message":{"role":"user","content":"ack"}}'
+    echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m0"}}}'
+    echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Still waiting."}}}'
+    echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":5,"session_id":"fake-session"}'
+    IFS= read -r steered
+    echo '{"type":"user","message":{"role":"user","content":"ack"}}'
+    echo '{"type":"system","subtype":"background_tasks_changed","tasks":[]}'
+    ;;
   *wait-in-background*)
     until [ -f .context/reply-now ]; do sleep 0.05; done
     echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"bg-1","task_type":"local_bash"}]}'

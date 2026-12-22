@@ -824,6 +824,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       ),
       runningSessions: [...ctx.runningSessions],
       waitingSessions: chats.waitingSessions(),
+      backgroundSessions: chats.backgroundSessions(),
       commandApprovals: pendingApprovals(ctx),
       runningTerminals: ctx.terminals.running(),
       planLimits: ctx.planLimits,

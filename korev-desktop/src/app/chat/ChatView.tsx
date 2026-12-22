@@ -195,7 +195,6 @@ export function ChatView({
   const explainerItems = useTranscript(explained?.id ?? session.id);
   const { queued, sent } = splitQueued(items ?? []);
   const running = state.runningSessions.includes(session.id);
-  const onlyWaitsInBackground = running && sent.at(-1)?.kind === 'result';
   const comments = useUi((ui) =>
     workspace
       ? (ui.workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI).comments
@@ -278,7 +277,8 @@ export function ChatView({
   function composerSendHint() {
     if (reviewingPlan) return PLAN_FEEDBACK_HINT;
     if (question) return QUESTION_REPLY_SEND_HINT;
-    if (onlyWaitsInBackground) return SEND_AT_ONCE_HINT;
+    if (state.backgroundSessions?.includes(session.id))
+      return SEND_AT_ONCE_HINT;
     if (running && state.settings.queueWhileRunning) return QUEUED_HINT;
     return undefined;
   }

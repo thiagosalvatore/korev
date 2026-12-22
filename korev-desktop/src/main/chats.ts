@@ -391,6 +391,7 @@ export interface Chats {
   transcript(sessionId: string): Promise<ChatItem[]>;
   isRunning(sessionId: string): boolean;
   waitingSessions(): string[];
+  backgroundSessions(): string[];
   pauseTurn(sessionId: string): keyof PausedTurns | null;
   turnEnded(sessionId: string): Promise<void>;
   continueHeld(sessionId: string, text: string | null): Promise<void>;
@@ -913,7 +914,7 @@ export function createChats(
       markRead(session.id, items, turn, [String(event.uuid)]);
     }
     turn.backgroundTasks = backgroundTaskCount(event) ?? turn.backgroundTasks;
-    if (isMainAgentWorking(event)) turn.onlyWaitsInBackground = false;
+    if (isMainAgentWorking(event)) setOnlyWaitsInBackground(turn, false);
     const updates = parser.feed(event);
     for (const item of updates) {
       const scoped = scopedToTurn(item, turn.id);
@@ -930,7 +931,7 @@ export function createChats(
       turn.isFinishing = true;
       turn.process?.closeInput();
     } else {
-      turn.onlyWaitsInBackground = true;
+      setOnlyWaitsInBackground(turn, true);
       steerQueued(session.id, items, turn);
     }
     return updates.length;
@@ -1187,10 +1188,16 @@ export function createChats(
     const item = userItem(message.text, message.fromKorev);
     process.write(claudeUserMessage(message.text, item.id));
     turn.written += 1;
-    turn.onlyWaitsInBackground = false;
+    setOnlyWaitsInBackground(turn, false);
     turn.unread.add(item.id);
     upsert(sessionId, items, { ...item, unread: true });
     return true;
+  }
+
+  function setOnlyWaitsInBackground(turn: ActiveTurn, onlyWaits: boolean) {
+    if (turn.onlyWaitsInBackground === onlyWaits) return;
+    turn.onlyWaitsInBackground = onlyWaits;
+    ctx.emitState();
   }
 
   function markRead(
@@ -1689,6 +1696,10 @@ export function createChats(
     isRunning: (sessionId) => turns.has(sessionId),
     waitingSessions: () =>
       [...turns].filter(([, turn]) => turn.permissions.size).map(([id]) => id),
+    backgroundSessions: () =>
+      [...turns]
+        .filter(([, turn]) => turn.onlyWaitsInBackground)
+        .map(([id]) => id),
     send,
     seed,
     stop,

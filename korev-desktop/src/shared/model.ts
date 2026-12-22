@@ -1380,6 +1380,7 @@ export interface AppState {
   runtime: Record<string, WorkspaceRuntime>;
   runningSessions: string[];
   waitingSessions: string[];
+  backgroundSessions?: string[];
   commandApprovals?: CommandApproval[];
   runningTerminals: string[];
   planLimits: PlanLimits;

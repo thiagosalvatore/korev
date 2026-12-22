@@ -4770,6 +4770,29 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await readFile(steered, 'utf8')).toContain('Also add tests');
   });
 
+  it('shows that the agent only waits for a background task, also after it answers', async () => {
+    const workspace = await createWorkspace();
+    const [session] = workspace.sessions;
+    const shownState = () =>
+      emit.mock.calls.findLast(([event]) => event === 'state')?.[1] as AppState;
+    const onlyWaits = async () =>
+      Boolean(shownState().backgroundSessions?.includes(session.id));
+    await korev.api.send(session.id, task('answer-in-background'));
+    await waitFor(onlyWaits);
+
+    await korev.api.send(session.id, task('Are you done?'));
+    await waitFor(async () =>
+      (await korev.api.transcript(session.id)).some(
+        (item) => item.kind === 'assistant' && item.text === 'Still waiting.',
+      ),
+    );
+    await waitFor(onlyWaits);
+
+    await korev.api.send(session.id, task('Finish'));
+    await waitFor(async () => !shownState().runningSessions.length);
+    expect(shownState().backgroundSessions).toEqual([]);
+  });
+
   it('removes a queued message', async () => {
     const { session } = await holdTurn();
     await korev.api.send(session.id, task('Also add tests'));
