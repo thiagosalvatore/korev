@@ -57,12 +57,7 @@ import {
   workspaceLabel,
   type MovedOrder,
 } from '../shared/workspaces';
-import {
-  findMission,
-  isQuestion,
-  missions,
-  missionTeam,
-} from '../shared/missions';
+import { findMission, isQuestion, missions } from '../shared/missions';
 import { startAgentServer, USER_CLI_SESSION } from './agent-server';
 import { claudeModels, detectAgents, reconcileDefaultModels } from './agents';
 import type { Dictation } from './dictation';
