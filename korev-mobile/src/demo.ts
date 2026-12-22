@@ -1,3 +1,11 @@
+import {
+  AUTO_TEAM_ID,
+  autoTeam,
+  ONE_AGENT_TEAM_ID,
+  soloTeam,
+  type Team,
+  type TeamEntry,
+} from '../../korev-desktop/src/shared/teams';
 import type {
   RemoteApi,
   RemoteMethod,
@@ -219,6 +227,18 @@ function withRun(
 
 function chosenAnswer(response: PermissionResponse): string {
   return Object.values(response.answers ?? {}).join(', ');
+}
+
+function demoTeam(id: string, team: Team): TeamEntry {
+  return {
+    id,
+    source: 'built-in',
+    repoId: null,
+    file: null,
+    name: team.name,
+    team,
+    problem: null,
+  };
 }
 
 export function createDemoConnection(): Connection {
@@ -990,7 +1010,10 @@ export function createDemoConnection(): Connection {
       return ok();
     },
     answerCommands: async () => undefined,
-    teams: async () => [],
+    teams: async () => [
+      demoTeam(AUTO_TEAM_ID, autoTeam(state.settings)),
+      demoTeam(ONE_AGENT_TEAM_ID, soloTeam(state.settings)),
+    ],
     async stopScript(workspaceId, kind) {
       const ref = `${workspaceId}:${kind}`;
       setState({
@@ -1000,6 +1023,9 @@ export function createDemoConnection(): Connection {
         ),
       });
       events.emit('terminal-exit', { ref, exitCode: 0 });
+    },
+    async checkOutput() {
+      return null;
     },
     async scriptOutput(_workspaceId, kind) {
       return kind === 'setup' ? DEMO_SETUP_OUTPUT : null;

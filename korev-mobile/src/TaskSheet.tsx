@@ -130,9 +130,16 @@ export function TaskSheet({
         />
       ) : null}
       <View style={styles.options}>
-        {files ? <AttachChip onPress={() => void files.attach()} /> : null}
-        {options}
-        <View style={styles.grow} />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.chips}
+          contentContainerStyle={styles.chipRow}
+        >
+          {files ? <AttachChip onPress={() => void files.attach()} /> : null}
+          {options}
+        </ScrollView>
         {mic}
       </View>
       {action}
@@ -156,7 +163,8 @@ function makeStyles(theme: Theme) {
     },
     fieldPlanMode: { borderColor: theme.accent, borderStyle: 'dashed' },
     options: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    grow: { flex: 1 },
+    chips: { flex: 1 },
+    chipRow: { alignItems: 'center', gap: 8 },
     chip: {
       flexDirection: 'row',
       alignItems: 'center',

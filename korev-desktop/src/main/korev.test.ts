@@ -40,6 +40,7 @@ import {
   type Korev,
 } from './korev';
 import { missions } from '../shared/missions';
+import { soloTeam } from '../shared/teams';
 import { askSections } from '../shared/workspaces';
 import type { RemoteSettings } from './remote-access';
 import type { Release } from './updates';
@@ -1492,6 +1493,55 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       state.workspaces.find((ws) => ws.id === coordinator.id)?.groupId,
     );
     expect(worker?.groupId).not.toBeNull();
+  });
+
+  it('completes the task of a mission with a team only after its checks pass', async () => {
+    const repo = await addRepo();
+    await korev.api.saveRepoSettings(
+      repo.id,
+      {
+        checks: [
+          {
+            name: 'note',
+            run: 'grep -q fixed agent-note.txt || { echo "the note is a draft"; exit 1; }',
+            when: 'each-task',
+          },
+        ],
+      },
+      'app',
+    );
+    const created = await korev.api.createWorkspaces(
+      [repo.id],
+      task('orchestrate-checked'),
+    );
+    if (!created.ok) throw new Error(created.message);
+    const [coordinator] = created.value;
+    const { settings, workspaces } = await korev.api.getState();
+    workspaces.find((ws) => ws.id === coordinator.id)!.teamCopy =
+      soloTeam(settings);
+
+    const woken = await contextFileOnceWritten(
+      coordinator,
+      'coordinator-woken',
+    );
+
+    expect(woken).toContain('Now ready: t2');
+    const state = await korev.api.getState();
+    const [first] = state.runs[0].tasks;
+    expect(first).toMatchObject({
+      status: 'completed',
+      result: { summary: 'note written' },
+    });
+    const worker = await korev.api.transcript(first.sessionId!);
+    expect(JSON.stringify(worker)).toContain('the note is a draft');
+    const { checkRuns } = (await workspaceState(first.workspaceId!)).workspace;
+    expect(checkRuns).toMatchObject([{ name: 'note', state: 'passed' }]);
+    const lead = await korev.api.transcript(coordinator.sessions[0].id);
+    expect(
+      lead.filter(
+        (item) => item.kind === 'user' && item.text.includes('worker_done'),
+      ),
+    ).toHaveLength(1);
   });
 
   it('tells the coordinator when a worker ends its turn without reporting', async () => {

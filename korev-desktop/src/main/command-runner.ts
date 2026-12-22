@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 
 const MISSING_COMMAND_CODE = 'ENOENT';
 const MAX_OUTPUT_CHARS = 5_000_000;
+const KILL_AFTER_MS = 2_000;
 
 export interface CommandOptions {
   timeoutMs: number;
@@ -81,16 +82,22 @@ function spawnError(file: string, error: NodeJS.ErrnoException): Error {
     : error;
 }
 
+function killGroup(child: ChildProcess, signal: NodeJS.Signals) {
+  try {
+    process.kill(-child.pid!, signal);
+  } catch {
+    child.kill(signal);
+  }
+}
+
 function stopChild(child: ChildProcess, ownProcessGroup = false) {
   if (!ownProcessGroup || !child.pid) {
     child.kill();
     return;
   }
-  try {
-    process.kill(-child.pid);
-  } catch {
-    child.kill();
-  }
+  killGroup(child, 'SIGTERM');
+  const timer = setTimeout(() => killGroup(child, 'SIGKILL'), KILL_AFTER_MS);
+  child.once('close', () => clearTimeout(timer));
 }
 
 export const runProcess: CommandRunner = (file, args, options) =>

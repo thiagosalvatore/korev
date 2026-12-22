@@ -9,6 +9,7 @@ import {
   effortLevels,
   fitModel,
   loadoutKey,
+  reviewAndExplainModel,
   type AppState,
   type ModelSetting,
 } from '../../shared/model';
@@ -93,19 +94,21 @@ function onAccount(
 function TaskModel({
   state,
   setting,
+  current,
+  save,
 }: {
   state: AppState;
   setting: ModelSettingKey;
+  current: ModelSetting | null;
+  save: (value: ModelSetting | null) => void;
 }) {
   const { label, description } = useRowText(setting);
   const { defaultAgent, defaultEffort } = state.settings;
-  const current = state.settings[setting];
   const choices = modelChoices(
     state,
     current?.agent ?? defaultAgent,
     current?.claudeAccount,
   );
-  const save = (value: ModelSetting | null) => update({ [setting]: value });
   const choose = (key: string) => {
     const choice = choices.find(
       (entry) => loadoutKey(entry.agent, entry.id) === key,
@@ -162,11 +165,36 @@ function TaskModel({
 }
 
 export function ReviewModelRow({ state }: { state: AppState }) {
-  return <TaskModel state={state} setting="reviewModel" />;
+  return (
+    <TaskModel
+      state={state}
+      setting="reviewModel"
+      current={state.settings.reviewModel}
+      save={(reviewModel) => update({ reviewModel })}
+    />
+  );
 }
 
 export function ExplainModelRow({ state }: { state: AppState }) {
-  return <TaskModel state={state} setting="explainModel" />;
+  return (
+    <TaskModel
+      state={state}
+      setting="explainModel"
+      current={state.settings.explainModel}
+      save={(explainModel) => update({ explainModel })}
+    />
+  );
+}
+
+export function ReviewAndExplainModelRow({ state }: { state: AppState }) {
+  return (
+    <TaskModel
+      state={state}
+      setting="reviewModel"
+      current={reviewAndExplainModel(state.settings)}
+      save={(model) => update({ reviewModel: model, explainModel: model })}
+    />
+  );
 }
 
 export function BriefingLanguageRow({ state }: { state: AppState }) {

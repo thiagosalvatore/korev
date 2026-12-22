@@ -19,6 +19,7 @@ export interface PickerOption {
   key: string;
   label: string;
   detail?: string;
+  description?: string;
   icon?: ReactNode;
   selected: boolean;
 }
@@ -80,13 +81,19 @@ export function PickerSheet({
             accessibilityRole="checkbox"
             accessibilityState={{ checked: option.selected }}
             accessibilityLabel={option.label}
+            accessibilityHint={option.description}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             onPress={() => onSelect(option.key)}
           >
             {option.icon}
-            <Text style={styles.label} numberOfLines={1}>
-              {option.label}
-            </Text>
+            <View style={styles.text}>
+              <Text style={styles.name} numberOfLines={1}>
+                {option.label}
+              </Text>
+              {option.description ? (
+                <Text style={styles.detail}>{option.description}</Text>
+              ) : null}
+            </View>
             {option.detail ? (
               <Text style={styles.detail}>{option.detail}</Text>
             ) : null}
@@ -125,10 +132,13 @@ function makeStyles(theme: Theme) {
       alignItems: 'center',
       gap: 10,
       minHeight: 48,
+      paddingVertical: 6,
       paddingHorizontal: 10,
       borderRadius: 8,
     },
     pressed: { backgroundColor: theme.bgHover },
+    text: { flex: 1, gap: 2 },
+    name: { color: theme.fg1, fontSize: 15 },
     label: { flex: 1, color: theme.fg1, fontSize: 15 },
     detail: { color: theme.fg4, fontSize: 13 },
     check: { width: ROW_ICON_SIZE },

@@ -9,6 +9,7 @@ import type {
   AppState,
   AskChat,
 } from '../../../../korev-desktop/src/shared/model';
+import { DEFAULT_TEAM_ID } from '../../../../korev-desktop/src/shared/teams';
 import { attempt } from '../../attempt';
 import { Chat } from '../../chat/Chat';
 import {
@@ -67,7 +68,7 @@ function useAskActions(state: AppState, ask: AskChat) {
       let first: string | undefined;
       const started = succeeded(
         await attempt('Korev could not start the mission', async () => {
-          const created = await api.startFromAsk(ask.id);
+          const created = await api.startFromAsk(ask.id, DEFAULT_TEAM_ID);
           if (created.ok) first = created.value[0]?.id;
           return created;
         }),

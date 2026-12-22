@@ -4,7 +4,12 @@ import {
   useFocusEffect,
   useLocalSearchParams,
 } from 'expo-router';
-import { GitBranch, GitPullRequest, ListChecks } from 'lucide-react-native';
+import {
+  GitBranch,
+  GitPullRequest,
+  ListChecks,
+  ShieldCheck,
+} from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text } from 'react-native';
 import {
@@ -38,6 +43,7 @@ import {
   type Mission,
 } from '../../../../korev-desktop/src/shared/missions';
 import { attempt } from '../../attempt';
+import { checkRunsLabel, countRuns } from '../../checkRuns';
 import { Chat } from '../../chat/Chat';
 import {
   Capsule,
@@ -498,6 +504,10 @@ function WorkspaceAccessory({
   const styles = makeStyles(theme);
   const step = pr && nextPrStep(pr);
   const withChecks = pr !== null && hasChecks(pr);
+  const checkRuns = workspace.checkRuns ?? [];
+  const checkRunsTone = countRuns(checkRuns, 'failed')
+    ? theme.dangerText
+    : undefined;
   const stats = runtime?.stats;
   const diffStat =
     stats && (stats.additions || stats.deletions)
@@ -531,6 +541,19 @@ function WorkspaceAccessory({
         accessibilityLabel={withChecks ? 'Show the checks' : undefined}
         onPress={withChecks ? onOpenChecks : undefined}
       />
+      {checkRuns.length ? (
+        <Capsule
+          icon={
+            <ShieldCheck
+              size={CAPSULE_ICON_SIZE}
+              color={checkRunsTone ?? theme.fg3}
+            />
+          }
+          label={checkRunsLabel(checkRuns)}
+          tone={checkRunsTone}
+          onPress={onOpenChecks}
+        />
+      ) : null}
     </ChatAccessory>
   );
 }
