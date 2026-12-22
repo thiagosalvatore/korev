@@ -2022,9 +2022,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     importFromConductor,
     async chooseNotificationSound() {
       const file = await deps.chooseSoundFile();
-      if (!file) return;
+      if (!file) return false;
       await updateSettings({ notificationSoundFile: file });
       deps.playSound(file);
+      return true;
     },
     async removeRepo(repoId) {
       const { state } = store;
@@ -2629,11 +2630,18 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return ok(account);
     },
     async removeClaudeAccount(accountId) {
-      const { claudeAccounts, claudeAccount, reviewModel, explainModel } =
-        store.state.settings;
-      const tasksOnAccount = [reviewModel, explainModel].filter(
-        (task) => task?.claudeAccount === accountId,
-      );
+      const {
+        claudeAccounts,
+        claudeAccount,
+        reviewModel,
+        explainModel,
+        autoTeam,
+      } = store.state.settings;
+      const tasksOnAccount = [
+        reviewModel,
+        explainModel,
+        autoTeam.builder,
+      ].filter((task) => task?.claudeAccount === accountId);
       for (const usesAccount of [...allSessions(), ...tasksOnAccount])
         if (usesAccount?.claudeAccount === accountId)
           delete usesAccount.claudeAccount;

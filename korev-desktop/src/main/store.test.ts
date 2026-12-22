@@ -135,12 +135,14 @@ describe('openStore', () => {
           remotePort: 80,
           notifications: 'yes',
           loadout: 'claude:opus',
+          autoTeam: { addAgents: 'ask', agents: 4, cost: 0, builder: null },
         },
       }),
       '/user-data',
       '/home',
     );
     expect(store.state.settings).toMatchObject({
+      autoTeam: { cost: null },
       theme: 'system',
       reReviews: 'off',
       remotePort: 7420,
@@ -150,6 +152,12 @@ describe('openStore', () => {
   });
 
   it('keeps saved settings that are allowed', async () => {
+    const autoTeam = {
+      addAgents: 'always-ask',
+      agents: 2,
+      cost: 5,
+      builder: { agent: 'codex', model: 'gpt-5', effort: 'high' },
+    };
     const store = await openStore(
       fileSystemWith({
         settings: {
@@ -158,6 +166,7 @@ describe('openStore', () => {
           remotePort: 8000,
           notifications: false,
           reviewModel: { agent: 'codex', model: 'gpt-5', effort: 'high' },
+          autoTeam,
         },
       }),
       '/user-data',
@@ -169,6 +178,7 @@ describe('openStore', () => {
       remotePort: 8000,
       notifications: false,
       reviewModel: { agent: 'codex', model: 'gpt-5', effort: 'high' },
+      autoTeam,
     });
   });
 

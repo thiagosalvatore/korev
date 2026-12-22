@@ -31,6 +31,7 @@ import {
   type Workspace,
   type WorkspaceSource,
 } from '../shared/model';
+import { DEFAULT_AUTO_TEAM } from '../shared/teams';
 import { AUTOMATION_TICK_MS } from './automations';
 import {
   createKorev,
@@ -3209,25 +3210,29 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toMatchObject({ model: MYTHOS, claudeAccount: team.id });
   });
 
-  it('moves the review model off a Claude account when the account is removed', async () => {
+  it('moves the review model and the builder off a Claude account when the account is removed', async () => {
     const team = await addTeamAccount();
     await waitFor(
       async () => claudeLoginModels(await korev.api.getState()).length > 0,
     );
+    const onTeamAccount = {
+      agent: 'claude' as const,
+      model: MYTHOS,
+      effort: 'high',
+      claudeAccount: team.id,
+    };
     await korev.api.updateSettings({
-      reviewModel: {
-        agent: 'claude',
-        model: MYTHOS,
-        effort: 'high',
-        claudeAccount: team.id,
-      },
+      reviewModel: { ...onTeamAccount },
+      autoTeam: { ...DEFAULT_AUTO_TEAM, builder: { ...onTeamAccount } },
     });
 
     await korev.api.removeClaudeAccount(team.id);
 
     const { settings } = await korev.api.getState();
-    expect(settings.reviewModel).not.toHaveProperty('claudeAccount');
-    expect(settings.reviewModel?.model).toBe(settings.defaultModels.claude);
+    for (const task of [settings.reviewModel, settings.autoTeam.builder]) {
+      expect(task).not.toHaveProperty('claudeAccount');
+      expect(task?.model).toBe(settings.defaultModels.claude);
+    }
   });
 
   it('refuses a Claude account token that claude setup-token did not print', async () => {

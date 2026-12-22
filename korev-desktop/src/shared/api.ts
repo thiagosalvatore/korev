@@ -64,7 +64,7 @@ export interface KorevApi {
   addRepo(): Promise<Result<Repo | null>>;
   cloneRepo(url: string): Promise<Result<Repo>>;
   importFromConductor(): Promise<{ repos: number; settings: number }>;
-  chooseNotificationSound(): Promise<void>;
+  chooseNotificationSound(): Promise<boolean>;
   removeRepo(repoId: string): Promise<Result>;
   updateRepo(repoId: string, patch: { defaultBranch?: string }): Promise<void>;
   saveRepoSettings(
@@ -376,6 +376,7 @@ export const REMOTE_METHODS = [
   'teams',
   'stopScript',
   'scriptOutput',
+  'checkOutput',
 ] as const satisfies readonly (keyof KorevApi)[];
 
 export type RemoteMethod = (typeof REMOTE_METHODS)[number];
