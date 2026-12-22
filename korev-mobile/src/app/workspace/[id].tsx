@@ -446,6 +446,16 @@ function useWorkspaceActions(
     },
   ];
 
+  const planButton =
+    workspace.plan?.approvedAt === null ? (
+      <Button
+        large
+        label="Review the plan"
+        onPress={() =>
+          router.push({ pathname: '/plan/[id]', params: { id: workspace.id } })
+        }
+      />
+    ) : null;
   const mustFixFirst = FLOATING_STEPS.has(step) && !MERGE_STEPS.has(step);
   const stepAction = FLOATING_STEPS.has(step) ? (
     <Button
@@ -461,9 +471,9 @@ function useWorkspaceActions(
   return {
     pr,
     menu,
-    floatingAction: mustFixFirst
-      ? stepAction
-      : (mergeMissionButton ?? stepAction),
+    floatingAction:
+      planButton ??
+      (mustFixFirst ? stepAction : (mergeMissionButton ?? stepAction)),
     openChecks,
     openChanges,
   };

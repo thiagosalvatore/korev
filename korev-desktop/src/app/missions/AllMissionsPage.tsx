@@ -11,7 +11,7 @@ import { timeAgo } from '../../shared/format';
 import { inStatusOrder, missionLine } from '../../shared/mission-labels';
 import {
   finishedAt,
-  isLaneFolder,
+  missionFolders,
   type Mission,
   type MissionStatus,
 } from '../../shared/missions';
@@ -87,15 +87,8 @@ const COLUMNS: {
   },
 ];
 
-function folderNames({
-  workspaceFolders,
-  workspaces,
-}: AppState): Map<string, string> {
-  return new Map(
-    workspaceFolders
-      .filter((folder) => !isLaneFolder(workspaces, folder))
-      .map(({ id, name }) => [id, name]),
-  );
+function folderNames(state: AppState): Map<string, string> {
+  return new Map(missionFolders(state).map(({ id, name }) => [id, name]));
 }
 
 function matching(

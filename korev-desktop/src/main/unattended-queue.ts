@@ -93,6 +93,7 @@ export function createUnattendedQueue(
     failedAt.delete(task.id);
     for (const workspace of created.value) {
       workspace.unattended = true;
+      workspace.folderId = task.folderId ?? null;
       workspace.goal = task.goal;
       armWorkflow(workspace, workspace.sessions[0]?.id ?? null);
     }

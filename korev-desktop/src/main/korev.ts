@@ -56,6 +56,7 @@ import {
   rootItems,
   workspaceLabel,
   type MovedOrder,
+  folderTakes,
 } from '../shared/workspaces';
 import { findMission, isQuestion, missions } from '../shared/missions';
 import { startAgentServer, USER_CLI_SESSION } from './agent-server';
@@ -166,7 +167,14 @@ import { createAppCommands } from './app-commands';
 import { createSpotlight } from './spotlight';
 import { repoFavicon } from './repo-icon';
 import { ATTACHMENTS_DIR, attachmentsDir, openStore } from './store';
-import { leadTask, pickTeam, type MissionChoices } from './mission-team';
+import {
+  deleteYourTeam,
+  leadTask,
+  pickTeam,
+  saveTypedTeam,
+  teamPlaces,
+  type MissionChoices,
+} from './mission-team';
 import { listTeams } from './team-files';
 import { builderOf } from './team-workers';
 import { createTerminals, type SpawnPty } from './terminals';
@@ -2152,12 +2160,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     answerCommands: async (repoId, commandIds, allow) =>
       answerCommands(ctx, repoId, commandIds, allow),
-    teams: () =>
-      listTeams({
-        home: deps.home,
-        repos: store.state.repos,
-        settings: store.state.settings,
-      }),
+    teams: () => listTeams(teamPlaces(ctx)),
+    saveTeam: (draft) => saveTypedTeam(ctx, draft),
+    deleteTeam: (id) => deleteYourTeam(ctx, id),
     convertKorevJson: (repoId) => convertKorevJson(ctx.repo(repoId).path),
     async openRepoSettingsFile(repoId, layer) {
       const file = repoSettingsFile(ctx.repo(repoId).path, layer);
@@ -2191,8 +2196,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       applyMove(movedFolder(store.state, folderId, beforeId));
     },
     async createWorkspaceFolder(repoId, name) {
-      ctx.repo(repoId);
-      const created = { id: deps.newId(), repoId, name: name.trim() };
+      if (repoId !== null) ctx.repo(repoId);
+      const created = {
+        id: deps.newId(),
+        repoId,
+        name: name.trim(),
+        forLanes: false,
+      };
       store.state.workspaceFolders.push(created);
       saveAndEmit();
       return created;
@@ -2200,7 +2210,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async renameWorkspaceFolder(folderId, name) {
       const renamed = workspaceFolder(folderId);
       renamed.name = name.trim();
-      delete renamed.forLanes;
+      renamed.forLanes = false;
       saveAndEmit();
     },
     async deleteWorkspaceFolder(folderId) {
@@ -2208,8 +2218,12 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       state.workspaceFolders = state.workspaceFolders.filter(
         (entry) => entry.id !== folderId,
       );
-      for (const workspace of state.workspaces) {
-        if (workspace.folderId === folderId) workspace.folderId = null;
+      for (const part of [
+        ...state.workspaces,
+        ...state.askChats,
+        ...state.unattendedQueue,
+      ]) {
+        if (part.folderId === folderId) part.folderId = null;
       }
       saveAndEmit();
     },
@@ -2217,12 +2231,30 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const workspace = ctx.workspace(workspaceId);
       if (
         folderId !== null &&
-        workspaceFolder(folderId).repoId !== workspace.repoId
+        !folderTakes(workspaceFolder(folderId), workspace)
       )
         throw new Error(
           'A workspace can only go in a folder of its repository',
         );
       workspace.folderId = folderId;
+      saveAndEmit();
+    },
+    async moveMission(missionId, folderId) {
+      const target = folderId === null ? null : workspaceFolder(folderId);
+      const mission = findMission(missions(snapshot()), missionId);
+      if (!mission) throw new NotFoundError('Mission', missionId);
+      if (target) {
+        target.forLanes = false;
+        if (mission.repoIds.some((repoId) => !folderTakes(target, { repoId })))
+          target.repoId = null;
+      }
+      const { workspaces, askChats, unattendedQueue } = store.state;
+      const parts = new Set([
+        mission.id,
+        ...mission.workspaces.map(({ id }) => id),
+      ]);
+      for (const part of [...workspaces, ...askChats, ...unattendedQueue])
+        if (parts.has(part.id)) part.folderId = folderId;
       saveAndEmit();
     },
     async createWorkspaces(repoIds, task, source, chosen) {
@@ -2256,7 +2288,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         fast: ask.session.fast,
         claudeAccount: ask.session.claudeAccount,
       };
-      return createWorkspaces(
+      const created = createWorkspaces(
         ctx,
         ask.repoIds,
         leadTask(ctx, task, team.value, { picksModel: true }),
@@ -2265,6 +2297,10 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         undefined,
         team.value,
       );
+      if (!created.ok || !ask.folderId) return created;
+      for (const workspace of created.value) workspace.folderId = ask.folderId;
+      saveAndEmit();
+      return created;
     },
     async openPrAsWorkspace(workspaceId, prNumber) {
       const origin = ctx.workspace(workspaceId);
@@ -2742,7 +2778,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         explainModel,
         autoTeam.builder,
       ].filter((task) => task?.claudeAccount === accountId);
-      for (const usesAccount of [...allSessions(), ...tasksOnAccount])
+      const teamAgents = store.state.workspaces.flatMap(({ teamCopy }) =>
+        teamCopy ? [teamCopy.lead, ...teamCopy.roles] : [],
+      );
+      for (const usesAccount of [
+        ...allSessions(),
+        ...tasksOnAccount,
+        ...teamAgents,
+      ])
         if (usesAccount?.claudeAccount === accountId)
           delete usesAccount.claudeAccount;
       delete claudeAccountModels[accountId];

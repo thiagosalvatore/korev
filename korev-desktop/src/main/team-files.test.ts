@@ -63,7 +63,7 @@ describe('team files', () => {
 
     const team = await teamForMission(places, 'repo:web:squad.toml', ['web']);
 
-    expect(team.ok && team.value?.lead.prompt).toBe('Plan first.');
+    expect(team.ok && team.value?.team.lead.prompt).toBe('Plan first.');
   });
 
   it('never reads a prompt from outside the .korev folder', async () => {
@@ -110,5 +110,18 @@ describe('team files', () => {
     expect(
       await teamForMission(places, 'repo:web:night.toml', ['api']),
     ).toEqual({ ok: true, value: null });
+  });
+
+  it('uses the team of the repository when yours has the same name', async () => {
+    await write('.', 'teams/mine.toml', NIGHT);
+    await write('acme-web', 'teams/night.toml', `${NIGHT}model = "opus"\n`);
+
+    const modelIn = async (repoId: string) => {
+      const team = await teamForMission(places, 'personal:mine.toml', [repoId]);
+      return team.ok ? team.value?.team.lead.model : team.message;
+    };
+
+    expect(await modelIn('web')).toBe('opus');
+    expect(await modelIn('api')).toBe('');
   });
 });

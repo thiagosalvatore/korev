@@ -51,6 +51,7 @@ import {
   workspaceLabel,
   workspacesWaitingForYou,
   type AcrossReposCounts,
+  folderTakes,
 } from '../shared/workspaces';
 import {
   archiveWorkspace,
@@ -447,8 +448,8 @@ function WorkspaceRow({
   const [renaming, setRenaming] = useState(false);
   const [naming, setNaming] = useState(false);
   const [picking, setPicking] = useState(false);
-  const repoFolders = state.workspaceFolders.filter(
-    (folder) => folder.repoId === workspace.repoId,
+  const repoFolders = state.workspaceFolders.filter((folder) =>
+    folderTakes(folder, workspace),
   );
   const currentFolder = workspace.folderId ?? null;
   const moveToFolder = (target: string | null) =>
@@ -660,7 +661,7 @@ function useCollapsed(key: FoldList, id: string) {
   return [key === 'expandedRepos' ? !listed : listed, toggle] as const;
 }
 
-function NameDialog({
+export function NameDialog({
   title,
   initialName = '',
   submitLabel,
@@ -848,7 +849,7 @@ function WorkspaceFolderSection({
     [WORKSPACE_DRAG_TYPE]: (draggedId) => {
       const dragged = state.workspaces.find((ws) => ws.id === draggedId);
       if (!dragged || crossRepoLead(state, dragged)) return;
-      if (dragged.repoId === folder.repoId)
+      if (folderTakes(folder, dragged))
         void api.moveWorkspace(dragged.id, folder.id);
     },
   });

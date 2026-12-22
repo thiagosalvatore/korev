@@ -22,6 +22,7 @@ import {
   type Workspace,
   type WorkspaceRuntime,
   type WorkspaceStatus,
+  type WorkspaceFolder,
 } from './model';
 
 export interface RepoSection {
@@ -349,6 +350,13 @@ export function acrossReposIn(
       ask.repoIds.includes(repoId),
     ).length,
   };
+}
+
+export function folderTakes(
+  folder: WorkspaceFolder,
+  { repoId }: Pick<Workspace, 'repoId'>,
+): boolean {
+  return folder.repoId === null || folder.repoId === repoId;
 }
 
 export interface FolderRun {
