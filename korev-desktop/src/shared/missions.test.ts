@@ -465,6 +465,42 @@ describe('mission status', () => {
     expect(question.status).toBe('working');
   });
 
+  it('keeps a failed task failed after its workspace is archived', () => {
+    const mission = only(
+      appState({
+        workspaces: [
+          workspace('lead'),
+          workspace('worker', { archivedAt: '2026-01-02' }),
+        ],
+        runs: [run('r', 'lead', [{ ...atWork, status: 'failed' }])],
+      }),
+    );
+    expect(mission.tasks[0].status).toBe('failed');
+  });
+
+  it('gives a shared workspace only to its newest task', () => {
+    const first = { ...atWork, status: 'completed' as const };
+    const second = { ...atWork, id: 't2' };
+    const runtimes = {
+      lead: runtime(),
+      worker: runtime({ status: 'working' }),
+    };
+    expect(
+      team([first, second], runtimes).tasks.map(({ status }) => status),
+    ).toEqual(['done', 'working']);
+  });
+
+  it('keeps the tasks of a run after its lead is deleted', () => {
+    const mission = only(
+      appState({
+        workspaces: [workspace('worker')],
+        runs: [run('r', 'gone', [atWork, task('t2')])],
+      }),
+    );
+    expect(mission.tasks).toHaveLength(2);
+    expect(mission.runs).toHaveLength(1);
+  });
+
   it('keeps working while Korev checks a finished task', () => {
     const checking = { ...atWork, status: 'checking' as const };
     const idle = { lead: runtime(), worker: runtime() };

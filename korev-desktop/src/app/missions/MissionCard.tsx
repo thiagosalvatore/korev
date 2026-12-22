@@ -23,6 +23,11 @@ import { MissionRepos } from './MissionRepos';
 import { openMission, openMissionPage } from './navigation';
 import { MissionActions } from './review/MissionActions';
 
+interface MissionCardProps {
+  state: AppState;
+  mission: Mission;
+}
+
 const BADGES: Partial<
   Record<MissionStatus, { label: string; tone?: BadgeTone }>
 > = {
@@ -53,15 +58,23 @@ function pendingRequest(items: ChatItem[] | null): string | null {
     (item) => item.kind === 'permission' && item.status === 'pending',
   );
   if (request?.kind !== 'permission') return null;
-  return request.questions?.[0]?.question ?? request.summary;
+  return request.questions?.[0]?.question || request.summary || request.tool;
 }
 
-function peekSessionId({ needs, workspaces, ask }: Mission) {
+function peekSessionId(
+  { runningSessions }: AppState,
+  { needs, workspaces, ask }: Mission,
+) {
   const [need] = needs;
   if (need?.sessionId) return need.sessionId;
+  const open = workspaces.filter(({ archivedAt }) => !archivedAt);
   const workspace =
-    workspaces.find(({ id }) => id === need?.workspaceId) ?? workspaces[0];
-  return workspace ? activeSessionId(workspace) : ask?.session.id;
+    open.find(({ id }) => id === need?.workspaceId) ?? open[0] ?? workspaces[0];
+  if (!workspace) return ask?.session.id;
+  const running = open
+    .flatMap(({ sessions }) => sessions)
+    .find(({ id }) => runningSessions.includes(id));
+  return !need && running ? running.id : activeSessionId(workspace);
 }
 
 function Peek({ text }: { text: string | null }) {
@@ -72,32 +85,40 @@ function Peek({ text }: { text: string | null }) {
 function ChatPeek({
   mission,
   sessionId,
+  running,
 }: {
   mission: Mission;
   sessionId: string;
+  running: boolean;
 }) {
   const items = useTranscript(sessionId);
   if (mission.status === 'needs-you')
     return (
       <Peek
-        text={pendingRequest(items) ?? lastLine(items) ?? mission.needs[0].text}
+        text={pendingRequest(items) || lastLine(items) || mission.needs[0].text}
       />
     );
-  const activity = mission.status === 'working' ? currentActivity(items) : null;
-  return <Peek text={activity ?? lastLine(items)} />;
+  return <Peek text={(running && currentActivity(items)) || lastLine(items)} />;
 }
 
 const SPOKEN_NEEDS = ['answer', 'finished'];
 
-function MissionPeek({ mission }: { mission: Mission }) {
+function MissionPeek({ state, mission }: MissionCardProps) {
   const [need] = mission.needs;
   if (need && !SPOKEN_NEEDS.includes(need.kind))
     return <Peek text={need.text} />;
   if (mission.status === 'working' && mission.tasks.length)
     return <TaskRows tasks={mission.tasks} />;
-  const sessionId = peekSessionId(mission);
+  const sessionId = peekSessionId(state, mission);
   if (!sessionId) return null;
-  return <ChatPeek key={sessionId} mission={mission} sessionId={sessionId} />;
+  return (
+    <ChatPeek
+      key={sessionId}
+      mission={mission}
+      sessionId={sessionId}
+      running={state.runningSessions.includes(sessionId)}
+    />
+  );
 }
 
 const TASK_LINES: Record<MissionTask['status'], string> = {
@@ -128,7 +149,7 @@ function TaskRows({ tasks }: { tasks: MissionTask[] }) {
   );
 }
 
-function Facts({ state, mission }: { state: AppState; mission: Mission }) {
+function Facts({ state, mission }: MissionCardProps) {
   const { tasks, workspaces, status, startedAt } = mission;
   const [only] = workspaces;
   const runtime = only && state.runtime[only.id];
@@ -163,13 +184,7 @@ function MissionKindIcon({ mission }: { mission: Mission }) {
   return <Icon name="network" size={13} className="text-fg-3" />;
 }
 
-export function MissionCard({
-  state,
-  mission,
-}: {
-  state: AppState;
-  mission: Mission;
-}) {
+export function MissionCard({ state, mission }: MissionCardProps) {
   const badge = missionBadge(mission);
   const isReady = mission.status === 'ready-to-merge';
   return (
@@ -192,7 +207,7 @@ export function MissionCard({
         </button>
         <MissionRepos mission={mission} repos={state.repos} />
       </div>
-      <MissionPeek mission={mission} />
+      <MissionPeek state={state} mission={mission} />
       <MissionProgress tasks={mission.tasks} />
       <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-fg-3">
         {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null}

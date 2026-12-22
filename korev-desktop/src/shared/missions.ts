@@ -143,16 +143,16 @@ function workspaceGroups(
     if (group) join(group, team);
     else groups.set(workspace.groupId, team);
   }
+  const teamsOf = (run: OrchestrationRun) =>
+    [
+      run.coordinatorWorkspaceId,
+      ...run.tasks.map((task) => task.workspaceId),
+    ].flatMap((id) => (id && teamOf.get(id)) || []);
   for (const run of state.runs) {
-    const lead = teamOf.get(run.coordinatorWorkspaceId);
-    if (!lead) continue;
-    for (const { workspaceId } of run.tasks) {
-      const worker = workspaceId && teamOf.get(workspaceId);
-      if (worker) join(lead, worker);
-    }
+    const [lead, ...workers] = teamsOf(run);
+    for (const worker of workers) join(lead, worker);
   }
-  for (const run of state.runs)
-    teamOf.get(run.coordinatorWorkspaceId)?.runs.push(run);
+  for (const run of state.runs) teamsOf(run)[0]?.runs.push(run);
   return [...new Set(teamOf.values())];
 }
 
@@ -227,15 +227,28 @@ function runTaskStatus(
   task: OrchestrationTask,
   workspace: Workspace | undefined,
 ): MissionTaskStatus {
-  if (workspace?.archivedAt) return 'done';
   if (task.status === 'failed') return 'failed';
+  if (workspace?.archivedAt) return 'done';
   if (task.status === 'interrupted') return 'stopped';
   if (openGates(run).some((gate) => gate.taskId === task.id))
     return 'needs-you';
   if (task.status === 'pending') return 'waiting';
+  if (gaveItsWorkspaceAway(run, task)) return 'done';
   const status = workspace ? workspaceStatus(state, workspace) : 'idle';
   if (status !== 'idle') return status;
   return taskIsRunning(task) ? 'working' : 'done';
+}
+
+function gaveItsWorkspaceAway(
+  run: OrchestrationRun,
+  task: OrchestrationTask,
+): boolean {
+  if (taskIsRunning(task)) return false;
+  const shared = run.tasks.filter(
+    ({ workspaceId, status }) =>
+      workspaceId === task.workspaceId && status !== 'pending',
+  );
+  return (shared.findLast(taskIsRunning) ?? shared.at(-1)) !== task;
 }
 
 function openGates(run: OrchestrationRun) {
@@ -516,12 +529,13 @@ export function isLaneFolder(
   workspaces: Workspace[],
   folder: WorkspaceFolder,
 ): boolean {
-  if (folder.forLanes) return true;
   const inside = workspaces.filter(({ folderId }) => folderId === folder.id);
-  const [first] = inside;
+  if (!inside.length) return Boolean(folder.forLanes);
+  const [{ groupId }] = inside;
+  if (!groupId || inside.some((other) => other.groupId !== groupId))
+    return false;
   return (
-    Boolean(first?.groupId) &&
-    inside.every(({ groupId }) => groupId === first.groupId) &&
+    Boolean(folder.forLanes) ||
     inside.some((workspace) => workspaceLabel(workspace) === folder.name)
   );
 }

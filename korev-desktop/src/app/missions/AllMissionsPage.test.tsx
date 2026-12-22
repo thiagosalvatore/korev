@@ -139,6 +139,8 @@ it('puts every open mission in one of four columns, with the newest history', ()
     'old-4',
     'old-3',
   ]);
+  fireEvent.click(screen.getByRole('button', { name: '2 more in the list' }));
+  expect(getUi().missionPage).toEqual({ kind: 'missions', layout: 'list' });
 });
 
 it('says on a card what the agent asks or does now', async () => {

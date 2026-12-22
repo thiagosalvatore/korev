@@ -120,6 +120,19 @@ function matching(
   );
 }
 
+function withoutGoneChoices(
+  state: AppState,
+  { text, repoId, folder }: MissionFilter,
+): MissionFilter {
+  const hasRepo = state.repos.some(({ id }) => id === repoId);
+  const hasFolder = [...folderNames(state).values()].includes(folder);
+  return {
+    text,
+    repoId: hasRepo ? repoId : '',
+    folder: hasFolder ? folder : '',
+  };
+}
+
 function missionCost({ workspaces }: Mission): number {
   return workspaces.reduce((sum, { costUsd = 0 }) => sum + costUsd, 0);
 }
@@ -194,6 +207,7 @@ function Board({
     <div className="grid min-h-0 flex-1 grid-cols-[repeat(4,minmax(262px,1fr))] gap-4 overflow-x-auto px-5 pt-3.5">
       {COLUMNS.map(({ label, dot, order, holds }) => {
         const cards = inStatusOrder(shown.filter(holds), order);
+        const older = history.filter(holds).slice(HISTORY_ON_BOARD).length;
         return (
           <section
             key={label}
@@ -208,7 +222,7 @@ function Board({
               )}
               {label}
               <span className="text-xs font-normal text-fg-3">
-                {cards.length}
+                {cards.length + older}
               </span>
             </h2>
             <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pb-5">
@@ -218,6 +232,18 @@ function Board({
               {cards.length ? null : (
                 <p className="m-0 text-sm text-fg-3">Nothing here</p>
               )}
+              {older ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="self-start"
+                  onClick={() =>
+                    openMissionPage({ kind: 'missions', layout: 'list' })
+                  }
+                >
+                  {older} more in the list
+                </Button>
+              ) : null}
             </div>
           </section>
         );
@@ -336,7 +362,8 @@ export function AllMissionsPage({
   missions,
   layout,
 }: AllMissionsProps & { layout: MissionsLayout }) {
-  const [filter, setFilter] = useState(NO_FILTER);
+  const [chosen, setFilter] = useState(NO_FILTER);
+  const filter = withoutGoneChoices(state, chosen);
   const shown = matching({ state, missions }, filter);
   const open = shown.filter(({ status }) => status !== 'archived');
   const history = newestHistoryFirst({ state, missions: shown });
