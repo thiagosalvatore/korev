@@ -20,6 +20,7 @@ import {
 } from '../shared/model';
 import { workspaceLabel } from '../shared/workspaces';
 import { selectWorkspace } from './actions';
+import { AnswerKey, useAnswerKeys } from './AnswerKey';
 import { api } from './bridge';
 import { Markdown } from './chat/Markdown';
 import { DRAG_REGION, TRAFFIC_LIGHT_GUTTER } from './layout';
@@ -53,9 +54,11 @@ const UNTITLED_RUN = 'Untitled run';
 function GateCard({
   run,
   gate,
+  hasKeys,
 }: {
   run: OrchestrationRun;
   gate: DecisionGate;
+  hasKeys: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-surface p-3.5 shadow-1">
@@ -65,7 +68,7 @@ function GateCard({
       </div>
       <p className="m-0 text-sm text-fg-1">{gate.question}</p>
       <div className="flex flex-wrap gap-1.5">
-        {gate.options.map((option) => (
+        {gate.options.map((option, index) => (
           <Button
             key={option}
             size="sm"
@@ -73,6 +76,7 @@ function GateCard({
               api.resolveGate(run.id, gate.id, option).then(reportFailure)
             }
           >
+            {hasKeys ? <AnswerKey index={index} /> : null}
             {option}
           </Button>
         ))}
@@ -108,9 +112,11 @@ function PausedCard({ run }: { run: OrchestrationRun }) {
 function QuestionCard({
   run,
   question,
+  hasKeys,
 }: {
   run: OrchestrationRun;
   question: RunQuestion;
+  hasKeys: boolean;
 }) {
   const [answer, setAnswer] = useState('');
   const send = (text: string) =>
@@ -124,8 +130,9 @@ function QuestionCard({
       <Markdown text={question.question} breaks className="text-sm text-fg-1" />
       {question.options.length ? (
         <div className="flex flex-wrap gap-1.5">
-          {question.options.map((option) => (
+          {question.options.map((option, index) => (
             <Button key={option} size="sm" onClick={() => send(option)}>
+              {hasKeys ? <AnswerKey index={index} /> : null}
               {option}
             </Button>
           ))}
@@ -153,17 +160,29 @@ function QuestionCard({
   );
 }
 
-export function RunDecisions({ run }: { run: OrchestrationRun }) {
+export function RunDecisions({
+  run,
+  hasKeys = false,
+}: {
+  run: OrchestrationRun;
+  hasKeys?: boolean;
+}) {
   const { gates, questions } = pendingDecisions(run);
+  useAnswerKeys(hasKeys);
   if (!run.paused && !gates.length && !questions.length) return null;
   return (
     <div className="flex flex-col gap-2">
       {run.paused ? <PausedCard run={run} /> : null}
       {gates.map((gate) => (
-        <GateCard key={gate.id} run={run} gate={gate} />
+        <GateCard key={gate.id} run={run} gate={gate} hasKeys={hasKeys} />
       ))}
       {questions.map((question) => (
-        <QuestionCard key={question.id} run={run} question={question} />
+        <QuestionCard
+          key={question.id}
+          run={run}
+          question={question}
+          hasKeys={hasKeys}
+        />
       ))}
     </div>
   );
