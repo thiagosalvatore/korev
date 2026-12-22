@@ -39,6 +39,7 @@ export type MissionTaskStatus =
 
 export type MissionNeedKind =
   | 'approval'
+  | 'plan'
   | 'decision'
   | 'answer'
   | 'failed'
@@ -106,6 +107,7 @@ interface WorkspaceGroup {
 
 const NEED_ORDER: MissionNeedKind[] = [
   'approval',
+  'plan',
   'decision',
   'answer',
   'failed',
@@ -182,6 +184,8 @@ function workspaceNeed(
   });
   if (waitsForApproval(state, workspace.id))
     return need('approval', 'Commands to allow');
+  if (workspace.plan?.approvedAt === null)
+    return need('plan', 'Plan to approve');
   if (runtime?.status === 'waiting')
     return {
       ...need('answer', 'Waits for your answer'),

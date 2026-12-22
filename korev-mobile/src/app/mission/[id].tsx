@@ -18,6 +18,7 @@ import { succeeded } from '../../haptics';
 import { useAppState, usePendingAction } from '../../hooks';
 import { useConnection } from '../../korev';
 import { ListRow, ROW_ICON_SIZE } from '../../ListRow';
+import { useMergeMissionButton } from '../../MergeMissionButton';
 import {
   needText,
   taskDetails,
@@ -133,14 +134,15 @@ function WorkspaceRow({
   );
 }
 
-export default function MissionScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const state = useAppState();
+function MissionTasks({
+  state,
+  mission,
+}: {
+  state: AppState;
+  mission: Mission;
+}) {
   const styles = makeStyles(useTheme());
-  if (!state) return <Loading />;
-  const mission = findMission(missions(state), id);
-  if (!mission)
-    return <Text style={styles.empty}>This mission no longer exists.</Text>;
+  const mergeMissionButton = useMergeMissionButton(state, mission);
   const others = withoutTask(mission);
   return (
     <ScrollView
@@ -182,8 +184,20 @@ export default function MissionScreen() {
           </View>
         </>
       ) : null}
+      {mergeMissionButton}
     </ScrollView>
   );
+}
+
+export default function MissionScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const state = useAppState();
+  const styles = makeStyles(useTheme());
+  if (!state) return <Loading />;
+  const mission = findMission(missions(state), id);
+  if (!mission)
+    return <Text style={styles.empty}>This mission no longer exists.</Text>;
+  return <MissionTasks state={state} mission={mission} />;
 }
 
 function makeStyles(theme: Theme) {

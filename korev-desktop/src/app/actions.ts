@@ -16,6 +16,7 @@ import type {
   WorkspaceSource,
 } from '../shared/model';
 import { formatComments } from '../shared/comments';
+import { explainedWorkspaceIds } from '../shared/explainer';
 import { linkRepoId, type NewWorkspaceLink } from '../shared/korev-link';
 import type { Mission } from '../shared/missions';
 import { supportsClaudeShip } from '../shared/model';
@@ -171,6 +172,11 @@ function isAskOpen(askChatId: string): boolean {
 export async function deleteAsk(ask: AskChat) {
   await api.deleteAskChat(ask.id);
   if (isAskOpen(ask.id)) openAsk(null, ask.repoIds);
+}
+
+export async function archiveQuestion(ask: AskChat) {
+  await api.archiveAskChat(ask.id);
+  toast(`Archived ${ask.session.title}`);
 }
 
 export async function restoreAsk(ask: AskChat) {
@@ -520,12 +526,29 @@ function showExplanationIn(review: AskChat) {
   openAsk(review.id);
 }
 
+export function openExplainerChat(ask: AskChat) {
+  updateExplainerUi(ask.session.id, () => ({ mode: 'chat' }));
+  openAsk(ask.id);
+}
+
 export function openExplanation(state: AppState, sessionId: string) {
   const explainerChat = state.askChats.find(
     (entry) => entry.session.id === sessionId,
   );
   const review = explainerChat && reviewExplainedBy(state, explainerChat);
   if (review) return showExplanationIn(review);
+  const explained = explainerChat?.session.explainer;
+  const reviewed =
+    explained &&
+    explainedWorkspaceIds(explained).find((id) =>
+      state.workspaces.some((ws) => ws.id === id),
+    );
+  if (getUi().newUi && reviewed)
+    return openMissionPage({
+      kind: 'review',
+      id: reviewed,
+      briefingAt: Date.now(),
+    });
   updateExplainerUi(sessionId, () => ({ mode: 'explainer' }));
   const workspace = state.workspaces.find((ws) =>
     ws.sessions.some((session) => session.id === sessionId),

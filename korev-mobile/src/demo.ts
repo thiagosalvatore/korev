@@ -1015,6 +1015,7 @@ export function createDemoConnection(): Connection {
       return ok();
     },
     answerCommands: async () => undefined,
+    approveMissionPlan: async () => ({ ok: true, value: undefined }),
     teams: async () => [
       demoTeam(AUTO_TEAM_ID, autoTeam(state.settings)),
       demoTeam(ONE_AGENT_TEAM_ID, soloTeam(state.settings)),

@@ -44,6 +44,7 @@ const FINISHED = ['done', 'merged', 'ready-to-merge', 'in-review'];
 
 const NEED_LABELS: Record<MissionNeedKind, string> = {
   approval: 'Commands',
+  plan: 'Plan',
   decision: 'Question',
   answer: 'Question',
   failed: 'Failed',
