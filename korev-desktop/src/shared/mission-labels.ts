@@ -28,10 +28,36 @@ export function inStatusOrder(
   );
 }
 
+export interface MissionGroup {
+  label: string;
+  status: MissionStatus;
+  missions: Mission[];
+}
+
+function groupOf({ kind, status }: Mission): MissionStatus {
+  return kind === 'question' && status === 'idle' ? 'answered' : status;
+}
+
+function newestFirst(a: Mission, b: Mission): number {
+  const changedAt = ({ ask, startedAt }: Mission) =>
+    ask?.lastMessageAt ?? startedAt ?? '';
+  const unread = ({ status }: Mission) => Number(status === 'answered');
+  return unread(b) - unread(a) || changedAt(b).localeCompare(changedAt(a));
+}
+
+export function missionGroups(missions: Mission[]): MissionGroup[] {
+  return MISSION_GROUPS.map((group) => ({
+    ...group,
+    missions: missions
+      .filter((mission) => groupOf(mission) === group.status)
+      .sort(newestFirst),
+  })).filter((group) => group.missions.length > 0);
+}
+
 const STATUS_LINES: Record<MissionStatus, string> = {
   'needs-you': 'Needs you',
   'ready-to-merge': 'Ready to merge',
-  answered: 'Answered',
+  answered: 'New answer',
   working: 'Working',
   'in-review': 'Waits for a review',
   waiting: 'Waits for a free slot',
@@ -69,6 +95,8 @@ export function finishedTasks({ tasks }: Mission) {
 export function missionLine(mission: Mission): string {
   const [need] = mission.needs;
   if (need) return need.text;
+  if (mission.kind === 'question' && mission.status === 'idle')
+    return 'Answered';
   if (mission.status !== 'working' || !mission.tasks.length)
     return STATUS_LINES[mission.status];
   return `${finishedTasks(mission).length} of ${mission.tasks.length} tasks done`;

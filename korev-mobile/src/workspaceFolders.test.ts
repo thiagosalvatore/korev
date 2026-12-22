@@ -16,13 +16,13 @@ const withFolders: AppState = {
   ...state,
   workspaceFolders: [
     { id: 'design', repoId: workspace.repoId, name: 'Design' },
-    { id: 'infra', repoId: workspace.repoId, name: 'Infra' },
+    { id: 'infra', repoId: null, name: 'Infra' },
     { id: 'elsewhere', repoId: otherRepo.id, name: 'Elsewhere' },
   ],
 };
 
 describe('folderMoves', () => {
-  it('offers the folders of the repository and a new folder', () => {
+  it('offers the folders of the repository or of none, and a new folder', () => {
     expect(folderMoves(withFolders, workspace)).toEqual({
       keys: ['design', 'infra', NEW_FOLDER],
       labels: {

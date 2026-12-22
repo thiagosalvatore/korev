@@ -19,6 +19,7 @@ import {
   openPullRequests,
   openDiff,
   openFile,
+  openFoundChat,
   openSearch,
   openAsk,
   openKorevChat,
@@ -42,12 +43,13 @@ import { api } from './bridge';
 import { fileName, timeAgo } from '../shared/format';
 import { workspaceLabel } from '../shared/workspaces';
 import { openProject } from './Sidebar';
-import { setUi, tabKey, useUi } from './ui-store';
+import { getUi, setUi, tabKey, useUi } from './ui-store';
 
 export interface PaletteItem {
   id: string;
   label: string;
   detail?: string;
+  keywords?: string;
   icon: IconName;
   hint?: string;
   section: string;
@@ -302,7 +304,12 @@ function paletteItems(
   return [...workspaces, ...actions];
 }
 
-async function openChat(workspace: Workspace, sessionId: string) {
+async function openChat(
+  state: AppState,
+  workspace: Workspace,
+  sessionId: string,
+) {
+  if (getUi().newUi) return openFoundChat(state, workspace, sessionId);
   if (workspace.archivedAt) await restoreWorkspace(workspace);
   else selectWorkspace(workspace.id);
   activateTab(workspace.id, tabKey({ kind: 'chat', sessionId }));
@@ -347,10 +354,14 @@ function chatItems(state: AppState, matches: ChatMatch[]): PaletteItem[] {
         detail: `${workspace.branch} · ${match.snippet}`,
         icon: 'message-square',
         section: 'Threads',
-        run: () => void openChat(workspace, match.sessionId),
+        run: () => void openChat(state, workspace, match.sessionId),
       },
     ];
   });
+}
+
+function searchText({ label, detail = '', keywords }: PaletteItem): string {
+  return [label, detail, ...(keywords ? [keywords] : [])].join(' ');
 }
 
 function isFullName(item: PaletteItem, query: string): boolean {
@@ -421,9 +432,7 @@ export function CommandPalette({
   const [selected, setSelected] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const files = useWorkspaceFiles(open === 'files' ? workspaceId : null);
-  const chatMatches = useChatMatches(
-    open === 'files' || missionItems ? '' : query,
-  );
+  const chatMatches = useChatMatches(open === 'files' ? '' : query);
   const items = useMemo(
     () =>
       open === 'files'
@@ -440,12 +449,10 @@ export function CommandPalette({
         ...items.filter((item) => item.prNumbers?.includes(prNumber)),
         ...chatItems(state, chatMatches),
       ];
-    const byKey = new Map(
-      items.map((item) => [`${item.label} ${item.detail ?? ''}`, item]),
-    );
-    const ranked = fuzzyRank(query.trim(), [...byKey.keys()], RESULT_LIMIT);
+    const byText = Map.groupBy(items, searchText);
+    const ranked = fuzzyRank(query.trim(), [...byText.keys()], RESULT_LIMIT);
     return [
-      ...ranked.flatMap((key) => byKey.get(key) ?? []),
+      ...ranked.flatMap((text) => byText.get(text) ?? []),
       ...chatItems(state, chatMatches),
     ];
   }, [items, query, open, state, chatMatches, missionItems]);
@@ -484,9 +491,14 @@ export function CommandPalette({
             placeholder={
               open === 'files'
                 ? 'Go to file'
-                : 'Search workspaces, threads, actions and settings'
+                : missionItems
+                  ? 'Search missions, chats, actions and settings'
+                  : 'Search workspaces, threads, actions and settings'
             }
-            className="h-12 flex-1 border-0 bg-transparent text-md text-fg-1 outline-none placeholder:text-fg-4"
+            className={cn(
+              'h-12 flex-1 border-0 bg-transparent text-md text-fg-1 outline-none placeholder:text-fg-4',
+              missionItems && 'focus-visible:shadow-none',
+            )}
             onChange={(event) => {
               setQuery(event.target.value);
               setSelected(0);

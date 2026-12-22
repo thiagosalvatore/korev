@@ -460,7 +460,6 @@ function questionStatus(state: MissionState, ask: AskChat): MissionStatus {
 }
 
 const NO_WORK = {
-  folderId: null,
   workspaces: [],
   runs: [],
   tasks: [],
@@ -486,6 +485,7 @@ function questionMission(state: MissionState, ask: AskChat): Mission {
     kind: 'question',
     title: ask.session.title,
     repoIds: ask.repoIds,
+    folderId: ask.folderId ?? null,
     startedAt: ask.createdAt,
     ask,
     status,
@@ -501,9 +501,13 @@ function queuedMission(task: UnattendedTask): Mission {
     kind: 'build',
     title: task.prompt.trim().split('\n')[0],
     repoIds: [task.repoId],
+    folderId: task.folderId ?? null,
     startedAt: null,
     ask: null,
     status: 'waiting',
+    needs: task.problem
+      ? [{ kind: 'failed', workspaceId: null, text: task.problem }]
+      : [],
     worksAlone: true,
     team: task.team ?? null,
   };
@@ -533,6 +537,7 @@ export function isLaneFolder(
   workspaces: Workspace[],
   folder: WorkspaceFolder,
 ): boolean {
+  if (folder.forLanes === false) return false;
   const inside = workspaces.filter(({ folderId }) => folderId === folder.id);
   if (!inside.length) return Boolean(folder.forLanes);
   const [{ groupId }] = inside;
@@ -542,6 +547,13 @@ export function isLaneFolder(
     Boolean(folder.forLanes) ||
     inside.some((workspace) => workspaceLabel(workspace) === folder.name)
   );
+}
+
+export function missionFolders({
+  workspaceFolders,
+  workspaces,
+}: Pick<AppState, 'workspaceFolders' | 'workspaces'>): WorkspaceFolder[] {
+  return workspaceFolders.filter((folder) => !isLaneFolder(workspaces, folder));
 }
 
 export function findMission(all: Mission[], id: string): Mission | undefined {

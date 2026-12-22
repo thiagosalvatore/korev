@@ -186,6 +186,139 @@ describe('commands in the new UI', () => {
   });
 });
 
+describe('usage', () => {
+  it('shows the highest plan limit, and every limit that still counts', () => {
+    const limit = (label: string, usedPercent: number, resetsAt: number) => ({
+      label,
+      usedPercent,
+      resetsAt,
+    });
+    const later = Date.now() + 60_000;
+    setUi({ newUi: true });
+    render(
+      <MissionsApp
+        state={{
+          ...state,
+          planLimits: {
+            'claude:default': [
+              limit('5-hour limit', 38, later),
+              limit('Weekly limit', 99, 1),
+            ],
+            codex: [limit('5-hour limit', 9, later)],
+          },
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Usage 38%' }));
+    const usage = screen.getByRole('dialog', { name: 'Usage' });
+    expect(usage.textContent).toMatch(/Claude.*38%.*Codex.*9%/);
+    expect(usage.textContent).not.toContain('Weekly limit');
+  });
+});
+
+describe('many missions', () => {
+  const crowded = {
+    ...state,
+    workspaces: Array.from({ length: 7 }, (_, index) =>
+      workspace(`quiet-${index + 1}`, { createdAt: `2026-01-0${index + 1}` }),
+    ),
+    runtime: {},
+  } as unknown as AppState;
+  const rows = () =>
+    within(screen.getByRole('navigation', { name: 'Missions' }))
+      .getAllByRole('button')
+      .map((row) => row.textContent);
+  const shows = (...names: string[]) =>
+    names.map((name) => expect.stringContaining(name));
+
+  beforeEach(() => setUi({ newUi: true }));
+
+  it('shows the newest five of a group, the open mission, and the rest on demand', () => {
+    setUi({ missionPage: { kind: 'mission', id: 'quiet-1' } });
+    render(<MissionsApp state={crowded} />);
+    expect(rows()).toEqual(
+      shows(
+        'quiet-7',
+        'quiet-6',
+        'quiet-5',
+        'quiet-4',
+        'quiet-3',
+        'quiet-1',
+        'Show 1 more',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
+    expect(rows()).toHaveLength(8);
+    expect(rows().at(-1)).toBe('Show fewer');
+  });
+
+  it('steps through every mission, and picks the rows of the sidebar by number', () => {
+    const openId = () => {
+      const { missionPage } = getUi();
+      return missionPage.kind === 'mission' && missionPage.id;
+    };
+    runCommand(crowded, 'previous-workspace');
+    expect(openId()).toBe('quiet-1');
+    runCommand(crowded, 'next-workspace');
+    expect(openId()).toBe('quiet-7');
+    runCommand(crowded, 'next-workspace');
+    expect(openId()).toBe('quiet-6');
+    runCommand(crowded, 'select-workspace-3');
+    expect(openId()).toBe('quiet-5');
+    runCommand(crowded, 'select-workspace-9');
+    expect(openId()).toBe('quiet-5');
+  });
+});
+
+describe('⌘K in the new UI', () => {
+  const option = (name: RegExp) => screen.findByRole('option', { name });
+
+  beforeEach(() => {
+    setUi({ newUi: true, palette: 'all' });
+    call.mockImplementation(async (method) =>
+      method === 'searchChats'
+        ? [
+            {
+              sessionId: 'old-chat',
+              owner: { kind: 'workspace', id: 'old' },
+              title: 'Rate limits',
+              snippet: 'the limit is 40',
+            },
+          ]
+        : [],
+    );
+  });
+
+  afterEach(() => {
+    call.mockImplementation(async () => []);
+  });
+
+  it('finds a chat and opens it without taking its mission out of history', async () => {
+    render(<MissionsApp state={state} />);
+    search('limit');
+    fireEvent.click(await option(/Rate limits/));
+
+    expect(getUi().missionPage).toMatchObject({ kind: 'mission', id: 'old' });
+    expect(getUi().workspaces.old.activeKey).toBe('chat:old-chat');
+    expect(call).not.toHaveBeenCalledWith(
+      'restoreWorkspace',
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    ['side by side', { kind: 'missions', layout: 'side-by-side' }],
+    ['scheduled', { kind: 'scheduled' }],
+    ['acme-web settings', { kind: 'settings', section: 'repo:web' }],
+    ['old', { kind: 'mission', id: 'old' }],
+  ])('opens %s', async (query, page) => {
+    render(<MissionsApp state={state} />);
+    search(query);
+    fireEvent.click(await option(new RegExp(query, 'i')));
+    expect(getUi().missionPage).toEqual(page);
+  });
+});
+
 describe('opening things in the new UI', () => {
   const lanes = {
     ...state,

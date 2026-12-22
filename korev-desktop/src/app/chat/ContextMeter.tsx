@@ -31,7 +31,7 @@ function arcColor(percent: number): string {
   return 'text-fg-3';
 }
 
-function isCurrent(limit: PlanLimit, now: number): boolean {
+export function isCurrent(limit: PlanLimit, now: number): boolean {
   return limit.resetsAt === null || limit.resetsAt > now;
 }
 
@@ -87,7 +87,7 @@ function ContextSection({
   );
 }
 
-function LimitRow({ limit }: { limit: PlanLimit }) {
+export function LimitRow({ limit }: { limit: PlanLimit }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between text-xs">

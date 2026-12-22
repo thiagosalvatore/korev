@@ -97,10 +97,14 @@ export interface KorevApi {
     target: { folderId: string | null; beforeId: string | null },
   ): Promise<void>;
   moveFolder(folderId: string, beforeId: string | null): Promise<void>;
-  createWorkspaceFolder(repoId: string, name: string): Promise<WorkspaceFolder>;
+  createWorkspaceFolder(
+    repoId: string | null,
+    name: string,
+  ): Promise<WorkspaceFolder>;
   renameWorkspaceFolder(folderId: string, name: string): Promise<void>;
   deleteWorkspaceFolder(folderId: string): Promise<void>;
   moveWorkspace(workspaceId: string, folderId: string | null): Promise<void>;
+  moveMission(missionId: string, folderId: string | null): Promise<void>;
   createWorkspaces(
     repoIds: string[],
     task: SendOptions | null,
@@ -323,6 +327,7 @@ export const REMOTE_METHODS = [
   'renameWorkspaceFolder',
   'deleteWorkspaceFolder',
   'moveWorkspace',
+  'moveMission',
   'archiveWorkspace',
   'archiveMission',
   'restoreMission',

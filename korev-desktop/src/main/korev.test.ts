@@ -3246,10 +3246,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toBe(`${TEAM_TOKEN}\n`);
   });
 
-  it('keeps the Claude account of an Ask when it moves to a workspace', async () => {
+  it('keeps the Claude account and the folder of an Ask when it moves to a workspace', async () => {
     const team = await addTeamAccount();
     const repo = await addRepo();
     const ask = await korev.api.createAskChat([repo.id]);
+    const folder = await korev.api.createWorkspaceFolder(null, 'Launch');
+    await korev.api.moveMission(ask.id, folder.id);
     await korev.api.updateSession(ask.session.id, { claudeAccount: team.id });
     await sendAndWait(ask.session.id, 'Where is the README?');
 
@@ -3262,6 +3264,7 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await waitForTurn(sessionId);
     const state = await korev.api.getState();
     expect(state.workspaces[0].sessions[0].claudeAccount).toBe(team.id);
+    expect(state.workspaces[0].folderId).toBe(folder.id);
   });
 
   it('titles a chat on the Claude account picked for it', async () => {
@@ -5209,7 +5212,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
     let state = await korev.api.getState();
     expect(state.workspaceFolders).toEqual([
-      { id: folder.id, repoId: workspace.repoId, name: 'Wave 2' },
+      {
+        id: folder.id,
+        repoId: workspace.repoId,
+        name: 'Wave 2',
+        forLanes: false,
+      },
     ]);
     expect(state.workspaces[0].folderId).toBe(folder.id);
 
@@ -5228,6 +5236,55 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     await expect(
       korev.api.moveWorkspace(workspace.id, folder.id),
     ).rejects.toThrow('A workspace can only go in a folder of its repository');
+  });
+
+  it('moves a whole mission into a folder of no repository, and out when the folder goes', async () => {
+    const repos = await addRepos('api');
+    const created = await korev.api.createWorkspaces(
+      repos.map(({ id }) => id),
+      task('Add a CSV import'),
+    );
+    if (!created.ok) throw new Error(created.message);
+    const [lead] = created.value;
+    const question = await korev.api.createAskChat([repos[0].id]);
+    await korev.api.updateSettings({ maxUnattended: 0 });
+    await korev.api.queueUnattended({
+      repoId: repos[0].id,
+      prompt: 'Update the packages',
+      goal: false,
+      source: 'new-workspace',
+    });
+    const [waiting] = (await korev.api.getState()).unattendedQueue;
+    const folder = await korev.api.createWorkspaceFolder(null, 'Launch');
+    const folderIds = async () =>
+      missions(await korev.api.getState()).map(({ folderId }) => folderId);
+
+    for (const { id } of [lead, question, waiting])
+      await korev.api.moveMission(id, folder.id);
+
+    expect(await folderIds()).toEqual([folder.id, folder.id, folder.id]);
+    const { workspaces } = await korev.api.getState();
+    expect(workspaces.map(({ folderId }) => folderId)).toEqual([
+      folder.id,
+      folder.id,
+    ]);
+
+    await korev.api.deleteWorkspaceFolder(folder.id);
+
+    expect(await folderIds()).toEqual([null, null, null]);
+  });
+
+  it('keeps a folder when its repository goes and a mission of another one is in it', async () => {
+    const [acme, api] = await addRepos('api');
+    const folder = await korev.api.createWorkspaceFolder(acme.id, 'Launch');
+    const question = await korev.api.createAskChat([api.id]);
+    await korev.api.moveMission(question.id, folder.id);
+
+    await korev.api.removeRepo(acme.id);
+
+    expect((await korev.api.getState()).workspaceFolders).toEqual([
+      { id: folder.id, repoId: null, name: 'Launch', forLanes: false },
+    ]);
   });
 
   it('keeps folders and repository order after a restart', async () => {
