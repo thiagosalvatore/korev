@@ -3,6 +3,18 @@
 How the Korev desktop app looks and behaves. The tokens live in
 `korev-desktop/src/design-system/styles/tokens.css`; this file says how to use them.
 
+## The new UI (not released)
+
+`src/app/missions/` holds the new UI. It is off until every page is built. Type
+"Try the new Korev" in ⌘K to turn it on for this Mac.
+
+- `<html data-ui="new">` turns on the values in `tokens-new.css`. They cover all seven themes.
+- `frame` is the area around the page. `accent-fill` with `fg-on-fill` is the main button.
+  `running` is work in progress, and is the same blue in every theme.
+- Cards are filled (`surface`) with no outline. Only a mission that needs you has one.
+- `missions()` in `src/shared/missions.ts` is the only place that decides the status of a
+  mission. Do not work out a status in a component.
+
 ## Tokens
 
 - **Use semantic tokens only.** Surfaces `bg-app` → `bg-surface` → `bg-raised`, with

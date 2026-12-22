@@ -18,6 +18,7 @@ import { GridView } from './GridView';
 import { HandsFree } from './HandsFree';
 import { useAppState, useMediaQuery } from './hooks';
 import { DRAG_REGION } from './layout';
+import { MissionsApp } from './missions/MissionsApp';
 import { NewWorkspacePage } from './NewWorkspacePage';
 import { QuitDialog, QuitPending } from './QuitDialog';
 import { ReleaseNotesDialog } from './ReleaseNotesDialog';
@@ -40,9 +41,15 @@ function useTheme(state: AppState | null) {
   const palette =
     (light ? state?.settings.lightTheme : state?.settings.darkTheme) ?? 'korev';
   const accent = state?.settings.accentColor ?? '';
+  const newUi = useUi((ui) => ui.newUi);
   useEffect(() => {
-    applyAppearance(document.documentElement, { light, palette, accent });
-  }, [light, palette, accent]);
+    applyAppearance(document.documentElement, {
+      light,
+      palette,
+      accent,
+      newUi,
+    });
+  }, [light, palette, accent, newUi]);
 }
 
 function visibleWorkspaceIds(ui: UiState): string {
@@ -147,12 +154,14 @@ function Loading() {
 
 export function App() {
   const state = useAppState();
+  const newUi = useUi((ui) => ui.newUi);
   useTheme(state);
   useCommands(state);
   if (!state) return <Loading />;
+  const Main = newUi ? MissionsApp : Shell;
   return (
     <>
-      {state.repos.length ? <Shell state={state} /> : <Welcome state={state} />}
+      {state.repos.length ? <Main state={state} /> : <Welcome state={state} />}
       <ReleaseNotesDialog state={state} />
       <HandsFree status={state.dictation} />
       <QuitDialog state={state} />

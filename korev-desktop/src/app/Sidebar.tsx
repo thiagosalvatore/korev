@@ -73,7 +73,8 @@ import {
   toggleHideIdleRepos,
 } from './actions';
 import { api } from './bridge';
-import { askRepoNames, repoInitials, timeAgo } from '../shared/format';
+import { RepoAvatar } from './RepoAvatar';
+import { askRepoNames, timeAgo } from '../shared/format';
 import {
   ASK_DRAG_TYPE,
   draggable,
@@ -629,54 +630,6 @@ function WorkspaceRow({
         />
       ) : null}
     </>
-  );
-}
-
-const repoIcons = new Map<string, Promise<string | null>>();
-
-function repoIcon(repoId: string): Promise<string | null> {
-  const cached = repoIcons.get(repoId);
-  if (cached) return cached;
-  const icon = api.repoIcon(repoId).catch(() => null);
-  repoIcons.set(repoId, icon);
-  return icon;
-}
-
-const AVATAR_SIZES = { md: 'size-5 text-2xs', sm: 'size-4 text-[9px]' };
-
-function RepoAvatar({
-  repo,
-  size = 'md',
-}: {
-  repo: Repo;
-  size?: keyof typeof AVATAR_SIZES;
-}) {
-  const [icon, setIcon] = useState<string | null>(null);
-  useEffect(() => {
-    void repoIcon(repo.id).then(setIcon);
-  }, [repo.id]);
-  if (icon) {
-    return (
-      <img
-        src={icon}
-        alt=""
-        className={cn(
-          AVATAR_SIZES[size],
-          'flex-none rounded-xs object-contain',
-        )}
-        onError={() => setIcon(null)}
-      />
-    );
-  }
-  return (
-    <span
-      className={cn(
-        AVATAR_SIZES[size],
-        'flex flex-none items-center justify-center rounded-xs bg-accent-subtle font-mono font-semibold text-accent-text uppercase',
-      )}
-    >
-      {repoInitials(repo.name)}
-    </span>
   );
 }
 

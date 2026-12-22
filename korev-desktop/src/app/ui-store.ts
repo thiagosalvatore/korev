@@ -52,6 +52,16 @@ export type Page =
   | { kind: 'queue' }
   | { kind: 'pull-requests' };
 
+export type MissionsLayout = 'board' | 'list' | 'side-by-side';
+
+export type MissionRoute =
+  | { kind: 'home' }
+  | { kind: 'mission'; id: string }
+  | { kind: 'missions'; layout: MissionsLayout }
+  | { kind: 'pull-requests' }
+  | { kind: 'scheduled' }
+  | { kind: 'settings'; section: string };
+
 export type GridLayout = '2x1' | '1x2' | '2x2';
 
 export type BoardLayout = 'status' | 'task';
@@ -106,6 +116,8 @@ export interface ExplainerUi {
 }
 
 export interface UiState {
+  newUi: boolean;
+  missionPage: MissionRoute;
   page: Page;
   workspaceId: string | null;
   sidebar: boolean;
@@ -142,6 +154,8 @@ export interface UiState {
 const STORAGE_KEY = 'korev:ui';
 
 const INITIAL: UiState = {
+  newUi: false,
+  missionPage: { kind: 'home' },
   page: { kind: 'workspace' },
   workspaceId: null,
   sidebar: true,

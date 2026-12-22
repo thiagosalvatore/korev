@@ -27,6 +27,14 @@ describe('applyAppearance', () => {
     expect(root.style.getPropertyValue('--accent')).toBe('#d97757');
   });
 
+  it('uses the new look only when the new UI is on', () => {
+    const korev = { light: false, palette: 'korev', accent: '' };
+    applyAppearance(root, { ...korev, newUi: true });
+    expect(root.dataset.ui).toBe('new');
+    applyAppearance(root, { ...korev, newUi: false });
+    expect(root.dataset.ui).toBeUndefined();
+  });
+
   it("removes a custom accent so the theme's own accent shows again", () => {
     applyAppearance(root, { light: true, palette: 'korev', accent: '#d97757' });
     applyAppearance(root, { light: true, palette: 'korev', accent: '' });

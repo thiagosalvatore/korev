@@ -1570,3 +1570,65 @@ test('queues unattended tasks from the terminal and starts one per free slot', a
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test('opens every page of the new UI, small and large, light and dark', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await window.getByRole('textbox', { name: 'Message' }).fill('Add a note');
+    await window.getByRole('textbox', { name: 'Message' }).press('Enter');
+    await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
+    await waitForAgentsToFinish(window);
+
+    await window
+      .getByRole('navigation', { name: 'Workspaces' })
+      .getByRole('button', { name: 'Search' })
+      .click();
+    const search = window.getByRole('textbox', { name: 'Search' });
+    await search.fill('Try the new Korev');
+    await search.press('Enter');
+
+    const missions = window.getByRole('navigation', { name: 'Missions' });
+    await expect(missions.getByRole('button')).toHaveCount(1);
+    const pages = ['Home', 'Pull requests', 'Scheduled', 'All missions'];
+    for (const theme of ['dark', 'light']) {
+      await window.evaluate(
+        (mode) =>
+          (globalThis as unknown as { korev: KorevBridge }).korev.call(
+            'updateSettings',
+            [{ theme: mode }],
+          ),
+        theme,
+      );
+      await expect(window.locator('html')).toHaveAttribute('data-theme', theme);
+      for (const [width, height] of [
+        [960, 600],
+        [1440, 900],
+      ]) {
+        await window.setViewportSize({ width, height });
+        const check = async (title: string | RegExp, name: string) => {
+          await expect(
+            window.getByRole('heading', { level: 1, name: title }),
+          ).toBeVisible();
+          expect(
+            await window.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBe(true);
+          await snap(window, `40-new-${name}-${theme}-${width}`);
+        };
+        for (const page of [...pages, 'Settings']) {
+          await window.getByRole('button', { name: page, exact: true }).click();
+          await check(page, page.replace(' ', '-').toLowerCase());
+        }
+        await missions.getByRole('button').click();
+        await check(/note/i, 'mission');
+      }
+    }
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

@@ -34,8 +34,49 @@ import {
 } from './actions';
 import { api, on } from './bridge';
 import { paneWorkspaceId } from './grid';
+import {
+  openMission,
+  openMissionOf,
+  openMissionPage,
+} from './missions/navigation';
 import { toast } from './ui/toast';
 import { EMPTY_WORKSPACE_UI, getUi, setUi } from './ui-store';
+
+function runMissionCommand(state: AppState, command: AppCommand) {
+  switch (command) {
+    case 'new-workspace':
+      return openMissionPage({ kind: 'home' });
+    case 'show-settings':
+      return openMissionPage({ kind: 'settings', section: 'General' });
+    case 'toggle-board':
+      return openMissionPage({ kind: 'missions', layout: 'board' });
+    case 'toggle-grid':
+      return openMissionPage({ kind: 'missions', layout: 'side-by-side' });
+    case 'show-palette':
+      return setUi({ palette: getUi().palette ? false : 'all' });
+    case 'toggle-sidebar':
+      return setUi({ sidebar: !getUi().sidebar });
+    default:
+      return runAppCommand(state, command);
+  }
+}
+
+function runAppCommand(state: AppState, command: AppCommand) {
+  switch (command) {
+    case 'check-updates':
+      return void checkForUpdates();
+    case 'toggle-hands-free':
+      return toggleHandsFree();
+    case 'toggle-theme':
+      return void api.updateSettings({
+        theme: THEME_CYCLE[state.settings.theme],
+      });
+    case 'confirm-quit':
+      return setUi({ quit: 'asking' });
+    default:
+      return undefined;
+  }
+}
 
 async function checkForUpdates() {
   if (await api.checkForUpdates()) setUi({ updateOpen: true });
@@ -72,6 +113,7 @@ function activeTabKey(workspace: Workspace): string {
 }
 
 export function runCommand(state: AppState, command: AppCommand) {
+  if (getUi().newUi) return runMissionCommand(state, command);
   const workspace = currentWorkspace(state);
   if (command.startsWith(SELECT_WORKSPACE_PREFIX)) {
     const target =
@@ -87,7 +129,10 @@ export function runCommand(state: AppState, command: AppCommand) {
     case 'show-settings':
       return openSettings();
     case 'check-updates':
-      return void checkForUpdates();
+    case 'toggle-hands-free':
+    case 'toggle-theme':
+    case 'confirm-quit':
+      return runAppCommand(state, command);
     case 'show-palette':
       return setUi({ palette: getUi().palette ? false : 'all' });
     case 'quick-open':
@@ -109,12 +154,6 @@ export function runCommand(state: AppState, command: AppCommand) {
       return toggleGrid();
     case 'toggle-board':
       return toggleBoard();
-    case 'toggle-hands-free':
-      return toggleHandsFree();
-    case 'toggle-theme':
-      return void api.updateSettings({
-        theme: THEME_CYCLE[state.settings.theme],
-      });
     case 'previous-workspace':
       return stepWorkspace(state, -1);
     case 'next-workspace':
@@ -123,8 +162,6 @@ export function runCommand(state: AppState, command: AppCommand) {
       return focusComposer();
     case 'review-pr':
       return openPrPicker('review');
-    case 'confirm-quit':
-      return setUi({ quit: 'asking' });
     default:
       break;
   }
@@ -180,10 +217,15 @@ export function useCommands(state: AppState | null) {
     const stopCommands = on('command', (command) => {
       if (latest.current) runCommand(latest.current, command);
     });
-    const stopFocus = on('focus-workspace', (workspaceId) =>
-      selectWorkspace(workspaceId),
-    );
-    const stopFocusAsk = on('focus-ask', (askChatId) => openAsk(askChatId));
+    const stopFocus = on('focus-workspace', (workspaceId) => {
+      if (getUi().newUi && latest.current)
+        openMissionOf(latest.current, workspaceId);
+      else selectWorkspace(workspaceId);
+    });
+    const stopFocusAsk = on('focus-ask', (askChatId) => {
+      if (getUi().newUi) openMission(askChatId);
+      else openAsk(askChatId);
+    });
     const stopToasts = on('toast', ({ title, tone }) => toast(title, tone));
     return () => {
       stopCommands();
@@ -197,7 +239,10 @@ export function useCommands(state: AppState | null) {
     if (!loaded) return undefined;
     const openLinks = async () => {
       for (const link of await api.takeLinks())
-        if (latest.current) openNewWorkspaceLink(latest.current, link);
+        if (latest.current) {
+          setUi({ newUi: false });
+          openNewWorkspaceLink(latest.current, link);
+        }
     };
     void openLinks();
     return on('open-link', () => void openLinks());
