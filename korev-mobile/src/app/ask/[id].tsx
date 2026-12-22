@@ -43,8 +43,9 @@ function useAskActions(state: AppState, ask: AskChat) {
   const canStart = useMacAnswers(startFromAskProbe) && ask.repoIds.length > 0;
   const canArchive = useMacAnswers(archiveAskProbe);
   const { pending, run } = usePendingAction();
+  const starting = usePendingAction({ holdOnSuccess: true });
   const question = findMission(missions(state), ask.id);
-  const busy = pending !== null;
+  const busy = pending !== null || starting.pending !== null;
   const answering = [...state.runningSessions, ...state.waitingSessions];
   const finished = !answering.includes(ask.session.id);
 
@@ -62,7 +63,7 @@ function useAskActions(state: AppState, ask: AskChat) {
     ]);
 
   const startBuilding = () =>
-    void run('start', async () => {
+    void starting.run('start', async () => {
       let first: string | undefined;
       const started = succeeded(
         await attempt('Korev could not start the mission', async () => {

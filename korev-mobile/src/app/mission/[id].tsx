@@ -78,17 +78,19 @@ function TaskRow({
     ({ id, archivedAt }) => id === workspaceId && !archivedAt,
   );
   const { after, repo, need, summary } = taskDetails(state, mission, task);
-  const label = TASK_LABELS[task.status];
+  const subtitle = [TASK_LABELS[task.status], after, repo]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <View style={styles.task}>
       <ListRow
-        accessibilityLabel={[task.title, label, need]
+        accessibilityLabel={[task.title, subtitle, need]
           .filter(Boolean)
           .join(', ')}
         icon={<StatusIcon status={task.status} />}
         title={task.title}
         highlighted={task.status === 'needs-you'}
-        subtitle={[label, after, repo].filter(Boolean).join(' · ')}
+        subtitle={subtitle}
         onPress={
           workspaceId && isOpen ? () => openWorkspace(workspaceId) : undefined
         }
@@ -116,13 +118,16 @@ function WorkspaceRow({
   const theme = useTheme();
   const need = needText(mission, workspace.id);
   const repo = state.repos.find(({ id }) => id === workspace.repoId);
+  const subtitle = need ?? repo?.name;
   return (
     <ListRow
-      accessibilityLabel={workspaceLabel(workspace)}
+      accessibilityLabel={[workspaceLabel(workspace), subtitle]
+        .filter(Boolean)
+        .join(', ')}
       icon={<FolderGit2 size={ROW_ICON_SIZE} color={theme.fg3} />}
       title={workspaceLabel(workspace)}
       highlighted={need !== undefined}
-      subtitle={need ?? repo?.name}
+      subtitle={subtitle}
       onPress={() => openWorkspace(workspace.id)}
     />
   );

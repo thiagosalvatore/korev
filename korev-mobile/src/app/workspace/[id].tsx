@@ -1,6 +1,11 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import {
+  router,
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router';
 import { GitBranch, GitPullRequest, ListChecks } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text } from 'react-native';
 import {
   hasWorktree,
@@ -608,9 +613,11 @@ export default function WorkspaceScreen() {
   const workspace = state?.workspaces.find((entry) => entry.id === id);
   const runtime = workspace && state?.runtime[workspace.id];
   const archiving = !!workspace?.archivedAt || runtime?.status === 'archiving';
-  useEffect(() => {
-    if (archiving) router.dismissTo('/');
-  }, [archiving]);
+  useFocusEffect(
+    useCallback(() => {
+      if (archiving) router.dismissTo('/');
+    }, [archiving]),
+  );
 
   useMarkRead(
     id,
