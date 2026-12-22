@@ -6,20 +6,29 @@ import {
   AGENT_LABELS,
   type AppState,
   type SendOptions,
+  type WorkspaceSource,
 } from '../../korev-desktop/src/shared/model';
 import { pickerRepos } from '../../korev-desktop/src/shared/workspaces';
+import {
+  DEFAULT_TEAM_ID,
+  type TeamEntry,
+} from '../../korev-desktop/src/shared/teams';
 import { attempt } from './attempt';
 import { useAttachments } from './chat/pickAttachments';
 import { useDictation } from './dictation';
 import { succeeded } from './haptics';
-import { useModelChoice, usePendingAction } from './hooks';
+import { useModelChoice, usePendingAction, useTeams } from './hooks';
 import { useConnection } from './korev';
 import { ModelPicker } from './ModelPicker';
 import { RepoPicker } from './RepoPicker';
 import { Segments } from './Segments';
 import { PlanToggle, TaskChip, TaskSheet } from './TaskSheet';
+import { TeamPicker } from './TeamPicker';
+import { pickedTeam, teamsForRepos } from './teams';
 import { Button } from './ui';
 import { MicButton } from './VoiceInput';
+
+const NEW_SOURCE: WorkspaceSource = { kind: 'new', baseBranch: null };
 
 type StartMode = 'build' | 'ask';
 
@@ -62,17 +71,24 @@ export function StartForm({
   const [chosenPlanMode, setPlanMode] = useState(
     state.settings.defaultPlanMode,
   );
+  const [chosenTeamId, setTeamId] = useState<string | null>(null);
   const starting = usePendingAction();
-  const { agent, model, effort, choose } = useModelChoice(state.settings);
+  const teams = teamsForRepos(useTeams(), repoIds);
+  const team = pickedTeam(teams, chosenTeamId, state.settings);
+  const asking = mode === 'ask';
+  const { agent, model, effort, choose, reset } = useModelChoice(
+    state.settings,
+    asking ? undefined : team?.team?.lead,
+  );
   const dictation = useDictation((spoken) =>
     setDraft(
       (current) => insertDictation(current, current.length, spoken).text,
     ),
   );
   const files = useAttachments(null);
-  const asking = mode === 'ask';
   const acrossRepos = repoIds.length > 1;
-  const planMode = !asking && (chosenPlanMode || acrossRepos);
+  const mustPlan = acrossRepos || team?.team?.addAgents === 'always-ask';
+  const planMode = !asking && (chosenPlanMode || mustPlan);
   const task: SendOptions = {
     text: draft.trim() + formatAttachments(files.attachments),
     agent,
@@ -82,11 +98,18 @@ export function StartForm({
     fast: false,
   };
 
+  function chooseTeam({ id }: TeamEntry) {
+    setTeamId(id);
+    reset();
+  }
+
   const build = () =>
     attempt('Korev could not start the mission', async () => {
       const created = await api.createWorkspaces(
         repoIds,
         task.text ? task : null,
+        NEW_SOURCE,
+        team?.id ?? DEFAULT_TEAM_ID,
       );
       if (created.ok && created.value[0])
         router.replace({
@@ -147,10 +170,15 @@ export function StartForm({
               onChange={choose}
             />
           </TaskChip>
+          {team && !asking ? (
+            <TaskChip>
+              <TeamPicker teams={teams} picked={team} onChange={chooseTeam} />
+            </TaskChip>
+          ) : null}
           {asking ? null : (
             <PlanToggle
               on={planMode}
-              onChange={acrossRepos ? undefined : setPlanMode}
+              onChange={mustPlan ? undefined : setPlanMode}
             />
           )}
         </>
