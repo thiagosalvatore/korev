@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -203,6 +203,26 @@ test('shows every mission on a board and in a list', async () => {
     ).toHaveCount(2);
     await expect(window.getByText('1 open mission')).toBeVisible();
 
+    await window.getByRole('tab', { name: 'Side by side' }).click();
+    const panes = window.getByRole('main').getByRole('region');
+    await expect(panes).toHaveCount(3);
+    await expect(missions.getByText('Finished')).toBeHidden();
+    await snapEverySize(window, '58-missions-side-by-side');
+    const [left, right] = [panes.nth(0), panes.nth(1)];
+    const pick = (pane: Locator) =>
+      pane.getByRole('combobox', { name: 'Mission in this pane' });
+    const [leftId, rightId] = await Promise.all(
+      [left, right].map((pane) => pick(pane).inputValue()),
+    );
+    await right.getByRole('textbox', { name: 'Message' }).fill('Half a reply');
+    await pick(left).selectOption(rightId);
+    await expect(pick(right)).toHaveValue(leftId);
+    await expect(left.getByRole('textbox', { name: 'Message' })).toHaveValue(
+      'Half a reply',
+    );
+    await left.getByRole('textbox', { name: 'Message' }).fill('');
+
+    await window.getByRole('tab', { name: 'List' }).click();
     await window.getByRole('searchbox').fill('');
     await window.getByRole('tab', { name: 'Board' }).click();
     const card = await cards('Done').first().boundingBox();
