@@ -1,5 +1,11 @@
-import { router } from 'expo-router';
-import { ChevronRight, History, Search } from 'lucide-react-native';
+import { router, type Href } from 'expo-router';
+import {
+  ChevronRight,
+  History,
+  MessageSquare,
+  Search,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import {
   Pressable,
@@ -13,7 +19,7 @@ import {
 import type { MissionStatus } from '../../../../../korev-desktop/src/shared/missions';
 import type { AppState } from '../../../../../korev-desktop/src/shared/model';
 import { history } from '../../../history';
-import { homeSections } from '../../../home';
+import { homeSections, otherChats, otherChatWaits } from '../../../home';
 import { useAppState, useReconnect } from '../../../hooks';
 import { MissionRow } from '../../../MissionRow';
 import { useMacAnswers, workspaceEditsProbe } from '../../../newerMac';
@@ -58,28 +64,48 @@ function SearchField({
   );
 }
 
-function HistoryRow({ count, styles }: { count: number; styles: Styles }) {
+function LinkRow({
+  Icon,
+  label,
+  detail,
+  href,
+  first = false,
+  highlighted = false,
+  styles,
+}: {
+  Icon: LucideIcon;
+  label: string;
+  detail: string;
+  href: Href;
+  first?: boolean;
+  highlighted?: boolean;
+  styles: Styles;
+}) {
   const theme = useTheme();
   return (
-    <View style={styles.group}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`History, ${count} archived`}
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-        onPress={() => router.push('/history')}
-      >
-        <View style={styles.icon}>
-          <History size={SEARCH_ICON_SIZE} color={theme.fg3} />
-        </View>
-        <View style={styles.body}>
-          <Text style={[styles.title, styles.text]}>History</Text>
-          <Text maxFontSizeMultiplier={CHROME_FONT_SCALE} style={styles.count}>
-            {count}
-          </Text>
-          <ChevronRight size={SEARCH_ICON_SIZE} color={theme.fg4} />
-        </View>
-      </Pressable>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${detail}`}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      onPress={() => router.push(href)}
+    >
+      <View style={styles.icon}>
+        <Icon
+          size={SEARCH_ICON_SIZE}
+          color={highlighted ? theme.warningText : theme.fg3}
+        />
+      </View>
+      <View style={[styles.body, !first && styles.divider]}>
+        <Text style={[styles.title, styles.text]}>{label}</Text>
+        <Text
+          maxFontSizeMultiplier={CHROME_FONT_SCALE}
+          style={[styles.count, highlighted && styles.countHighlighted]}
+        >
+          {detail}
+        </Text>
+        <ChevronRight size={SEARCH_ICON_SIZE} color={theme.fg4} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -104,6 +130,8 @@ export default function HomeScreen() {
   const canEdit = useMacAnswers(workspaceEditsProbe);
   if (!state) return <Loading />;
   const sections = homeSections(state, query);
+  const chats = query ? 0 : otherChats(state).length;
+  const chatWaits = otherChatWaits(state);
   const archived = canEdit && !query ? history(state).length : 0;
   return (
     <ScrollView
@@ -139,7 +167,31 @@ export default function HomeScreen() {
           </View>
         </View>
       ))}
-      {archived ? <HistoryRow count={archived} styles={styles} /> : null}
+      {chats || archived ? (
+        <View style={styles.group}>
+          {chats ? (
+            <LinkRow
+              Icon={MessageSquare}
+              label="Other chats"
+              detail={chatWaits ? 'Needs you' : String(chats)}
+              href="/chats"
+              highlighted={chatWaits}
+              first
+              styles={styles}
+            />
+          ) : null}
+          {archived ? (
+            <LinkRow
+              Icon={History}
+              label="History"
+              detail={String(archived)}
+              href="/history"
+              first={!chats}
+              styles={styles}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {sections.length === 0 ? (
         <Text style={styles.empty}>{emptyText(state, query)}</Text>
       ) : null}
@@ -194,9 +246,14 @@ function makeStyles(theme: Theme) {
       paddingVertical: 10,
       paddingRight: ROW_PADDING,
     },
+    divider: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.border2,
+    },
     text: { flex: 1 },
     title: { ...TYPE.headline, fontWeight: '500', color: theme.fg1 },
     count: { ...TYPE.footnote, color: theme.fg3 },
+    countHighlighted: { color: theme.warningText, fontWeight: '600' },
     empty: { ...TYPE.body, padding: 24, color: theme.fg3, textAlign: 'center' },
   });
 }

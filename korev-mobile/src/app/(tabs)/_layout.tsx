@@ -1,7 +1,7 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
-import { needsYouCount, otherChatsWaiting, reviewsWaiting } from '../../home';
+import { homeBadgeCount, reviewsWaiting } from '../../home';
 import { useAppState } from '../../hooks';
-import { openNewWorkspace } from '../../navigation';
+import { openNewMission } from '../../navigation';
 import { useOpenTappedWorkspace } from '../../push';
 import { useTheme } from '../../theme';
 
@@ -13,8 +13,7 @@ export default function TabsLayout() {
   const theme = useTheme();
   const state = useAppState();
   useOpenTappedWorkspace();
-  const missionsBadge = badgeText(state ? needsYouCount(state) : 0);
-  const chatsBadge = badgeText(state ? otherChatsWaiting(state) : 0);
+  const missionsBadge = badgeText(state ? homeBadgeCount(state) : 0);
   const reviewsBadge = badgeText(state ? reviewsWaiting(state) : 0);
 
   return (
@@ -30,13 +29,6 @@ export default function TabsLayout() {
           <NativeTabs.Trigger.Badge>{missionsBadge}</NativeTabs.Trigger.Badge>
         ) : null}
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(ask)">
-        <NativeTabs.Trigger.Label>Ask</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="questionmark.bubble" md="help" />
-        {chatsBadge ? (
-          <NativeTabs.Trigger.Badge>{chatsBadge}</NativeTabs.Trigger.Badge>
-        ) : null}
-      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(pulls)">
         <NativeTabs.Trigger.Label>Pull requests</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="arrow.triangle.pull" md="merge" />
@@ -44,13 +36,17 @@ export default function TabsLayout() {
           <NativeTabs.Trigger.Badge>{reviewsBadge}</NativeTabs.Trigger.Badge>
         ) : null}
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(scheduled)">
+        <NativeTabs.Trigger.Label>Scheduled</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="calendar.badge.clock" md="schedule" />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger
         name="create"
         role="search"
         disabled
-        listeners={{ tabPress: () => openNewWorkspace() }}
+        listeners={{ tabPress: () => openNewMission() }}
       >
-        <NativeTabs.Trigger.Label>New workspace</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>New mission</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="plus" md="add" />
       </NativeTabs.Trigger>
     </NativeTabs>

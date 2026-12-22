@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { cn } from '../../design-system';
 import { findMission, missions, type Mission } from '../../shared/missions';
 import type { AppState } from '../../shared/model';
 import { api } from '../bridge';
 import { CommandPalette, type PaletteItem } from '../CommandPalette';
+import { useFocusNowAndOnReturn } from '../hooks';
 import { setUi, useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
 import { HomePage } from './HomePage';
@@ -51,7 +52,7 @@ function CurrentPage({
   const page = useUi((ui) => ui.missionPage);
   switch (page.kind) {
     case 'home':
-      return <HomePage state={state} missions={open} start={page} />;
+      return <HomePage state={state} missions={all} start={page} />;
     case 'mission': {
       const mission = findMission(all, page.id);
       if (!mission) return <MissionGone />;
@@ -79,7 +80,12 @@ function CurrentPage({
         />
       );
     case 'missions':
-      return <AllMissionsPage missions={open} repos={state.repos} />;
+      return (
+        <AllMissionsPage
+          missions={page.layout === 'list' ? all : open}
+          repos={state.repos}
+        />
+      );
     case 'pull-requests':
       return <PullRequestsPage state={state} />;
     case 'scheduled':
@@ -105,12 +111,11 @@ function useFocusOnOpenMission(all: Mission[]) {
   const mission = findMission(all, shownId);
   const workspaceIds = openWorkspaceIds(mission, shownId).join(',');
   const askChatId = mission?.ask?.id ?? null;
-  useEffect(() => {
-    void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []);
-  }, [page, workspaceIds]);
-  useEffect(() => {
-    void api.focusAsk(askChatId);
-  }, [page, askChatId]);
+  useFocusNowAndOnReturn(
+    () => void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []),
+    [page, workspaceIds],
+  );
+  useFocusNowAndOnReturn(() => void api.focusAsk(askChatId), [page, askChatId]);
 }
 
 export function MissionsApp({ state }: { state: AppState }) {

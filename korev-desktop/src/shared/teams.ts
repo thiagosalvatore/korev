@@ -6,7 +6,6 @@ import {
   type AgentKind,
   type ModelSetting,
   type RepoConfig,
-  type Result,
   type Settings,
 } from './model';
 import { isTable, type Table } from './repo-settings';
@@ -69,7 +68,32 @@ export const DEFAULT_AUTO_TEAM: AutoTeamChoices = {
 export const BUILDER_ROLE = 'builder';
 export const REVIEWER_ROLE = 'reviewer';
 
-class TeamFileError extends Error {}
+class TeamFileError extends Error {
+  constructor(
+    readonly key: string,
+    problem: string,
+  ) {
+    super(`${key} ${problem}`);
+  }
+}
+
+export interface TeamFileProblem {
+  message: string;
+  line: number | null;
+}
+
+export interface TeamEntry {
+  id: string;
+  source: 'built-in' | 'personal' | 'repo';
+  repoId: string | null;
+  file: string | null;
+  name: string;
+  team: Team | null;
+  problem: TeamFileProblem | null;
+}
+
+export const AUTO_TEAM_ID = 'auto';
+export const ONE_AGENT_TEAM_ID = 'one-agent';
 
 class Reader {
   constructor(
@@ -90,10 +114,10 @@ class Reader {
     const value = this.values[key];
     if (value === undefined) {
       if (fallback !== undefined) return fallback;
-      throw new TeamFileError(`${this.at(key)} is missing`);
+      throw new TeamFileError(this.at(key), 'is missing');
     }
     if (accepts(value)) return value as T;
-    throw new TeamFileError(`${this.at(key)} must be ${expected}`);
+    throw new TeamFileError(this.at(key), `must be ${expected}`);
   }
 
   text(key: string, fallback?: string): string {
@@ -160,7 +184,7 @@ class Reader {
       (key) => !known.includes(key),
     );
     if (unknown)
-      throw new TeamFileError(`${this.at(unknown)} is not a known key`);
+      throw new TeamFileError(this.at(unknown), 'is not a known key');
     return this;
   }
 }
@@ -200,7 +224,7 @@ function refuseRepeatedIds(roles: TeamRole[]) {
     roles.slice(0, index).some((other) => other.id === role.id),
   );
   if (repeated >= 0)
-    throw new TeamFileError(`roles[${repeated + 1}].id is used twice`);
+    throw new TeamFileError(`roles[${repeated + 1}].id`, 'is used twice');
 }
 
 function teamFrom(reader: Reader): Team {
@@ -241,14 +265,45 @@ function teamFrom(reader: Reader): Team {
   return team;
 }
 
-export function teamFromTable(values: Table): Result<Team> {
+export type TeamReading =
+  | { ok: true; value: Team }
+  | { ok: false; message: string; key: string };
+
+export function teamFromTable(values: Table): TeamReading {
   try {
     return { ok: true, value: teamFrom(new Reader(values)) };
   } catch (error) {
     if (error instanceof TeamFileError)
-      return { ok: false, message: error.message };
+      return { ok: false, message: error.message, key: error.key };
     throw error;
   }
+}
+
+const TABLE_HEADER = /^\s*\[\[?\s*(\w+)\s*\]/;
+const KEY_PATH = /^(?:(\w+)(?:\[(\d+)\])?\.)?(.+)$/;
+
+// ponytail: a line scan, so a multi-line prompt that looks like TOML can give
+// the wrong line. A parser that keeps positions would fix it.
+export function lineOfKey(source: string, keyPath: string): number | null {
+  const [, section = '', position = '1', key] = KEY_PATH.exec(keyPath) ?? [];
+  let current = '';
+  let seen = 0;
+  let headerLine: number | null = null;
+  for (const [index, line] of source.split('\n').entries()) {
+    const header = TABLE_HEADER.exec(line)?.[1];
+    if (header) {
+      current = header;
+      if (header === section) seen += 1;
+      if (header === section && seen === Number(position))
+        headerLine = index + 1;
+      if (!section && header === key) return index + 1;
+      continue;
+    }
+    const inSection = section ? seen === Number(position) : true;
+    if (current === section && inSection && line.split('=')[0].trim() === key)
+      return index + 1;
+  }
+  return headerLine;
 }
 
 export function teamToTable(team: Team): Table {

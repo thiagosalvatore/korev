@@ -5,6 +5,7 @@ import type { Table } from './repo-settings';
 import { defaultSettings } from './settings-registry';
 import {
   autoTeam,
+  lineOfKey,
   soloTeam,
   stepsFor,
   teamFromTable,
@@ -78,30 +79,37 @@ describe('team files', () => {
   });
 
   it.each([
-    ['[lead]\nagent = "claude"', 'name is missing'],
-    ['name = "A"', 'lead.agent is missing'],
+    ['[lead]\nagent = "claude"', 'name is missing', null],
+    ['name = "A"', 'lead.agent is missing', null],
     [
       'name = "A"\n[lead]\nagent = "gemini"',
       'lead.agent must be one of claude, codex, opencode, antigravity',
+      3,
     ],
     [
       'name = "A"\n[lead]\nagent = "claude"\n[[roles]]\nid = "r"\nagent = "codex"\nreviewr = true',
       'roles[1].reviewr is not a known key',
+      7,
     ],
     [
       'name = "A"\n[lead]\nagent = "claude"\n[limits]\nagents = "many"',
       'limits.agents must be a whole number',
+      5,
     ],
     [
       'name = "A"\n[lead]\nagent = "claude"\n[[checks]]\nname = "size"',
       'checks[1].run is missing',
+      4,
     ],
     [
       'name = "A"\n[lead]\nagent = "claude"\n[[roles]]\nid = "r"\nagent = "codex"\n[[roles]]\nid = "r"\nagent = "claude"',
       'roles[2].id is used twice',
+      8,
     ],
-  ])('refuses %j', (source, message) => {
-    expect(read(source)).toEqual({ ok: false, message });
+  ])('refuses %j and finds the line', (source, message, line) => {
+    const reading = read(source);
+    expect(reading).toMatchObject({ ok: false, message });
+    expect(lineOfKey(source, reading.ok ? '' : reading.key)).toBe(line);
   });
 
   it('writes a file that reads back as the same team', () => {

@@ -332,11 +332,15 @@ function finishedNeeds(
         !reportsToTheLead.has(workspace.id) &&
         workspaceStatus(state, workspace) === 'idle',
     )
-    .map((workspace) => ({
-      kind: 'finished',
-      workspaceId: workspace.id,
-      text: 'Finished',
-    }));
+    .map((workspace) => {
+      const lastTurn = state.runtime[workspace.id].lastTurn;
+      return {
+        kind: lastTurn?.error ? 'failed' : 'finished',
+        workspaceId: workspace.id,
+        text: lastTurn?.error ?? 'Finished',
+        sessionId: lastTurn?.sessionId,
+      };
+    });
 }
 
 function teamNeeds(
@@ -420,7 +424,7 @@ function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
   };
 }
 
-function isQuestion(ask: AskChat): boolean {
+export function isQuestion(ask: AskChat): boolean {
   return !(
     ask.korev ||
     ask.reviewOf ||
@@ -433,6 +437,7 @@ function questionStatus(state: MissionState, ask: AskChat): MissionStatus {
   if (ask.archivedAt) return 'archived';
   if (state.waitingSessions.includes(ask.session.id)) return 'needs-you';
   if (state.runningSessions.includes(ask.session.id)) return 'working';
+  if (ask.error) return 'needs-you';
   return ask.unread ? 'answered' : 'idle';
 }
 
@@ -446,6 +451,15 @@ const NO_WORK = {
   costLimit: null,
 };
 
+function questionNeed(ask: AskChat): MissionNeed {
+  return {
+    kind: ask.error ? 'failed' : 'answer',
+    workspaceId: null,
+    text: ask.error ?? 'Waits for your answer',
+    sessionId: ask.session.id,
+  };
+}
+
 function questionMission(state: MissionState, ask: AskChat): Mission {
   const status = questionStatus(state, ask);
   return {
@@ -457,17 +471,7 @@ function questionMission(state: MissionState, ask: AskChat): Mission {
     startedAt: ask.createdAt,
     ask,
     status,
-    needs:
-      status === 'needs-you'
-        ? [
-            {
-              kind: 'answer',
-              workspaceId: null,
-              text: 'Waits for your answer',
-              sessionId: ask.session.id,
-            },
-          ]
-        : [],
+    needs: status === 'needs-you' ? [questionNeed(ask)] : [],
     worksAlone: false,
   };
 }
@@ -485,6 +489,26 @@ function queuedMission(task: UnattendedTask): Mission {
     worksAlone: true,
     team: task.team ?? null,
   };
+}
+
+export function finishedAt(
+  state: Pick<MissionState, 'runtime'>,
+  mission: Mission,
+): string | null {
+  if (mission.status !== 'merged' && mission.status !== 'archived') return null;
+  const times = [
+    mission.ask?.archivedAt,
+    ...mission.workspaces.flatMap((workspace) => [
+      workspace.archivedAt,
+      ...(state.runtime[workspace.id]?.prs ?? []).map((pr) => pr.mergedAt),
+    ]),
+  ];
+  return (
+    times
+      .filter((time) => typeof time === 'string')
+      .sort()
+      .at(-1) ?? null
+  );
 }
 
 export function findMission(all: Mission[], id: string): Mission | undefined {

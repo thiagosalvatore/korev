@@ -28,7 +28,7 @@ export function PlanToggle({
   onChange,
 }: {
   on: boolean;
-  onChange: (on: boolean) => void;
+  onChange?: (on: boolean) => void;
 }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -37,10 +37,11 @@ export function PlanToggle({
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel="Plan mode"
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled: !onChange }}
+      disabled={!onChange}
       hitSlop={touchSlop(CHIP_HEIGHT)}
       style={[styles.chip, on && styles.chipOn]}
-      onPress={() => onChange(!on)}
+      onPress={() => onChange?.(!on)}
     >
       <ListTodo size={CHIP_ICON_SIZE} color={color} />
       <Text

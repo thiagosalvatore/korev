@@ -39,7 +39,7 @@ import { useConnection } from '../../../korev';
 import { ListRow, ROW_ICON_SIZE } from '../../../ListRow';
 import { startFromAskProbe, useMacAnswers } from '../../../newerMac';
 import { Loading } from '../../../Offline';
-import { openNewWorkspace } from '../../../navigation';
+import { openNewMission } from '../../../navigation';
 import { RepoAvatar } from '../../../RepoAvatar';
 import { ReorderList } from '../../../ReorderList';
 import { MONO_FONT, TYPE, useTheme, type Theme } from '../../../theme';
@@ -372,9 +372,9 @@ function RepoGroup({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`New workspace in ${repo.name}`}
+          accessibilityLabel={`New mission in ${repo.name}`}
           hitSlop={touchSlop(REPO_ADD_ICON_SIZE)}
-          onPress={() => openNewWorkspace(repo.id)}
+          onPress={() => openNewMission(repo.id)}
         >
           <Plus size={REPO_ADD_ICON_SIZE} color={theme.fg3} />
         </Pressable>
