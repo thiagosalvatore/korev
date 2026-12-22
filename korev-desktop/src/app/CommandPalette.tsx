@@ -44,7 +44,7 @@ import { workspaceLabel } from '../shared/workspaces';
 import { openProject } from './Sidebar';
 import { setUi, tabKey, useUi } from './ui-store';
 
-interface PaletteItem {
+export interface PaletteItem {
   id: string;
   label: string;
   detail?: string;
@@ -56,6 +56,13 @@ interface PaletteItem {
 }
 
 const RESULT_LIMIT = 40;
+const TRY_NEW_UI: PaletteItem = {
+  id: 'new-ui',
+  label: 'Try the new Korev',
+  icon: 'sparkles',
+  section: 'Actions',
+  run: () => setUi({ newUi: true }),
+};
 const CHAT_SEARCH_DELAY_MS = 150;
 const CHAT_SEARCH_MIN_CHARS = 2;
 
@@ -346,6 +353,10 @@ function chatItems(state: AppState, matches: ChatMatch[]): PaletteItem[] {
   });
 }
 
+function isFullName(item: PaletteItem, query: string): boolean {
+  return query.trim().toLowerCase() === item.label.toLowerCase();
+}
+
 function useChatMatches(query: string): ChatMatch[] {
   const [matches, setMatches] = useState<ChatMatch[]>([]);
   useEffect(() => {
@@ -392,23 +403,32 @@ function fileItems(workspaceId: string | null, files: string[]): PaletteItem[] {
   }));
 }
 
-export function CommandPalette({ state }: { state: AppState }) {
+export function CommandPalette({
+  state,
+  missionItems,
+}: {
+  state: AppState;
+  missionItems?: PaletteItem[];
+}) {
   const open = useUi((ui) => ui.palette);
   const workspaceId = useUi((ui) => ui.workspaceId);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const files = useWorkspaceFiles(open === 'files' ? workspaceId : null);
-  const chatMatches = useChatMatches(open === 'files' ? '' : query);
+  const chatMatches = useChatMatches(
+    open === 'files' || missionItems ? '' : query,
+  );
   const items = useMemo(
     () =>
       open === 'files'
         ? fileItems(workspaceId, files)
-        : paletteItems(state, workspaceId),
-    [open, state, workspaceId, files],
+        : (missionItems ?? paletteItems(state, workspaceId)),
+    [open, state, workspaceId, files, missionItems],
   );
   const results = useMemo(() => {
     if (!query.trim()) return items.slice(0, RESULT_LIMIT);
+    if (!missionItems && isFullName(TRY_NEW_UI, query)) return [TRY_NEW_UI];
     const prNumber = open === 'files' ? null : prNumberQuery(query);
     if (prNumber)
       return [
@@ -423,7 +443,7 @@ export function CommandPalette({ state }: { state: AppState }) {
       ...ranked.flatMap((key) => byKey.get(key) ?? []),
       ...chatItems(state, chatMatches),
     ];
-  }, [items, query, open, state, chatMatches]);
+  }, [items, query, open, state, chatMatches, missionItems]);
 
   useEffect(() => {
     if (!open) return;

@@ -31,7 +31,7 @@ const BASE =
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent text-fg-on-accent shadow-inset-top enabled:hover:bg-accent-hover enabled:active:bg-accent-press',
+    'bg-accent text-fg-on-accent shadow-inset-top enabled:hover:bg-accent-hover enabled:active:bg-accent-press in-data-[ui=new]:bg-accent-fill in-data-[ui=new]:text-fg-on-fill in-data-[ui=new]:enabled:hover:bg-accent-fill/88',
   secondary:
     'border-border-2 bg-raised text-fg-1 shadow-inset-top enabled:hover:border-border-strong enabled:hover:bg-hover',
   ghost:

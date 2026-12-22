@@ -166,9 +166,16 @@ export function applyAccent(
 
 export function applyAppearance(
   root: HTMLElement,
-  appearance: { light: boolean; palette: string; accent: string },
+  appearance: {
+    light: boolean;
+    palette: string;
+    accent: string;
+    newUi?: boolean;
+  },
 ): void {
   root.dataset.theme = appearance.light ? 'light' : 'dark';
   root.dataset.palette = appearance.palette;
+  if (appearance.newUi) root.dataset.ui = 'new';
+  else delete root.dataset.ui;
   applyAccent(root, appearance.accent, appearance.light);
 }
