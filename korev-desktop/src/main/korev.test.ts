@@ -1790,6 +1790,89 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(run.tasks[0].status).toBe('dispatched');
   });
 
+  it('pauses a mission, also through a restart, and continues where it stopped', async () => {
+    const lead = await createWorkspace(task('orchestrate-held'));
+    const running = async () => (await korev.api.getState()).runningSessions;
+    const firstTask = async () => (await korev.api.getState()).runs[0].tasks[0];
+    const chat = (await firstTask()).sessionId!;
+    const said = async () =>
+      (await korev.api.transcript(chat)).flatMap((item) =>
+        item.kind === 'user' ? [{ text: item.text, queued: item.queued }] : [],
+      );
+    await waitFor(async () =>
+      (await korev.api.transcript(chat)).some(({ kind }) => kind === 'tool'),
+    );
+
+    expect((await korev.api.pauseMission(lead.id)).ok).toBe(true);
+    await waitFor(async () => !(await running()).length);
+    await korev.api.send(chat, task('Use tabs'));
+
+    expect((await said()).at(-1)).toEqual({ text: 'Use tabs', queued: true });
+    expect(await running()).toEqual([]);
+    expect(missions(await korev.api.getState())[0]).toMatchObject({
+      status: 'paused',
+      needs: [],
+      tasks: [{ status: 'paused' }, { status: 'waiting' }],
+    });
+
+    await korev.shutdown();
+    korev = await openKorev();
+    expect((await firstTask()).status).toBe('dispatched');
+    expect(await running()).toEqual([]);
+
+    expect((await korev.api.resumeMission(lead.id)).ok).toBe(true);
+
+    expect(await contextFileOnceWritten(lead, 'coordinator-idle')).toContain(
+      'without running korev done',
+    );
+    const [, tabs, resumed] = await said();
+    expect(tabs).toEqual({ text: 'Use tabs', queued: false });
+    expect(resumed.text).toContain('Continue where you left off');
+    expect((await firstTask()).status).toBe('dispatched');
+  });
+
+  it('gives an agent the message that it did not get before the pause', async () => {
+    const workspace = await createWorkspace(task('Add a note'));
+    const [session] = workspace.sessions;
+    await korev.api.send(session.id, task('write-v2'));
+
+    await korev.api.pauseMission(workspace.id);
+    await korev.api.resumeMission(workspace.id);
+
+    const note = path.join(workspace.path, 'agent-note.txt');
+    await waitFor(async () => (await readFile(note, 'utf8')) === 'v2\n');
+  });
+
+  it('keeps the question of a chat open during a pause, and leaves out a chat you took back', async () => {
+    const workspace = await createWorkspace();
+    const [session] = workspace.sessions;
+    await korev.api.send(session.id, task('ask-two-questions'));
+    const waiting = async () => (await korev.api.getState()).waitingSessions;
+    await waitFor(async () => (await waiting()).includes(session.id));
+
+    await korev.api.pauseMission(workspace.id);
+
+    expect((await workspaceState(workspace.id)).workspace.pause).toMatchObject({
+      by: 'you',
+      stopped: [],
+    });
+    expect((await korev.api.send(session.id, task('SQLite'))).ok).toBe(false);
+    expect(await waiting()).toEqual([session.id]);
+
+    await korev.shutdown();
+    korev = await openKorev();
+    expect(
+      (await workspaceState(workspace.id)).workspace.pause?.stopped,
+    ).toEqual([session.id]);
+    await korev.api.revert(
+      session.id,
+      (await korev.api.transcript(session.id))[0].id,
+    );
+    expect(
+      (await workspaceState(workspace.id)).workspace.pause?.stopped,
+    ).toEqual([]);
+  });
+
   it('runs one change check at a time for a workspace', async () => {
     const workspace = await createWorkspace();
     await writeFile(path.join(workspace.path, 'note.txt'), 'hi\n');

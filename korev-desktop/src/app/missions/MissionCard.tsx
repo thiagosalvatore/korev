@@ -27,6 +27,7 @@ const BADGES: Partial<
   answered: { label: 'New answer', tone: 'accent' },
   'in-review': { label: 'In review' },
   waiting: { label: 'Waiting to start' },
+  paused: { label: 'Paused' },
   merged: { label: 'Merged', tone: 'success' },
   archived: { label: 'Archived' },
 };
@@ -94,13 +95,14 @@ function ChatPeek({
   return <Peek text={(running && currentActivity(items)) || lastLine(items)} />;
 }
 
+const SHOWS_TASKS: MissionStatus[] = ['working', 'paused'];
 const SPOKEN_NEEDS = ['answer', 'finished'];
 
 function MissionPeek({ state, mission }: MissionCardProps) {
   const [need] = mission.needs;
   if (need && !SPOKEN_NEEDS.includes(need.kind))
     return <Peek text={need.text} />;
-  if (mission.status === 'working' && mission.tasks.length)
+  if (SHOWS_TASKS.includes(mission.status) && mission.tasks.length)
     return <TaskRows tasks={mission.tasks} />;
   const sessionId = peekSessionId(state, mission);
   if (!sessionId) return null;
@@ -120,6 +122,7 @@ const TASK_LINES: Record<MissionTask['status'], string> = {
   'ready-to-merge': 'Ready to merge',
   'in-review': 'In review',
   waiting: 'Waiting',
+  paused: 'Paused',
   idle: '',
   merged: 'Merged',
   done: 'Done',

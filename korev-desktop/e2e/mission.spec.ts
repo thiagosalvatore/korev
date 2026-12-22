@@ -196,3 +196,36 @@ test('starts the agents of a mission on the plan as you changed it', async () =>
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test('pauses the agents of a mission, holds your messages, and continues', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    const message = window.getByRole('textbox', { name: 'Message' });
+    await message.fill('long-command');
+    await message.press('Enter');
+    const chat = window.getByRole('region', { name: 'Chat' });
+    await expect(chat.getByText('git status --short')).toBeVisible();
+
+    await window.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(chat.getByText('This mission is paused.')).toBeVisible();
+    await waitForAgentsToFinish(window);
+    await message.fill('Add a note');
+    await message.press('Enter');
+    await expect(
+      chat.getByRole('region', { name: 'Queued messages' }),
+    ).toContainText('Add a note');
+    await snap(window, '65-mission-paused');
+
+    await chat.getByRole('button', { name: 'Resume' }).click();
+    await expect(chat.getByText('I added agent-note.txt.')).toBeVisible();
+    await expect(chat.getByText('This mission is paused.')).toHaveCount(0);
+    await waitForAgentsToFinish(window);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

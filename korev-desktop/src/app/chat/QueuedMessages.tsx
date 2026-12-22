@@ -14,7 +14,7 @@ export function QueuedMessages({
   onRemove,
 }: {
   messages: QueuedMessage[];
-  onSendNow(itemId: string): void;
+  onSendNow?: (itemId: string) => void;
   onRemove(itemId: string): void;
 }) {
   if (!messages.length) return null;
@@ -32,12 +32,14 @@ export function QueuedMessages({
           <span className="min-w-0 flex-1 truncate text-fg-2">
             {preview(message.text)}
           </span>
-          <IconButton
-            icon="arrow-up"
-            label="Send now"
-            size="sm"
-            onClick={() => onSendNow(message.id)}
-          />
+          {onSendNow ? (
+            <IconButton
+              icon="arrow-up"
+              label="Send now"
+              size="sm"
+              onClick={() => onSendNow(message.id)}
+            />
+          ) : null}
           <IconButton
             icon="x"
             label="Remove queued message"

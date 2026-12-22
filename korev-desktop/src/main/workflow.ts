@@ -16,7 +16,7 @@ import {
   type WorkflowState,
   type Workspace,
 } from '../shared/model';
-import { missionTeam } from '../shared/missions';
+import { missionPause, missionTeam } from '../shared/missions';
 import {
   allSteps,
   loopSteps,
@@ -33,6 +33,7 @@ import {
 import type { ChecksResult, CheckRuns, FailedCheck } from './check-runs';
 import type { TurnOutcome } from './chats';
 import type { Context } from './context';
+import { PAUSED_MESSAGE } from './mission-pause';
 import {
   blockingFindingCount,
   createDraftPrPrompt,
@@ -125,6 +126,8 @@ export interface Workflow {
   createPr(workspaceId: string, sessionId: string): Promise<Result | null>;
   checkBeforeMerge(workspaceId: string, pr: PrHead): Promise<string | null>;
   interruptAll(): void;
+  holdChecks(workspaceId: string): void;
+  continueChecks(workspaceId: string): void;
   markSeen(workspaceIds: string[]): void;
 }
 
@@ -177,8 +180,15 @@ function whyNotMerged(result: ChecksResult): string | null {
 }
 
 export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
+  const mergeChecks = new Set<string>();
+  const latestChecks = new Map<string, symbol>();
+
   function teamOf(workspace: Workspace) {
     return missionTeam(ctx.store.state, workspace.id);
+  }
+
+  function pauseOf(workspace: Workspace) {
+    return missionPause(ctx.store.state, workspace.id);
   }
 
   function stepsOf(workspace: Workspace, config: RepoConfig): TeamSteps | null {
@@ -524,12 +534,18 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     workflow.stage = 'checking';
     log(workspace, from, 'checks started');
     save();
+    if (pauseOf(workspace)) return;
+    const checks = Symbol(workspace.id);
+    latestChecks.set(workspace.id, checks);
+    const isCurrent = () =>
+      latestChecks.get(workspace.id) === checks &&
+      unchanged(workspace, 'checking', round);
     const result = await host.checks.run(workspace, steps.checks);
     const needsProof =
       result.kind === 'passed' && (await isTeamBugFix(workspace));
-    if (!unchanged(workspace, 'checking', round)) return;
+    if (!isCurrent()) return;
     if (needsProof) await host.checks.runWithoutFix(workspace, steps.checks);
-    if (!unchanged(workspace, 'checking', round)) return;
+    if (!isCurrent()) return;
     return checksEnded(workspace, config, steps, result);
   }
 
@@ -783,6 +799,7 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
   }
 
   function whyBusy(workspace: Workspace): string | null {
+    if (pauseOf(workspace)) return PAUSED_MESSAGE;
     if (anyChatRuns(workspace)) return AGENT_WORKS;
     const { stage = 'idle' } = workspace.workflow ?? {};
     return stage === 'idle' ? null : 'Korev is still checking this change';
@@ -855,7 +872,8 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     if (!workflow) return;
     if (workspace.unattended && outcome.limitResetsAt && !outcome.stopped)
       return scheduleResume(workspace, session.id, outcome.limitResetsAt);
-    if (task && workflow.stage === 'idle')
+    const isPaused = pauseOf(workspace)?.stopped.includes(session.id);
+    if (task && workflow.stage === 'idle' && !isPaused)
       return ctx.background(
         taskTurnEnded(workspace, task, session.id, outcome),
       );
@@ -863,6 +881,10 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const isTeamChat = teamOf(workspace) !== null && !isReviewer;
     if (isTeamChat && !isLoopChat(workspace, session.id))
       noteUnchecked(workspace, session.id, outcome);
+    if (isPaused) {
+      if (!isReviewer) workflow.unchecked = true;
+      return;
+    }
     const isBuilder = session.id === builderOf(workspace);
     if (workflow.stage === 'reviewing' && isReviewer)
       ctx.background(reviewEnded(workspace, outcome));
@@ -901,7 +923,8 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       const hasTeam = teamOf(workspace) !== null;
       if (!workflow) return;
       if (hasTeam) workflow.armed = false;
-      const isStoppable = workflow.stage === 'checking' || hasTeam;
+      const isStoppable =
+        workflow.stage === 'checking' || hasTeam || pauseOf(workspace) !== null;
       if (workflow.stage !== 'idle' && isStoppable)
         stop(workspace, WORKSPACE_STOPPED);
     },
@@ -977,7 +1000,9 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       const workflow = (workspace.workflow ??= idleWorkflow());
       workflow.stage = 'checking';
       save();
+      mergeChecks.add(workspaceId);
       const result = await host.checks.run(workspace, checks);
+      mergeChecks.delete(workspaceId);
       if (result.kind !== 'cancelled') workflow.stage = 'idle';
       save();
       ctx.background(checkTask(workspace));
@@ -989,12 +1014,28 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
           if (run.state === 'running') run.state = 'cancelled';
         const workflow = workspace.workflow;
         if (!workflow || workflow.stage === 'idle') continue;
+        if (pauseOf(workspace)) continue;
         workflow.stage = 'idle';
         workflow.opens = undefined;
         workflow.unchecked = teamOf(workspace) !== null;
         workflow.reason = { code: 'interrupted' };
         ctx.runtime(workspace.id).unread = true;
       }
+    },
+    holdChecks(workspaceId) {
+      const { workflow } = ctx.workspace(workspaceId);
+      if (workflow?.stage !== 'checking') return;
+      if (mergeChecks.has(workspaceId)) workflow.stage = 'idle';
+      latestChecks.delete(workspaceId);
+      host.checks.cancel(workspaceId);
+    },
+    continueChecks(workspaceId) {
+      const workspace = ctx.workspace(workspaceId);
+      if (workspace.workflow?.stage !== 'checking')
+        return ctx.background(checkTask(workspace));
+      ctx.background(
+        host.config(workspace).then((config) => handOff(workspace, config)),
+      );
     },
     markSeen(workspaceIds) {
       const seen = ctx.store.state.workspaces.filter(

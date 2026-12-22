@@ -62,6 +62,7 @@ case "$message" in
     case "$message" in
       *orchestrate-checked*) spec="korev-draft-task: write a note" ;;
       *orchestrate-quiet*) spec="write notes and stop" ;;
+      *orchestrate-held*) spec="long-command" ;;
       *) spec="korev-worker-task: write notes" ;;
     esac
     korev run create --objective "Write notes"

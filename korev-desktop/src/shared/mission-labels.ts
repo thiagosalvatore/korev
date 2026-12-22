@@ -14,6 +14,7 @@ export const MISSION_GROUPS: { label: string; status: MissionStatus }[] = [
   { label: 'Working', status: 'working' },
   { label: 'In review', status: 'in-review' },
   { label: 'Waiting to start', status: 'waiting' },
+  { label: 'Paused', status: 'paused' },
   { label: 'Open', status: 'idle' },
   { label: 'Merged', status: 'merged' },
 ];
@@ -60,6 +61,7 @@ const STATUS_LINES: Record<MissionStatus, string> = {
   'ready-to-merge': 'Ready to merge',
   answered: 'New answer',
   working: 'Working',
+  paused: 'Paused',
   'in-review': 'Waits for a review',
   waiting: 'Waits for a free slot',
   idle: 'Nothing is running',

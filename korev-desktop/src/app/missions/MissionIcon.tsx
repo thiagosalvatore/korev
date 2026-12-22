@@ -6,6 +6,7 @@ const ICONS: Record<MissionStatus, { name: IconName; tone: string }> = {
   'ready-to-merge': { name: 'circle-check', tone: 'text-success-text' },
   answered: { name: 'message-square', tone: 'text-accent-text' },
   working: { name: LOADING_ICON, tone: 'text-fg-3' },
+  paused: { name: 'circle-pause', tone: 'text-fg-3' },
   'in-review': { name: 'eye', tone: 'text-fg-3' },
   waiting: { name: 'clock', tone: 'text-fg-3' },
   idle: { name: 'circle', tone: 'text-fg-4' },

@@ -627,8 +627,18 @@ export interface Workspace {
   costIsPartial?: boolean;
   checkRuns?: CheckRun[];
   merge?: MissionMerge;
+  pause?: MissionPause;
   sessions: ChatSession[];
   prs: TrackedPr[];
+}
+
+export type PauseReason = 'you' | 'cost-limit';
+
+export interface MissionPause {
+  by: PauseReason;
+  at: string;
+  stopped: string[];
+  waiting: string[];
 }
 
 export type CheckRunState =

@@ -145,7 +145,8 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
       return `${name} now goes into ${pr.baseRefName}, not into ${base}.`;
     if (!MERGE_STEPS.has(nextPrStep(pr))) return notReady(pr);
     const workspace = workspaceOf(confirmed);
-    if (host.isBusy(workspace)) return `${name} is being changed by its agent.`;
+    if (host.isBusy(workspace))
+      return `${name} is not finished: its agent is paused or still works.`;
     if (await host.hasUnpushedCommits(workspace, pr))
       return `${name} does not have the last commits of its agent. Ask the agent to push them.`;
     return null;

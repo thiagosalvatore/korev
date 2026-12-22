@@ -9,6 +9,7 @@ import {
   type Automation,
   type ChatItem,
   type ChatSession,
+  type MissionPause,
   type OrchestrationRun,
   type Repo,
   type RepoFolder,
@@ -19,6 +20,7 @@ import {
 } from '../shared/model';
 import type { ExplainerContent, MissionPart } from '../shared/explainer';
 import type { TeamSync } from '../shared/team-sync';
+import { missionPause } from '../shared/missions';
 import { ALL_DAYS } from '../shared/schedule';
 import type { ApprovedCommands } from './command-approval';
 import type { FileSystem } from './file-system';
@@ -72,6 +74,14 @@ function withSchedule({
       days: ALL_DAYS,
       window: null,
     },
+  };
+}
+
+function pauseAfterRestart(pause: MissionPause): MissionPause {
+  return {
+    ...pause,
+    stopped: [...pause.stopped, ...pause.waiting],
+    waiting: [],
   };
 }
 
@@ -150,6 +160,11 @@ function sanitize(raw: unknown, home: string): PersistedState {
     ...settings.defaultEffort,
   };
   const repos = Array.isArray(value.repos) ? value.repos : [];
+  const isPaused = (run: OrchestrationRun) =>
+    missionPause(
+      { workspaces: value.workspaces ?? [], runs: value.runs ?? [] },
+      run.coordinatorWorkspaceId,
+    ) !== null;
   return {
     repos: repos.map((repo) => ({
       ...repo,
@@ -165,6 +180,7 @@ function sanitize(raw: unknown, home: string): PersistedState {
     workspaces: (Array.isArray(value.workspaces) ? value.workspaces : []).map(
       (workspace) => ({
         ...workspace,
+        pause: workspace.pause && pauseAfterRestart(workspace.pause),
         archiveSnapshot: workspace.archiveSnapshot ?? null,
         restoredAt: workspace.restoredAt ?? null,
         label: workspace.label ?? null,
@@ -202,8 +218,8 @@ function sanitize(raw: unknown, home: string): PersistedState {
             : undefined,
       }),
     ),
-    runs: (Array.isArray(value.runs) ? value.runs : []).map(
-      interruptedAfterRestart,
+    runs: (Array.isArray(value.runs) ? value.runs : []).map((run) =>
+      isPaused(run) ? run : interruptedAfterRestart(run),
     ),
     automations: (Array.isArray(value.automations)
       ? value.automations
