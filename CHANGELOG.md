@@ -4,6 +4,29 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-22
+
+Korev now asks before it runs a command that a repository added or changed, and it keeps the branch of an archived workspace until its work is merged.
+
+### New
+
+- **Korev asks before a repository runs commands.** When a file in a repository, such as `.korev/settings.toml`, adds or changes a setup, run, archive or check command or an environment variable, Korev shows it to you and waits. Choose **Allow and run**, **Don't run** or **Decide later**. Korev asks again only when something changes. Commands that your repositories have when you update are allowed, and commands that you type in Korev never ask.
+
+### Fixed
+
+- **Delete branch on archive** now deletes a branch only when its work is merged and the workspace has no uncommitted changes. Otherwise Korev keeps the branch and tells you why. Before, it could delete work that nobody had merged.
+- When a pull request goes into a merge queue, Korev no longer says that it is merged.
+- Korev no longer merges a pull request into the branch of another pull request when GitHub does not show the two as a stack. It asks you to merge the lower one first.
+- When a workspace or a question cannot start because of an error, Korev shows the error and gives your text back. Before, the text was lost.
+- Korev saves the last messages of every chat before it quits.
+- The Changes tab shows new changes at once. Before, it could say "No changes yet" for up to four seconds.
+- A comment on a removed line of a pull request now shows at that line in the Changes tab.
+- Files with letters such as "ç" in their name now show the correct name in the Changes tab and in explanations.
+- When an explanation cannot update, Korev no longer shows the old text next to the new changes.
+- Links are easier to read with a light accent color, such as yellow, in light mode.
+- Escape in an open menu in Settings closes only the menu. Before, it also closed Settings.
+- Enter in the command palette no longer adds a line break to the message box of the page that it opens.
+
 ## [0.53.1] - 2026-12-18
 
 Lane coordinators now archive themselves, and a failed setup script no longer marks the workspace as needing you.
