@@ -138,6 +138,7 @@ export interface UiState {
   archivingMission: boolean;
   sideBySide: (string | null)[];
   unfoldedGroups: MissionStatus[];
+  addedRepoIds: string[];
   pageBeforeSettings: MissionRoute;
   page: Page;
   workspaceId: string | null;
@@ -184,6 +185,7 @@ const INITIAL: UiState = {
   archivingMission: false,
   sideBySide: [],
   unfoldedGroups: [],
+  addedRepoIds: [],
   pageBeforeSettings: { kind: 'home' },
   page: { kind: 'workspace' },
   workspaceId: null,
