@@ -2,6 +2,7 @@ import {
   _electron as electron,
   expect,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from '@playwright/test';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -217,6 +218,13 @@ export async function openNewUi(window: Page) {
   const search = window.getByRole('textbox', { name: 'Search', exact: true });
   await search.fill('Try the new Korev');
   await search.press('Enter');
+}
+
+export function missionRows(window: Page): Locator {
+  return window
+    .getByRole('navigation', { name: 'Missions' })
+    .getByRole('button')
+    .and(window.locator(':not([aria-label="Mission actions"])'));
 }
 
 // Quitting keeps Korev alive in the background while an agent works.

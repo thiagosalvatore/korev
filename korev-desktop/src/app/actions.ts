@@ -480,8 +480,9 @@ export async function archiveMission(mission: Mission) {
 }
 
 export function requestArchiveMission(mission: Mission) {
+  if (mission.ask) return void archiveQuestion(mission.ask);
   if (mission.status === 'merged') return void archiveMission(mission);
-  setUi({ archivingMission: true });
+  setUi({ archivingMission: mission.id });
 }
 
 export async function reopenMission(mission: Mission) {

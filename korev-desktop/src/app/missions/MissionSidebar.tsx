@@ -6,7 +6,8 @@ import { DRAG_REGION, NO_DRAG } from '../layout';
 import { setUi, useUi, type MissionRoute } from '../ui-store';
 import { missionLine } from '../../shared/mission-labels';
 import { MissionIcon } from './MissionIcon';
-import { MissionRepos } from './MissionRepos';
+import { MissionRowMenu } from './MissionMenu';
+import { MissionRepos, missionRepoNames } from './MissionRepos';
 import { openMission, openMissionPage } from './navigation';
 import { isOnPage, sidebarGroups, type SidebarGroup } from './sidebar-groups';
 import { UsageMenu } from './UsageMenu';
@@ -66,25 +67,32 @@ function NavRow({
 function MissionRow({ mission, repos }: { mission: Mission; repos: Repo[] }) {
   const current = useUi(({ missionPage }) => isOnPage(mission, missionPage));
   return (
-    <button
-      type="button"
-      aria-current={current ? 'page' : undefined}
-      className={cn(ROW, 'gap-2.5 py-1.5')}
-      onClick={() => openMission(mission.id)}
-    >
-      <MissionIcon mission={mission} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-fg-1">
-          {mission.title}
+    <div className="group relative">
+      <button
+        type="button"
+        title={missionRepoNames(mission, repos)}
+        aria-current={current ? 'page' : undefined}
+        className={cn(ROW, 'gap-2.5 py-1.5 group-hover:bg-hover')}
+        onClick={() => openMission(mission.id)}
+      >
+        <MissionIcon mission={mission} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-fg-1">
+            {mission.title}
+          </span>
+          <span className="block truncate text-xs text-fg-3">
+            {missionLine(mission)}
+          </span>
         </span>
-        <span className="block truncate text-xs text-fg-3">
-          {missionLine(mission)}
+        <span className="self-center">
+          <MissionRepos mission={mission} repos={repos} />
         </span>
-      </span>
-      <span className="self-center">
-        <MissionRepos mission={mission} repos={repos} />
-      </span>
-    </button>
+      </button>
+      <MissionRowMenu
+        mission={mission}
+        className="absolute inset-y-0 right-1.5 flex items-center opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 has-[[role=menu]]:opacity-100"
+      />
+    </div>
   );
 }
 

@@ -8,8 +8,10 @@ import { NowPlaying } from '../explainer/NowPlaying';
 import { useFocusNowAndOnReturn } from '../hooks';
 import { useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
+import { ArchiveMissionDialog } from './ArchiveMissionDialog';
 import { HomePage } from './HomePage';
 import { MissionGone, MissionPage, QuestionPage } from './MissionPage';
+import { OpenRenameDialog } from './MissionMenu';
 import { MissionSidebar } from './MissionSidebar';
 import { missionPaletteItems } from './palette';
 import { PullRequestsPage } from './PullRequestsPage';
@@ -149,6 +151,8 @@ export function MissionsApp({ state }: { state: AppState }) {
         filesWorkspaceId={filesWorkspaceId}
       />
       <OpenMergeDialog state={state} missions={open} />
+      <ArchiveMissionDialog state={state} missions={open} />
+      <OpenRenameDialog missions={all} />
     </div>
   );
 }

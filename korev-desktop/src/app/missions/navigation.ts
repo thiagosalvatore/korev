@@ -16,7 +16,8 @@ export function openMissionPage(missionPage: MissionRoute) {
   setUi((ui) => ({
     missionPage,
     missionPane: null,
-    archivingMission: false,
+    archivingMission: null,
+    renamingMission: null,
     pageBeforeSettings:
       missionPage.kind === 'settings' && ui.missionPage.kind !== 'settings'
         ? ui.missionPage

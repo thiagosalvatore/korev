@@ -12,6 +12,8 @@ How the Korev desktop app looks and behaves. The tokens live in
 - `frame` is the area around the page. `accent-fill` with `fg-on-fill` is the main button.
   `running` is work in progress, and is the same blue in every theme.
 - Cards are filled (`surface`) with no outline. Only a mission that needs you has one.
+- A mission row in the sidebar shows a ⋯ button under the pointer or with keyboard focus, with
+  Rename and Archive. A question has only Archive. A queued mission has no menu.
 - `missions()` in `src/shared/missions.ts` is the only place that decides the status of a
   mission. Do not work out a status in a component.
 

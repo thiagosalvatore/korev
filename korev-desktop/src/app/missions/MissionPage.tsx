@@ -24,7 +24,6 @@ import { ChatView } from '../chat/ChatView';
 import { ShareChatButton } from '../chat/exportConversation';
 import { NO_DRAG } from '../layout';
 import { useUi, type MissionRoute } from '../ui-store';
-import { ArchiveMissionDialog } from './ArchiveMissionDialog';
 import { ChatAndWork } from './ChatAndWork';
 import { FolderMenu } from './FolderMenu';
 import { MissionChat } from './MissionChat';
@@ -240,9 +239,6 @@ function StartedMission({
         }
         workFirst={focused !== null || hasOpenPlan(lead)}
       />
-      {archived ? null : (
-        <ArchiveMissionDialog state={state} mission={mission} />
-      )}
     </Page>
   );
 }

@@ -8,6 +8,7 @@ import {
   closeApp,
   createRepo,
   launch,
+  missionRows,
   openNewUi,
   snap,
   stopUnattendedRuns,
@@ -63,7 +64,6 @@ test('starts, asks and queues work from Home', async () => {
     await window.getByRole('button', { name: 'Open project' }).click();
     await openNewUi(window);
     const message = window.getByRole('textbox', { name: 'Message' });
-    const missions = window.getByRole('navigation', { name: 'Missions' });
     const goHome = () =>
       window.getByRole('button', { name: 'Home', exact: true }).click();
 
@@ -71,7 +71,7 @@ test('starts, asks and queues work from Home', async () => {
     await snapEverySize(window, '50-home-empty');
     await message.fill('Add a note');
     await message.press('Enter');
-    await expect(missions.getByRole('button')).toHaveCount(1);
+    await expect(missionRows(window)).toHaveCount(1);
     await expect
       .poll(async () => (await appState(window)).workspaces.length)
       .toBe(1);
@@ -82,7 +82,7 @@ test('starts, asks and queues work from Home', async () => {
     await window.getByRole('tab', { name: 'Ask' }).click();
     await expect(message).toHaveValue('Where is the README?');
     await message.press('Enter');
-    await expect(missions.getByRole('button')).toHaveCount(2);
+    await expect(missionRows(window)).toHaveCount(2);
     await waitForAgentsToFinish(window);
 
     await goHome();
@@ -130,7 +130,7 @@ test('answers from Home, and shows what runs and what is new', async () => {
       await window.getByRole('tab', { name: mode }).click();
       await message.fill(prompt);
       await message.press('Enter');
-      await expect(missions.getByRole('button')).toHaveCount(index + 1);
+      await expect(missionRows(window)).toHaveCount(index + 1);
       await window.getByRole('button', { name: 'Home', exact: true }).click();
       await expect(needsYou.getByRole('article')).toHaveCount(index + 1);
     }
@@ -176,7 +176,7 @@ test('shows every mission on a board and in a list', async () => {
       await window.getByRole('tab', { name: mode }).click();
       await message.fill(prompt);
       await message.press('Enter');
-      await expect(missions.getByRole('button')).toHaveCount(index + 1);
+      await expect(missionRows(window)).toHaveCount(index + 1);
       await window.getByRole('button', { name: 'Home', exact: true }).click();
     }
     await expect
@@ -254,9 +254,9 @@ test('moves a mission to a folder, and finds chats, pages and links in Home', as
     await message.fill('Where is the README?');
     await message.press('Enter');
     await waitForAgentsToFinish(window);
-    await expect(missions.getByRole('button')).toHaveCount(7);
+    await expect(missionRows(window)).toHaveCount(7);
     await missions.getByRole('button', { name: 'Show 2 more' }).click();
-    await expect(missions.getByRole('button')).toHaveCount(9);
+    await expect(missionRows(window)).toHaveCount(9);
     await missions.getByRole('button', { name: 'Show fewer' }).click();
 
     await window.getByRole('button', { name: 'Move to a folder' }).click();

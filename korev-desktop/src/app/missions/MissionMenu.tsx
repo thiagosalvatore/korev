@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Dialog, IconButton, Input } from '../../design-system';
-import type { Mission } from '../../shared/missions';
+import { findMission, type Mission } from '../../shared/missions';
 import {
   keepsPrReady,
   type AppState,
@@ -20,7 +20,7 @@ import { NO_DRAG } from '../layout';
 import { useWorkspaceConfig } from '../TerminalPanel';
 import { Menu, type MenuItem } from '../ui/Menu';
 import { toast } from '../ui/toast';
-import type { MissionRoute } from '../ui-store';
+import { setUi, useUi, type MissionRoute } from '../ui-store';
 import { workspaceOnScreen } from './shown-workspace';
 
 const MENU_WIDTH = 250;
@@ -69,6 +69,24 @@ function shareItem(state: AppState, shown: Workspace): MenuItem {
         branch: shown.branch,
       });
     },
+  };
+}
+
+function renameItem(mission: Mission): MenuItem {
+  return {
+    id: 'rename',
+    label: 'Rename',
+    icon: 'pencil',
+    onSelect: () => setUi({ renamingMission: mission.id }),
+  };
+}
+
+function archiveItem(mission: Mission): MenuItem {
+  return {
+    id: 'archive',
+    label: 'Archive',
+    icon: 'archive',
+    onSelect: () => requestArchiveMission(mission),
   };
 }
 
@@ -180,6 +198,15 @@ function RenameDialog({
   );
 }
 
+const closeRenameDialog = () => setUi({ renamingMission: null });
+
+export function OpenRenameDialog({ missions }: { missions: Mission[] }) {
+  const missionId = useUi((ui) => ui.renamingMission);
+  const mission = missionId ? findMission(missions, missionId) : undefined;
+  if (!mission) return null;
+  return <RenameDialog mission={mission} onClose={closeRenameDialog} />;
+}
+
 export function MissionMenu({
   state,
   mission,
@@ -194,7 +221,6 @@ export function MissionMenu({
   const [shownId, setShownId] = useState(lead.id);
   const shown =
     mission.workspaces.find((workspace) => workspace.id === shownId) ?? lead;
-  const [renaming, setRenaming] = useState(false);
   const config = useWorkspaceConfig(shown);
   const open = mission.workspaces.filter((workspace) => !workspace.archivedAt);
   const stillArchived = mission.workspaces.some(
@@ -210,12 +236,7 @@ export function MissionMenu({
       icon: 'smartphone',
       onSelect: () => openSettings('remote'),
     },
-    {
-      id: 'rename',
-      label: 'Rename',
-      icon: 'pencil',
-      onSelect: () => setRenaming(true),
-    },
+    renameItem(mission),
     ...switchItems(state, open, Boolean(config?.archiveOnMerge)),
     ...(shown.archivedAt
       ? []
@@ -238,17 +259,7 @@ export function MissionMenu({
           },
         ]
       : []),
-    ...(open.length
-      ? [
-          {
-            id: 'archive',
-            label: 'Archive',
-            icon: 'archive' as const,
-            hint: '⌘⇧A',
-            onSelect: () => requestArchiveMission(mission),
-          },
-        ]
-      : []),
+    ...(open.length ? [{ ...archiveItem(mission), hint: '⌘⇧A' }] : []),
   ];
   return (
     <div className={NO_DRAG}>
@@ -269,9 +280,38 @@ export function MissionMenu({
           />
         )}
       />
-      {renaming ? (
-        <RenameDialog mission={mission} onClose={() => setRenaming(false)} />
-      ) : null}
     </div>
+  );
+}
+
+export function MissionRowMenu({
+  mission,
+  className,
+}: {
+  mission: Mission;
+  className?: string;
+}) {
+  const isQueued = !mission.ask && !mission.workspaces.length;
+  if (isQueued) return null;
+  return (
+    <span className={className}>
+      <Menu
+        label={`${mission.title} actions`}
+        align="right"
+        items={[
+          ...(mission.ask ? [] : [renameItem(mission)]),
+          archiveItem(mission),
+        ]}
+        trigger={({ toggle }) => (
+          <IconButton
+            icon="ellipsis"
+            label="Mission actions"
+            size="sm"
+            className="bg-raised"
+            onClick={toggle}
+          />
+        )}
+      />
+    </span>
   );
 }
