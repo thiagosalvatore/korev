@@ -589,9 +589,12 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     chats.stopWorkspace(workspace);
   }
 
-  async function archive(workspaceId: string) {
+  async function archive(
+    workspaceId: string,
+    stopWork: (workspace: Workspace) => void = stopWorkspace,
+  ) {
     await spotlight.disableForWorkspace(workspaceId);
-    const archived = await archiveWorkspace(ctx, workspaceId, stopWorkspace);
+    const archived = await archiveWorkspace(ctx, workspaceId, stopWork);
     if (!archived.ok) return archived;
     await orchestration.workspaceArchived(workspaceId);
     await archiveFinishedCoordinator(ctx.workspace(workspaceId));
@@ -612,6 +615,63 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       .then((script) => (script.ok ? archiveLater() : undefined));
     ctx.background(answered.catch(() => undefined));
     return true;
+  }
+
+  function stopMissionWork(workspace: Workspace) {
+    orchestration.interruptTasks([workspace.id]);
+    stopWorkspace(workspace);
+  }
+
+  function coordinates({ id }: Workspace): boolean {
+    return ctx.store.state.runs.some(
+      (run) => run.coordinatorWorkspaceId === id,
+    );
+  }
+
+  function worksForRun({ id }: Workspace): boolean {
+    return ctx.store.state.runs.some((run) =>
+      run.tasks.some((task) => task.workspaceId === id),
+    );
+  }
+
+  async function archiveMission(workspaceIds: string[]): Promise<Result> {
+    const open = workspaceIds
+      .map((id) => ctx.workspace(id))
+      .filter((workspace) => !workspace.archivedAt);
+    const coordinatorsLast = open
+      .toReversed()
+      .sort((a, b) => Number(coordinates(a)) - Number(coordinates(b)));
+    let result: Result = ok(undefined);
+    for (const { id } of coordinatorsLast) {
+      result = await archive(id, stopMissionWork);
+      if (!result.ok) break;
+    }
+    for (const workspace of open)
+      if (workspace.archivedAt) workspace.archivedWithMission = true;
+    saveAndEmit();
+    return result;
+  }
+
+  function archivedTogether(workspaceIds: string[]): Workspace[] {
+    const archived = workspaceIds
+      .map((id) => ctx.workspace(id))
+      .filter((workspace) => workspace.archivedAt);
+    const marked = archived.filter(
+      (workspace) => workspace.archivedWithMission,
+    );
+    if (marked.length) return marked;
+    const leads = archived.filter((workspace) => !worksForRun(workspace));
+    return leads.length ? leads : archived;
+  }
+
+  async function restoreMission(workspaceIds: string[]): Promise<Result> {
+    const problems: string[] = [];
+    for (const { id } of archivedTogether(workspaceIds)) {
+      const restored = await restoreWorkspace(ctx, id);
+      if (!restored.ok) problems.push(restored.message);
+    }
+    if (problems.length) return { ok: false, message: problems.join('\n') };
+    return ok(undefined);
   }
 
   async function archiveFinishedCoordinator(lane: Workspace) {
@@ -2075,6 +2135,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return sent.ok ? ok(session.id) : sent;
     },
     archiveWorkspace: (workspaceId) => archive(workspaceId),
+    archiveMission,
+    restoreMission,
     retryWorkspace: async (workspaceId) => retryCreation(ctx, workspaceId),
     resumeRun: (runId) => orchestration.resumeRun(runId),
     resumeTask: (runId, taskId) => orchestration.resumeTask(runId, taskId),

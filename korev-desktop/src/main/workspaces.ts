@@ -1558,6 +1558,7 @@ export async function restoreWorkspace(
   workspace.archivedAt = null;
   workspace.restoredAt = ctx.deps.now().toISOString();
   workspace.archiveSnapshot = null;
+  delete workspace.archivedWithMission;
   workspace.port = allocatePort(activeWorkspaces(ctx).map((ws) => ws.port));
   ctx.store.save();
   ctx.emitState();

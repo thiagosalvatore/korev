@@ -4359,6 +4359,60 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toBeNull();
   });
 
+  it('archives a whole mission and reopens what was archived with it', async () => {
+    const { coordinator, lanes } = await coordinateTwoLanes();
+    const [released, lane] = lanes;
+    await korev.api.archiveWorkspace(released.id);
+    const all = [coordinator.id, released.id, lane.id];
+    const archived = async () =>
+      (await korev.api.getState()).workspaces
+        .filter((ws) => all.includes(ws.id) && ws.archivedAt)
+        .map((ws) => ws.id);
+
+    expect(await korev.api.archiveMission(all)).toMatchObject({ ok: true });
+    expect(await archived()).toHaveLength(3);
+
+    expect(await korev.api.restoreMission(all)).toMatchObject({ ok: true });
+    expect(await archived()).toEqual([released.id]);
+  });
+
+  it('reopens a mission whose workspaces were archived one at a time', async () => {
+    const { coordinator, lanes } = await coordinateTwoLanes();
+    const all = [coordinator.id, ...lanes.map((lane) => lane.id)];
+    for (const id of all) await korev.api.archiveWorkspace(id);
+
+    expect(await korev.api.restoreMission(all)).toMatchObject({ ok: true });
+
+    const { workspaces } = await korev.api.getState();
+    expect(workspaces.filter((ws) => ws.archivedAt)).toEqual([]);
+  });
+
+  it('reopens a whole mission after its archive failed halfway', async () => {
+    const { coordinator, lanes } = await coordinateTwoLanes();
+    const [first, blocked] = lanes;
+    const nested = path.join(blocked.path, 'nested');
+    execFileSync('git', ['worktree', 'add', '-b', 'nested', nested], {
+      cwd: blocked.path,
+    });
+    const unsaved = path.join(nested, 'unsaved.txt');
+    await writeFile(unsaved, 'work');
+    const all = [coordinator.id, first.id, blocked.id];
+    const archived = async () =>
+      (await korev.api.getState()).workspaces
+        .filter((ws) => ws.archivedAt)
+        .map((ws) => ws.id);
+
+    expect(await korev.api.archiveMission(all)).toMatchObject({ ok: false });
+    expect(await archived()).not.toContain(blocked.id);
+
+    await rm(unsaved);
+    expect(await korev.api.archiveMission(all)).toMatchObject({ ok: true });
+    expect(await archived()).toHaveLength(3);
+
+    expect(await korev.api.restoreMission(all)).toMatchObject({ ok: true });
+    expect(await archived()).toEqual([]);
+  });
+
   it('reviews the build of an approved plan in an Agent review chat', async () => {
     await mkdir(path.join(repoPath, '.korev'));
     await writeFile(

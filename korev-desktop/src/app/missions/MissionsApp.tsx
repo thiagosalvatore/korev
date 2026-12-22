@@ -9,7 +9,7 @@ import { setUi, useUi } from '../ui-store';
 import { AllMissionsPage } from './AllMissionsPage';
 import { HomePage } from './HomePage';
 import { missionLine } from '../../shared/mission-labels';
-import { MissionGone, MissionPage } from './MissionPage';
+import { MissionGone, MissionPage, QuestionPage } from './MissionPage';
 import { MissionSidebar } from './MissionSidebar';
 import { openMission } from './navigation';
 import { PullRequestsPage } from './PullRequestsPage';
@@ -17,6 +17,7 @@ import { PullRequestPage } from './review/PullRequestPage';
 import { ReviewPage } from './review/ReviewPage';
 import { ScheduledPage } from './ScheduledPage';
 import { SettingsPage } from './SettingsPage';
+import { workspaceOnScreen } from './shown-workspace';
 
 const LEAVE_NEW_UI: PaletteItem = {
   id: 'old-ui',
@@ -46,6 +47,8 @@ function CurrentPage({ state, all }: { state: AppState; all: Mission[] }) {
     case 'home':
       return <HomePage state={state} missions={all} start={page} />;
     case 'mission': {
+      const ask = state.askChats.find((entry) => entry.id === page.id);
+      if (ask) return <QuestionPage key={ask.id} state={state} ask={ask} />;
       const mission = findMission(all, page.id);
       if (!mission) return <MissionGone />;
       return (
@@ -53,7 +56,7 @@ function CurrentPage({ state, all }: { state: AppState; all: Mission[] }) {
           key={mission.id}
           state={state}
           mission={mission}
-          shownWorkspaceId={page.id}
+          route={page}
         />
       );
     }
@@ -94,17 +97,25 @@ function openWorkspaceIds(mission: Mission | undefined, shownId: string) {
   ];
 }
 
-function useFocusOnOpenMission(all: Mission[]) {
+function useFocusOnOpenMission(state: AppState, all: Mission[]) {
   const page = useUi((ui) => ui.missionPage);
   const shownId = page.kind === 'mission' ? page.id : '';
   const mission = findMission(all, shownId);
   const workspaceIds = openWorkspaceIds(mission, shownId).join(',');
-  const askChatId = mission?.ask?.id ?? null;
+  const askChatId =
+    state.askChats.find((ask) => ask.id === shownId)?.id ?? null;
   useFocusNowAndOnReturn(
     () => void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []),
     [page, workspaceIds],
   );
   useFocusNowAndOnReturn(() => void api.focusAsk(askChatId), [page, askChatId]);
+}
+
+function useFilesWorkspaceId(state: AppState): string | null {
+  const route = useUi((ui) => ui.missionPage);
+  const picksFile = useUi((ui) => ui.palette === 'files');
+  const workspace = picksFile ? workspaceOnScreen(state, route) : null;
+  return workspace && !workspace.archivedAt ? workspace.id : null;
 }
 
 export function MissionsApp({ state }: { state: AppState }) {
@@ -117,7 +128,8 @@ export function MissionsApp({ state }: { state: AppState }) {
     [all],
   );
   const items = useMemo(() => paletteItems(open), [open]);
-  useFocusOnOpenMission(all);
+  const filesWorkspaceId = useFilesWorkspaceId(state);
+  useFocusOnOpenMission(state, all);
   return (
     <div className="flex h-screen overflow-hidden bg-frame text-fg-1">
       {sidebar ? <MissionSidebar missions={open} repos={state.repos} /> : null}
@@ -129,7 +141,11 @@ export function MissionsApp({ state }: { state: AppState }) {
       >
         <CurrentPage state={state} all={all} />
       </main>
-      <CommandPalette state={state} missionItems={items} />
+      <CommandPalette
+        state={state}
+        missionItems={items}
+        filesWorkspaceId={filesWorkspaceId}
+      />
     </div>
   );
 }
