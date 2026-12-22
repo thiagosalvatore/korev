@@ -32,7 +32,12 @@ const SETTINGS = {
   page: { kind: 'settings', section: 'general' },
 } as const;
 
-function NavRow({ label, icon, page }: (typeof ENTRIES)[number]) {
+function NavRow({
+  label,
+  icon,
+  page,
+  count = 0,
+}: (typeof ENTRIES)[number] & { count?: number }) {
   const current = useUi((ui) => ui.missionPage.kind === page.kind);
   return (
     <button
@@ -45,7 +50,12 @@ function NavRow({ label, icon, page }: (typeof ENTRIES)[number]) {
       onClick={() => openMissionPage(page)}
     >
       <Icon name={icon} size={15} />
-      {label}
+      <span className="flex-1">{label}</span>
+      {count ? (
+        <span aria-hidden="true" className="text-xs text-warning-text">
+          {count}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -86,6 +96,9 @@ export function MissionSidebar({
   missions: Mission[];
   repos: Repo[];
 }) {
+  const needsYou = missions.filter(
+    ({ status }) => status === 'needs-you',
+  ).length;
   return (
     <aside className="flex w-sidebar flex-none flex-col bg-frame">
       <div
@@ -117,7 +130,11 @@ export function MissionSidebar({
           <Kbd>⌘K</Kbd>
         </button>
         {ENTRIES.map((entry) => (
-          <NavRow key={entry.label} {...entry} />
+          <NavRow
+            key={entry.label}
+            {...entry}
+            count={entry.page.kind === 'home' ? needsYou : 0}
+          />
         ))}
       </nav>
       <nav

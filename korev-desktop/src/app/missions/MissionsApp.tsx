@@ -51,7 +51,7 @@ function CurrentPage({
   const page = useUi((ui) => ui.missionPage);
   switch (page.kind) {
     case 'home':
-      return <HomePage state={state} missions={open} start={page} />;
+      return <HomePage state={state} missions={all} start={page} />;
     case 'mission': {
       const mission = findMission(all, page.id);
       if (!mission) return <MissionGone />;
@@ -99,18 +99,26 @@ function openWorkspaceIds(mission: Mission | undefined, shownId: string) {
   ];
 }
 
+function useFocusNowAndOnReturn(markSeen: () => void, deps: unknown[]) {
+  useEffect(() => {
+    markSeen();
+    window.addEventListener('focus', markSeen);
+    return () => window.removeEventListener('focus', markSeen);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
+
 function useFocusOnOpenMission(all: Mission[]) {
   const page = useUi((ui) => ui.missionPage);
   const shownId = page.kind === 'mission' ? page.id : '';
   const mission = findMission(all, shownId);
   const workspaceIds = openWorkspaceIds(mission, shownId).join(',');
   const askChatId = mission?.ask?.id ?? null;
-  useEffect(() => {
-    void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []);
-  }, [page, workspaceIds]);
-  useEffect(() => {
-    void api.focusAsk(askChatId);
-  }, [page, askChatId]);
+  useFocusNowAndOnReturn(
+    () => void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []),
+    [page, workspaceIds],
+  );
+  useFocusNowAndOnReturn(() => void api.focusAsk(askChatId), [page, askChatId]);
 }
 
 export function MissionsApp({ state }: { state: AppState }) {

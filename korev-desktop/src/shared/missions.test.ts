@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { missions, missionTeam } from './missions';
+import { finishedAt, missions, missionTeam } from './missions';
 import { defaultSettings } from './settings-registry';
 import { soloTeam } from './teams';
 import {
@@ -384,6 +384,20 @@ describe('mission status', () => {
 
   it('is archived when every workspace is archived', () => {
     expect(solo({}, { archivedAt: '2026-01-02' }).status).toBe('archived');
+  });
+
+  it('finishes when it is merged or archived, and not before', () => {
+    const merged = pullRequest({ state: 'MERGED', mergedAt: '2026-01-03' });
+    const finished = (extra: Partial<Workspace>, prs: PrStatus[]) => {
+      const state = appState({
+        workspaces: [workspace('a', extra)],
+        runtime: { a: runtime({ prs }) },
+      });
+      return finishedAt(state, only(state));
+    };
+    expect(finished({}, [])).toBeNull();
+    expect(finished({}, [merged])).toBe('2026-01-03');
+    expect(finished({ archivedAt: '2026-01-04' }, [merged])).toBe('2026-01-04');
   });
 
   const team = (

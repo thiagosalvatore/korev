@@ -5,6 +5,7 @@ import {
   render,
   renderHook,
   screen,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, Workspace } from '../../shared/model';
@@ -125,7 +126,7 @@ describe('MissionsApp', () => {
     expect(list.textContent).toMatch(/Needs you.*billing.*Working.*dark-mode/);
     expect(list.textContent).not.toContain('old');
 
-    fireEvent.click(screen.getByRole('button', { name: /billing/ }));
+    fireEvent.click(within(list).getByRole('button', { name: /billing/ }));
     expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'billing' });
     expect(screen.getByRole('heading', { name: 'billing' })).toBeTruthy();
   });

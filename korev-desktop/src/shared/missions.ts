@@ -420,7 +420,7 @@ function buildMission(state: MissionState, team: WorkspaceGroup): Mission {
   };
 }
 
-function isQuestion(ask: AskChat): boolean {
+export function isQuestion(ask: AskChat): boolean {
   return !(
     ask.korev ||
     ask.reviewOf ||
@@ -485,6 +485,26 @@ function queuedMission(task: UnattendedTask): Mission {
     worksAlone: true,
     team: task.team ?? null,
   };
+}
+
+export function finishedAt(
+  state: Pick<MissionState, 'runtime'>,
+  mission: Mission,
+): string | null {
+  if (mission.status !== 'merged' && mission.status !== 'archived') return null;
+  const times = [
+    mission.ask?.archivedAt,
+    ...mission.workspaces.flatMap((workspace) => [
+      workspace.archivedAt,
+      ...(state.runtime[workspace.id]?.prs ?? []).map((pr) => pr.mergedAt),
+    ]),
+  ];
+  return (
+    times
+      .filter((time) => typeof time === 'string')
+      .sort()
+      .at(-1) ?? null
+  );
 }
 
 export function findMission(all: Mission[], id: string): Mission | undefined {
