@@ -39,16 +39,22 @@ export async function archiveMission(
   return succeeded(archived);
 }
 
+export async function reopenQuestion(
+  api: KorevApi,
+  askChatId: string,
+): Promise<boolean> {
+  return succeeded(
+    await attempt('Korev could not reopen the question', () =>
+      api.restoreAskChat(askChatId),
+    ),
+  );
+}
+
 export async function reopen(
   api: KorevApi,
   { ask, workspaces }: HistoryEntry,
 ): Promise<boolean> {
-  if (ask)
-    return succeeded(
-      await attempt('Korev could not reopen the question', () =>
-        api.restoreAskChat(ask.id),
-      ),
-    );
+  if (ask) return reopenQuestion(api, ask.id);
   const reopened: boolean[] = [];
   for (const workspace of workspaces)
     reopened.push(

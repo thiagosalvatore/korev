@@ -19,6 +19,7 @@ import {
 export const KOREV_DIR = '.korev';
 export const TEAMS_DIR = path.join(KOREV_DIR, 'teams');
 const TEAM_EXTENSION = '.toml';
+const PERSONAL_PREFIX = 'personal:';
 const PROMPT_FILE = /^(\S+|\.korev\/.+)\.md$/;
 
 type TeamOwner = Pick<TeamEntry, 'source' | 'repoId'>;
@@ -35,10 +36,14 @@ interface TeamPlaces {
   settings: Settings;
 }
 
+export function isPersonalTeam(id: string): boolean {
+  return id.startsWith(PERSONAL_PREFIX);
+}
+
 export function teamId(owner: TeamOwner, fileName: string): string {
   return owner.source === 'repo'
     ? `repo:${owner.repoId}:${fileName}`
-    : `personal:${fileName}`;
+    : `${PERSONAL_PREFIX}${fileName}`;
 }
 
 function isInside(dir: string, target: string): boolean {

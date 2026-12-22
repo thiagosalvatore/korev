@@ -20,6 +20,7 @@ const REQUEST: TurnRequest = {
   model: 'model',
   planMode: false,
   readOnly: false,
+  writeLocked: false,
   noShell: false,
   noQuestions: false,
   effort: 'high',

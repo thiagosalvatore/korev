@@ -4275,7 +4275,12 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       true,
     );
     expect((await korev.api.getState()).workspaceFolders).toEqual([
-      { id: folderId, repoId: origin.repoId, name: 'Settings page' },
+      {
+        id: folderId,
+        repoId: origin.repoId,
+        name: 'Settings page',
+        forLanes: true,
+      },
     ]);
     expect([api.folderId, ui.folderId]).toEqual([folderId, folderId]);
     expect([api.workflow, ui.workflow]).toEqual([
@@ -4357,6 +4362,60 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(
       (await workspaceState(coordinator.id)).workspace.archivedAt,
     ).toBeNull();
+  });
+
+  it('archives a whole mission and reopens what was archived with it', async () => {
+    const { coordinator, lanes } = await coordinateTwoLanes();
+    const [released, lane] = lanes;
+    await korev.api.archiveWorkspace(released.id);
+    const all = [coordinator.id, released.id, lane.id];
+    const archived = async () =>
+      (await korev.api.getState()).workspaces
+        .filter((ws) => all.includes(ws.id) && ws.archivedAt)
+        .map((ws) => ws.id);
+
+    expect(await korev.api.archiveMission(all)).toMatchObject({ ok: true });
+    expect(await archived()).toHaveLength(3);
+
+    expect(await korev.api.restoreMission(all)).toMatchObject({ ok: true });
+    expect(await archived()).toEqual([released.id]);
+  });
+
+  it('reopens a mission whose workspaces were archived one at a time', async () => {
+    const { coordinator, lanes } = await coordinateTwoLanes();
+    const all = [coordinator.id, ...lanes.map((lane) => lane.id)];
+    for (const id of all) await korev.api.archiveWorkspace(id);
+
+    expect(await korev.api.restoreMission(all)).toMatchObject({ ok: true });
+
+    const { workspaces } = await korev.api.getState();
+    expect(workspaces.filter((ws) => ws.archivedAt)).toEqual([]);
+  });
+
+  it('reopens a whole mission after its archive failed halfway', async () => {
+    const { coordinator, lanes } = await coordinateTwoLanes();
+    const [first, blocked] = lanes;
+    const nested = path.join(blocked.path, 'nested');
+    execFileSync('git', ['worktree', 'add', '-b', 'nested', nested], {
+      cwd: blocked.path,
+    });
+    const unsaved = path.join(nested, 'unsaved.txt');
+    await writeFile(unsaved, 'work');
+    const all = [coordinator.id, first.id, blocked.id];
+    const archived = async () =>
+      (await korev.api.getState()).workspaces
+        .filter((ws) => ws.archivedAt)
+        .map((ws) => ws.id);
+
+    expect(await korev.api.archiveMission(all)).toMatchObject({ ok: false });
+    expect(await archived()).not.toContain(blocked.id);
+
+    await rm(unsaved);
+    expect(await korev.api.archiveMission(all)).toMatchObject({ ok: true });
+    expect(await archived()).toHaveLength(3);
+
+    expect(await korev.api.restoreMission(all)).toMatchObject({ ok: true });
+    expect(await archived()).toEqual([]);
   });
 
   it('reviews the build of an approved plan in an Agent review chat', async () => {
@@ -4874,6 +4933,124 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     korev = await openKorev();
 
     expect(await sidebarLayout()).toEqual(before);
+  });
+
+  describe('missions with a team', () => {
+    async function writeTeam(root: string, name: string, contents: string) {
+      const dir = path.join(root, '.korev/teams');
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, name), contents);
+    }
+
+    const agentArgs = (workspace: Workspace) =>
+      readFile(path.join(workspace.path, '.context/claude-args'), 'utf8');
+
+    async function startMission(team?: string) {
+      const repo = await addRepo();
+      return korev.api.createWorkspaces(
+        [repo.id],
+        task('Add a CSV import'),
+        undefined,
+        team,
+      );
+    }
+
+    async function startedMission(team?: string) {
+      const created = await startMission(team);
+      if (!created.ok) throw new Error(created.message);
+      const { workspace } = await waitUntilCreated(created.value[0].id);
+      await waitForTurn(workspace.sessions[0].id);
+      return workspace;
+    }
+
+    it('gives the lead its prompt, and keeps the team as it was at the start', async () => {
+      const file = [
+        'name = "Night shift"',
+        'add_agents = "never"',
+        '[lead]',
+        'agent = "claude"',
+        'prompt = "Write small commits."',
+      ].join('\n');
+      await writeTeam(home, 'night.toml', file);
+
+      const workspace = await startedMission('personal:night.toml');
+      await writeTeam(home, 'night.toml', file.replace('Night', 'Day'));
+
+      expect(workspace.teamCopy?.name).toBe('Night shift');
+      const args = await agentArgs(workspace);
+      expect(args).toContain('Write small commits.');
+      expect(args).toContain('This mission has one agent.');
+    });
+
+    it('starts with a plan when the team always asks', async () => {
+      await writeTeam(
+        home,
+        'careful.toml',
+        'name = "Careful"\nadd_agents = "always-ask"\n[lead]\nagent = "claude"\n',
+      );
+
+      const workspace = await startedMission('personal:careful.toml');
+
+      expect(await agentArgs(workspace)).toContain('--permission-mode plan');
+    });
+
+    it('works as before when nobody chose a team', async () => {
+      const workspace = await startedMission();
+
+      expect(workspace.teamCopy).toBeUndefined();
+    });
+
+    it('uses the default team of Settings, or Auto when that team is gone', async () => {
+      await writeTeam(
+        home,
+        'night.toml',
+        'name = "Night"\n[lead]\nagent = "claude"\n',
+      );
+      await korev.api.updateSettings({ defaultTeam: 'personal:night.toml' });
+      const night = await startMission('default');
+      await rm(path.join(home, '.korev/teams/night.toml'));
+      const auto = await startMission('default');
+
+      expect(
+        [night, auto].map((made) => made.ok && made.value[0].teamCopy?.name),
+      ).toEqual(['Night', 'Auto']);
+      if (!night.ok || !auto.ok) return;
+      for (const { id, sessions } of [night.value[0], auto.value[0]]) {
+        await waitUntilCreated(id);
+        await waitForTurn(sessions[0].id);
+      }
+    });
+
+    it('starts nothing with a team that is gone', async () => {
+      expect(await startMission('personal:gone.toml')).toMatchObject({
+        ok: false,
+      });
+      expect((await korev.api.getState()).workspaces).toEqual([]);
+    });
+
+    it('gives work of an automation the model of the lead, and never a plan to wait for', async () => {
+      await writeTeam(
+        home,
+        'night.toml',
+        'name = "Night"\nadd_agents = "always-ask"\n[lead]\nagent = "claude"\nmodel = "claude-opus-5-5"\n',
+      );
+      const automation = await createAutomation('sweep-tickets', true);
+      await korev.api.updateAutomation(automation.id, {
+        team: 'personal:night.toml',
+      });
+
+      await korev.api.runAutomation(automation.id);
+
+      await waitFor(
+        async () => (await korev.api.getState()).workspaces.length === 1,
+      );
+      const [{ id }] = (await korev.api.getState()).workspaces;
+      const { workspace } = await waitUntilCreated(id);
+      const [session] = workspace.sessions;
+      await waitForTurn(session.id);
+      expect(await agentArgs(workspace)).toContain('--model claude-opus-5-5');
+      expect(session.planMode).toBe(false);
+    });
   });
 
   describe('commands from repository files', () => {

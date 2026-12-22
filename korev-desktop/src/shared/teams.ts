@@ -94,6 +94,7 @@ export interface TeamEntry {
 
 export const AUTO_TEAM_ID = 'auto';
 export const ONE_AGENT_TEAM_ID = 'one-agent';
+export const DEFAULT_TEAM_ID = 'default';
 
 class Reader {
   constructor(
@@ -320,6 +321,17 @@ export function teamToTable(team: Team): Table {
     checks: team.checks.map((check) => ({ ...check })),
     steps: { ...team.steps },
     limits: cost === null ? limits : { ...limits, cost },
+  };
+}
+
+export function loadout(
+  { agent, model, effort }: TeamAgent,
+  { defaultModels, defaultEffort }: Settings,
+): Pick<TeamAgent, 'agent' | 'model' | 'effort'> {
+  return {
+    agent,
+    model: model || defaultModels[agent],
+    effort: effort || defaultEffort[agent],
   };
 }
 

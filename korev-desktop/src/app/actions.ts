@@ -14,6 +14,7 @@ import type {
   WorkspaceSource,
 } from '../shared/model';
 import { linkRepoId, type NewWorkspaceLink } from '../shared/korev-link';
+import type { Mission } from '../shared/missions';
 import { supportsClaudeShip } from '../shared/model';
 import {
   activeWorkspaces,
@@ -33,10 +34,13 @@ import {
   terminalTabs,
 } from './grid';
 import {
+  AGENT_CHAT_TAB,
   isMissionOpen,
   openMission,
   openMissionPage,
+  openWork,
 } from './missions/navigation';
+import { isWorker } from './missions/shown-workspace';
 import { reportFailure, toast } from './ui/toast';
 import {
   EMPTY_WORKSPACE_UI,
@@ -76,7 +80,15 @@ export function openWorkspace(state: AppState, workspace: Workspace) {
     state.waitingSessions.includes(session.id),
   );
   const sessionId = waiting?.id ?? loopChatToOpen(state, workspace);
-  if (sessionId) activateTab(workspace.id, tabKey({ kind: 'chat', sessionId }));
+  if (sessionId) showChat(state, workspace.id, sessionId);
+}
+
+function showChat(state: AppState, workspaceId: string, sessionId: string) {
+  activateTab(workspaceId, tabKey({ kind: 'chat', sessionId }));
+  if (!getUi().newUi) return;
+  if (isWorker(state, workspaceId))
+    return openWork(workspaceId, AGENT_CHAT_TAB);
+  setUi({ missionPane: 'chat' });
 }
 
 export function toggleHandsFree() {
@@ -172,13 +184,12 @@ export function activateTab(workspaceId: string, key: string) {
   updateWorkspaceUi(workspaceId, () => ({ activeKey: key }));
 }
 
-function showsSeveralWorkspaces(): boolean {
-  const { newUi, page, missionPage } = getUi();
-  return newUi ? missionPage.kind !== 'mission' : page.kind === 'grid';
-}
-
 function openExtraTab(workspaceId: string, tab: MainTab) {
-  if (showsSeveralWorkspaces()) selectWorkspace(workspaceId);
+  if (getUi().newUi) {
+    addExtraTab(workspaceId, tab);
+    return openWork(workspaceId);
+  }
+  if (getUi().page.kind === 'grid') selectWorkspace(workspaceId);
   addExtraTab(workspaceId, tab);
 }
 
@@ -299,6 +310,11 @@ export async function newChat(workspace: Workspace, agent: AgentKind) {
   return session;
 }
 
+export async function newChatInMission(state: AppState, workspace: Workspace) {
+  const session = await newChat(workspace, state.settings.defaultAgent);
+  showChat(state, workspace.id, session.id);
+}
+
 export async function handoffPlan(workspace: Workspace, sessionId: string) {
   const result = await api.handoffPlan(sessionId);
   if (!reportFailure(result)) return;
@@ -311,6 +327,7 @@ export function activeSessionId(workspace: Workspace): string {
   const session = workspace.sessions.find(
     (entry) => key === `chat:${entry.id}`,
   );
+  if (!session && getUi().newUi) return workspace.sessions[0].id;
   return (session ?? workspace.sessions.at(-1) ?? workspace.sessions[0]).id;
 }
 
@@ -344,8 +361,14 @@ export async function createWorkspaces(
   task: SendOptions | null,
   source?: WorkspaceSource,
   keepAfterMerge = false,
+  team?: string,
 ) {
-  const created = await api.createWorkspaces(repoIds, task, source);
+  const created = await api.createWorkspaces(
+    repoIds,
+    task,
+    source,
+    ...(team ? [team] : []),
+  );
   if (created.ok && keepAfterMerge) {
     await Promise.all(
       created.value.map((workspace) =>
@@ -372,6 +395,25 @@ export async function archiveWorkspace(state: AppState, workspace: Workspace) {
     remaining.find((ws) => ws.repoId === workspace.repoId) ?? remaining[0];
   if (next) selectWorkspace(next.id);
   else openNewWorkspace(workspace.repoId);
+}
+
+export async function archiveMission(mission: Mission) {
+  const result = await api.archiveMission(
+    mission.workspaces.map((workspace) => workspace.id),
+  );
+  if (reportFailure(result)) toast(`Archived ${mission.title}`);
+}
+
+export function requestArchiveMission(mission: Mission) {
+  if (mission.status === 'merged') return void archiveMission(mission);
+  setUi({ archivingMission: true });
+}
+
+export async function reopenMission(mission: Mission) {
+  const result = await api.restoreMission(
+    mission.workspaces.map((workspace) => workspace.id),
+  );
+  if (reportFailure(result)) toast(`Reopened ${mission.title}`, 'success');
 }
 
 export async function retryWorkspace(workspace: Workspace) {
@@ -502,7 +544,8 @@ export async function startRunScript(workspace: Workspace, scriptId: string) {
 }
 
 export function focusComposer() {
-  const scope = getUi().page.kind === 'grid' ? '[data-grid-focused] ' : '';
+  const { newUi, page } = getUi();
+  const scope = !newUi && page.kind === 'grid' ? '[data-grid-focused] ' : '';
   document
     .querySelector<HTMLTextAreaElement>(`${scope}[data-composer]`)
     ?.focus();
