@@ -1276,6 +1276,33 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect((await merge()).archivedAt).not.toBeNull();
   });
 
+  it('merges the finished work after you stop a mission at its cost limit', async () => {
+    await addRepo();
+    git(repoPath, 'branch', 'dev/one');
+    const url = fakePr(8, 'OPEN', new Date().toISOString(), 'dev/one');
+    Object.assign(prsByUrl[url], {
+      mergeable: 'MERGEABLE',
+      headRefOid: git(repoPath, 'rev-parse', 'dev/one'),
+    });
+    const { id, sessions } = await workspaceWithPrs(url);
+    await withCostLimit(id, 2);
+    const other = await korev.api.newSession(id, 'claude');
+    await korev.api.send(sessions[0].id, task('hold-turn'));
+    await sendAndWait(other.id, 'total-cost-2.5');
+    await korev.api.markRead(id);
+    const mission = async () => missions(await korev.api.getState())[0];
+    expect((await mission()).pause?.stopped).toEqual([sessions[0].id]);
+
+    await korev.api.answerCostLimit(id, 'stop');
+    expect((await mission()).status).toBe('ready-to-merge');
+    onGhMerge = () => (prsByUrl[url].state = 'MERGED');
+    const { ready } = mergePlan(await korev.api.getState(), await mission());
+    await korev.api.mergeMission(id, ready);
+
+    await waitFor(async () => (await mission()).status === 'merged');
+    expect(ghMerges).toHaveLength(1);
+  });
+
   it('says whether GitHub merged a PR or only accepted the merge', async () => {
     const url = fakePr(8, 'OPEN', new Date().toISOString());
     const workspace = await workspaceWithPrs(url);

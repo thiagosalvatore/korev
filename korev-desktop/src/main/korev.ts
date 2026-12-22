@@ -67,7 +67,7 @@ import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { removeBaseWorktree } from './base-worktree';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
-import { missionTeam } from '../shared/missions';
+import { missionPause, missionTeam } from '../shared/missions';
 import {
   builderOf,
   loadout,
@@ -992,7 +992,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       ),
     isBusy: (workspace) =>
       hasRunningSession(workspace) ||
-      workspace.sessions.some(({ id }) => missionPauses.wasStopped(id)) ||
+      (missionPause(store.state, workspace.id)?.by !== 'stopped-at-limit' &&
+        workspace.sessions.some(({ id }) => missionPauses.wasStopped(id))) ||
       (workspace.workflow?.stage ?? 'idle') !== 'idle',
     hasUnpushedCommits: (workspace, pr) =>
       hasUnpushedCommits(
