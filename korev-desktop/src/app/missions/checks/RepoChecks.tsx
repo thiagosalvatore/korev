@@ -61,7 +61,11 @@ function CheckField({
   onSave: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [shownValue, setShownValue] = useState(value);
+  if (value !== shownValue) {
+    setShownValue(value);
+    setDraft(value);
+  }
   const save = () => {
     const text = draft.trim();
     if (!text) return setDraft(value);
