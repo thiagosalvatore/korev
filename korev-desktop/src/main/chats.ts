@@ -450,7 +450,9 @@ export function createChats(
   }
 
   function persist(sessionId: string, items: ChatItem[]) {
-    void ctx.store.saveTranscript(sessionId, items).catch(() => undefined);
+    ctx.background(
+      ctx.store.saveTranscript(sessionId, items).catch(() => undefined),
+    );
   }
 
   function refreshStatus(owner: Owner) {
