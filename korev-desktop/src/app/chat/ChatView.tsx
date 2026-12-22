@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button, cn, Icon, Spinner, Tabs } from '../../design-system';
 import {
   AGENT_LABELS,
@@ -17,13 +17,14 @@ import {
   type Workspace,
 } from '../../shared/model';
 import {
-  focusComposer,
+  focusComposerIn,
   isClaudeShipLine,
   openClaudeShip,
   openDiff,
   openAsk,
   openFile,
   selectWorkspace,
+  sendToChat,
 } from '../actions';
 import { AGENT_ICONS } from '../agentIcons';
 import { api } from '../bridge';
@@ -188,11 +189,13 @@ export function ChatView({
     updateExplainerUi(session.id, () => ({ mode }));
   }
 
+  const root = useRef<HTMLDivElement>(null);
+
   function prefillComposer(text: string) {
     saveDraft(session.id, text);
     setDraftVersion((version) => version + 1);
     requestAnimationFrame(() => {
-      focusComposer();
+      focusComposerIn(root.current);
       const input = document.activeElement;
       if (input instanceof HTMLTextAreaElement)
         input.setSelectionRange(input.value.length, input.value.length);
@@ -224,17 +227,7 @@ export function ChatView({
       return Promise.resolve(true);
     }
     if (explained) setExplainerMode('chat');
-    return api
-      .send(session.id, {
-        text,
-        agent: session.agent,
-        model: session.model,
-        effort: session.effort,
-        planMode: session.planMode,
-        fast: session.fast,
-        answers: question ? picks : undefined,
-      })
-      .then(reportFailure);
+    return sendToChat(session, text, question ? picks : undefined);
   }
 
   const coordinatedRun = state.runs.findLast(
@@ -251,7 +244,7 @@ export function ChatView({
   function composerSendHint() {
     if (reviewingPlan) return PLAN_FEEDBACK_HINT;
     if (question) return QUESTION_REPLY_SEND_HINT;
-    if (state.settings.queueWhileRunning) return QUEUED_HINT;
+    if (running && state.settings.queueWhileRunning) return QUEUED_HINT;
     return undefined;
   }
 
@@ -271,7 +264,7 @@ export function ChatView({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {explained ? (
         <div className="flex flex-none justify-center pt-3">
           <Tabs
@@ -336,6 +329,7 @@ export function ChatView({
           laneRepos={pending.laneRepos}
           repoUrl={repoUrl}
           wide={wide}
+          autoFocus={autoFocus}
           footer={
             <>
               {textPlan ? (

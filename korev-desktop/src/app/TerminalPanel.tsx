@@ -3,6 +3,7 @@ import { XTerm } from './XTerm';
 import { Button, cn, Icon, IconButton, Tabs } from '../design-system';
 import type {
   AppState,
+  Repo,
   RepoConfig,
   TerminalKind,
   Workspace,
@@ -70,7 +71,7 @@ export function useWorkspaceConfig(workspace: Workspace) {
   return config;
 }
 
-function OpenButton({
+export function OpenButton({
   state,
   workspace,
   config,
@@ -135,6 +136,21 @@ function OpenButton({
   );
 }
 
+export async function toggleSpotlight(
+  state: AppState,
+  workspace: Workspace,
+  repo: Repo,
+) {
+  const active = state.spotlights[repo.id] === workspace.id;
+  const result = await api.toggleSpotlight(workspace.id);
+  if (reportFailure(result))
+    toast(
+      active
+        ? `Spotlight off, ${repo.name} restored`
+        : `Spotlight on for ${workspaceLabel(workspace)}`,
+    );
+}
+
 function SpotlightButton({
   state,
   workspace,
@@ -153,15 +169,7 @@ function SpotlightButton({
       variant={active ? 'primary' : 'secondary'}
       icon="scan-eye"
       title={`Mirror this workspace's tracked changes into ${repo.path} so the app you run from there picks them up`}
-      onClick={async () => {
-        const result = await api.toggleSpotlight(workspace.id);
-        if (reportFailure(result))
-          toast(
-            active
-              ? `Spotlight off, ${repo.name} restored`
-              : `Spotlight on for ${workspaceLabel(workspace)}`,
-          );
-      }}
+      onClick={() => toggleSpotlight(state, workspace, repo)}
     >
       Spotlight
     </Button>
@@ -176,6 +184,24 @@ function RunControls({
   workspace: Workspace;
 }) {
   const config = useWorkspaceConfig(workspace);
+  return (
+    <div className="flex items-center gap-1.5">
+      <SpotlightButton state={state} workspace={workspace} config={config} />
+      <OpenButton state={state} workspace={workspace} config={config} />
+      <RunButton state={state} workspace={workspace} config={config} />
+    </div>
+  );
+}
+
+export function RunButton({
+  state,
+  workspace,
+  config,
+}: {
+  state: AppState;
+  workspace: Workspace;
+  config: RepoConfig | null;
+}) {
   const selectedId = useUi(
     (ui) => ui.workspaces[workspace.id]?.runScriptId ?? null,
   );
@@ -185,49 +211,45 @@ function RunControls({
     scripts.find((script) => script.id === selectedId) ??
     scripts.find((script) => script.isDefault);
   return (
-    <div className="flex items-center gap-1.5">
-      <SpotlightButton state={state} workspace={workspace} config={config} />
-      <OpenButton state={state} workspace={workspace} config={config} />
-      <div className="flex items-center">
-        <Button
-          size="sm"
-          variant={running ? 'danger' : 'secondary'}
-          icon={running ? 'square' : 'play'}
-          title={selected ? `${selected.command} (⌘R)` : '⌘R'}
-          className={scripts.length > 1 ? 'rounded-r-none' : ''}
-          onClick={() => toggleRunScript(state, workspace)}
-        >
-          {running
-            ? 'Stop'
-            : scripts.length > 1 && selected
-              ? `Run ${selected.id}`
-              : 'Run'}
-        </Button>
-        {scripts.length > 1 ? (
-          <Menu
-            label="Run scripts"
-            align="right"
-            items={scripts.map((script) => ({
-              id: script.id,
-              label: script.id.replace(/-/g, ' '),
-              hint: script.isDefault ? 'default' : undefined,
-              checked: script.id === selected?.id,
-              onSelect: () => void startRunScript(workspace, script.id),
-            }))}
-            trigger={({ toggle }) => (
-              <Button
-                size="sm"
-                variant={running ? 'danger' : 'secondary'}
-                className="-ml-px rounded-l-none px-1.5"
-                aria-label="Choose run script"
-                onClick={toggle}
-              >
-                <Icon name="chevron-down" size={13} />
-              </Button>
-            )}
-          />
-        ) : null}
-      </div>
+    <div className="flex items-center">
+      <Button
+        size="sm"
+        variant={running ? 'danger' : 'secondary'}
+        icon={running ? 'square' : 'play'}
+        title={selected ? `${selected.command} (⌘R)` : '⌘R'}
+        className={scripts.length > 1 ? 'rounded-r-none' : ''}
+        onClick={() => toggleRunScript(state, workspace)}
+      >
+        {running
+          ? 'Stop'
+          : scripts.length > 1 && selected
+            ? `Run ${selected.id}`
+            : 'Run'}
+      </Button>
+      {scripts.length > 1 ? (
+        <Menu
+          label="Run scripts"
+          align="right"
+          items={scripts.map((script) => ({
+            id: script.id,
+            label: script.id.replace(/-/g, ' '),
+            hint: script.isDefault ? 'default' : undefined,
+            checked: script.id === selected?.id,
+            onSelect: () => void startRunScript(workspace, script.id),
+          }))}
+          trigger={({ toggle }) => (
+            <Button
+              size="sm"
+              variant={running ? 'danger' : 'secondary'}
+              className="-ml-px rounded-l-none px-1.5"
+              aria-label="Choose run script"
+              onClick={toggle}
+            >
+              <Icon name="chevron-down" size={13} />
+            </Button>
+          )}
+        />
+      ) : null}
     </div>
   );
 }
@@ -235,13 +257,16 @@ function RunControls({
 export function TerminalPanel({
   state,
   workspace,
+  fillsPane = false,
 }: {
   state: AppState;
   workspace: Workspace;
+  fillsPane?: boolean;
 }) {
-  const tab = useUi(
+  const chosen = useUi(
     (ui) => (ui.workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI).terminalTab,
   );
+  const tab = chosen ?? (fillsPane ? 'shell' : null);
   const [shellKey, setShellKey] = useState(0);
   const ref = `${workspace.id}:${tab}`;
   const running = state.runningTerminals.includes(ref);
@@ -258,11 +283,21 @@ export function TerminalPanel({
       );
   }, [running, ref]);
 
+  useEffect(() => {
+    if (!tab || tab === 'shell') return;
+    void api.scriptOutput(workspace.id, tab).then((output) => {
+      if (output) setKnown((current) => new Set(current).add(ref));
+    });
+  }, [workspace.id, tab, ref]);
+
   const showScriptEmpty = tab !== 'shell' && !running && !known.has(ref);
   return (
     <section
       aria-label="Terminal"
-      className="flex h-[42%] min-h-40 flex-none flex-col border-t border-border-1"
+      className={cn(
+        'flex min-h-40 flex-col',
+        fillsPane ? 'flex-1' : 'h-[42%] flex-none border-t border-border-1',
+      )}
     >
       <div className="flex flex-none items-center pr-1.5">
         <Tabs
@@ -315,12 +350,14 @@ export function TerminalPanel({
             }}
           />
         ) : null}
-        <IconButton
-          icon="chevron-down"
-          label="Hide terminal"
-          size="sm"
-          onClick={() => setUi({ terminal: false })}
-        />
+        {fillsPane ? null : (
+          <IconButton
+            icon="chevron-down"
+            label="Hide terminal"
+            size="sm"
+            onClick={() => setUi({ terminal: false })}
+          />
+        )}
       </div>
       <div className={cn('flex min-h-0 flex-1 flex-col')}>
         {workspace.archivedAt ? (

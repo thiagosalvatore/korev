@@ -49,15 +49,24 @@ export function usePrThreads(
   const prUrl = useUi((ui) => ui.workspaces[workspace.id]?.prUrl);
   const primary = primaryPr(workspace, state.runtime[workspace.id], prUrl);
   const pr = primary?.state === 'OPEN' ? primary : null;
-  const [threads, setThreads] = useState<PrThread[] | null>(null);
+  const [loaded, setLoaded] = useState<{
+    prUrl: string;
+    threads: PrThread[];
+  } | null>(null);
   usePolling(
     () => {
-      if (pr) void api.prThreads(workspace.id, pr.url).then(setThreads);
+      if (!pr) return;
+      void api
+        .prThreads(workspace.id, pr.url)
+        .then((threads) => setLoaded({ prUrl: pr.url, threads }));
     },
     PR_REFRESH_MS,
     [workspace.id, pr?.url],
   );
-  return { pr, threads: pr ? threads : null };
+  return {
+    pr,
+    threads: pr && loaded?.prUrl === pr.url ? loaded.threads : null,
+  };
 }
 
 function ThreadCard({

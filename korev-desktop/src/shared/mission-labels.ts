@@ -3,6 +3,7 @@ import type {
   MissionNeed,
   MissionNeedKind,
   MissionStatus,
+  MissionTask,
 } from './missions';
 
 export const MISSION_GROUPS: { label: string; status: MissionStatus }[] = [
@@ -15,6 +16,17 @@ export const MISSION_GROUPS: { label: string; status: MissionStatus }[] = [
   { label: 'Open', status: 'idle' },
   { label: 'Merged', status: 'merged' },
 ];
+
+const GROUP_ORDER = MISSION_GROUPS.map(({ status }) => status);
+
+export function inStatusOrder(
+  missions: Mission[],
+  order: MissionStatus[] = GROUP_ORDER,
+): Mission[] {
+  return order.flatMap((status) =>
+    missions.filter((mission) => mission.status === status),
+  );
+}
 
 const STATUS_LINES: Record<MissionStatus, string> = {
   'needs-you': 'Needs you',
@@ -45,8 +57,12 @@ export function needLabel({ kind }: MissionNeed): string {
   return NEED_LABELS[kind];
 }
 
+export function isTaskDone({ status }: MissionTask): boolean {
+  return FINISHED.includes(status);
+}
+
 export function finishedTasks({ tasks }: Mission) {
-  return tasks.filter((task) => FINISHED.includes(task.status));
+  return tasks.filter(isTaskDone);
 }
 
 export function missionLine(mission: Mission): string {

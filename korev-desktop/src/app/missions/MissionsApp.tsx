@@ -13,6 +13,7 @@ import { MissionGone, MissionPage, QuestionPage } from './MissionPage';
 import { MissionSidebar } from './MissionSidebar';
 import { openMission } from './navigation';
 import { PullRequestsPage } from './PullRequestsPage';
+import { OpenMergeDialog } from './review/MergeDialog';
 import { PullRequestPage } from './review/PullRequestPage';
 import { ReviewPage } from './review/ReviewPage';
 import { ScheduledPage } from './ScheduledPage';
@@ -101,13 +102,15 @@ function useFocusOnOpenMission(state: AppState, all: Mission[]) {
   const page = useUi((ui) => ui.missionPage);
   const shownId = page.kind === 'mission' ? page.id : '';
   const mission = findMission(all, shownId);
+  const panesSayWhatIsSeen =
+    page.kind === 'missions' && page.layout === 'side-by-side';
   const workspaceIds = openWorkspaceIds(mission, shownId).join(',');
   const askChatId =
     state.askChats.find((ask) => ask.id === shownId)?.id ?? null;
-  useFocusNowAndOnReturn(
-    () => void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []),
-    [page, workspaceIds],
-  );
+  useFocusNowAndOnReturn(() => {
+    if (panesSayWhatIsSeen) return;
+    void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []);
+  }, [page, workspaceIds]);
   useFocusNowAndOnReturn(() => void api.focusAsk(askChatId), [page, askChatId]);
 }
 
@@ -146,6 +149,7 @@ export function MissionsApp({ state }: { state: AppState }) {
         missionItems={items}
         filesWorkspaceId={filesWorkspaceId}
       />
+      <OpenMergeDialog state={state} missions={open} />
     </div>
   );
 }

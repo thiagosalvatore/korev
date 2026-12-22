@@ -13,6 +13,46 @@ import {
 
 test.setTimeout(120_000);
 
+test('sends a comment on a diff, opens a file and a terminal next to the chat', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    const message = window.getByRole('textbox', { name: 'Message' });
+    await message.fill('Add a note');
+    await message.press('Enter');
+    await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
+    await waitForAgentsToFinish(window);
+    await window.setViewportSize({ width: 1440, height: 900 });
+
+    await window.getByTitle('Comment on this line').first().click();
+    await window.getByRole('textbox', { name: 'Comment' }).fill('Say why');
+    await window.getByRole('button', { name: 'Add comment' }).click();
+    await snap(window, '61-mission-changes');
+    await window.getByRole('button', { name: '1 comment ready' }).click();
+    const chat = window.getByRole('region', { name: 'Chat' });
+    await expect(chat.getByText('Review comments on the diff')).toBeVisible();
+    await expect(chat.getByText('I added agent-note.txt.')).toHaveCount(2);
+    await waitForAgentsToFinish(window);
+
+    const tabs = window.getByRole('tablist', { name: 'Work' });
+    await window.getByRole('button', { name: 'All files' }).click();
+    await window.getByRole('button', { name: 'README.md' }).click();
+    await expect(tabs.getByRole('tab', { name: 'README.md' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await tabs.getByRole('tab', { name: 'Terminal' }).click();
+    await expect(window.locator('.xterm')).toBeVisible();
+    await expect(message).toBeVisible();
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test('opens a second chat in a mission, archives it and reopens it', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
   const repo = await createRepo(home);
@@ -49,6 +89,44 @@ test('opens a second chat in a mission, archives it and reopens it', async () =>
       .toBeNull();
     await expect(chats.getByRole('tab')).toHaveCount(3);
     await expect(message).toBeVisible();
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('opens the chat of an agent from the tasks of a mission', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    const message = window.getByRole('textbox', { name: 'Message' });
+    await message.fill('orchestrate-demo');
+    await message.press('Enter');
+    await expect(
+      window.getByRole('main').getByText(/notes written/),
+    ).toBeVisible();
+    await waitForAgentsToFinish(window);
+    await openNewUi(window);
+    await window
+      .getByRole('navigation', { name: 'Missions' })
+      .getByRole('button', { name: /add-agent-note/ })
+      .click();
+
+    const tasks = window.getByRole('list', { name: 'Tasks' });
+    const written = tasks.getByRole('button', { name: /notes written/ });
+    await expect(written).toBeVisible();
+    await expect(tasks.getByRole('listitem')).toHaveCount(2);
+    await snap(window, '62-mission-tasks');
+
+    await written.click();
+    await window.getByRole('tab', { name: 'Agent chat' }).click();
+    await expect(
+      window.getByText('Work only in this workspace and commit on its branch.'),
+    ).toBeVisible();
+    await window.getByRole('button', { name: 'All tasks' }).click();
+    await expect(tasks).toBeVisible();
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });

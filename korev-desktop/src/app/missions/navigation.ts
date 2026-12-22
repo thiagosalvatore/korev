@@ -7,6 +7,8 @@ import {
 
 export const AGENT_CHAT_TAB = 'agent-chat';
 export const CHANGES_TAB = 'diff';
+export const CHECKS_TAB = 'checks';
+export const PREVIEW_TAB = 'preview';
 export const TERMINAL_TAB = 'terminal';
 
 export function openMissionPage(missionPage: MissionRoute) {
@@ -40,6 +42,11 @@ export function openWork(workspaceId: string, workKey?: string) {
 
 export function showWork() {
   setUi({ workHidden: false, missionPane: 'work' });
+}
+
+export function openTasks(missionId: string) {
+  openMission(missionId);
+  showWork();
 }
 
 export function hideWork() {

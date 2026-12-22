@@ -5,15 +5,23 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, Workspace } from '../../shared/model';
 import { defaultSettings } from '../../shared/settings-registry';
-import { openDiff, selectWorkspace } from '../actions';
-import { getUi, resetUiForTests, setUi } from '../ui-store';
+import { openDiff, selectWorkspace, sendDiffComments } from '../actions';
+import { getUi, resetUiForTests, setUi, updateWorkspaceUi } from '../ui-store';
 import { runCommand } from '../useCommands';
 import { MissionsApp } from './MissionsApp';
-import { openWork, TERMINAL_TAB } from './navigation';
+import {
+  AGENT_CHAT_TAB,
+  openTasks,
+  openWork,
+  TERMINAL_TAB,
+} from './navigation';
+
+vi.mock('../XTerm', () => ({ XTerm: () => null }));
 
 const OK = { ok: true, value: undefined };
 const replies: Record<string, unknown> = {};
@@ -175,6 +183,97 @@ describe('mission page', () => {
   });
 });
 
+describe('work of a mission', () => {
+  const change = {
+    path: 'limits.ts',
+    status: 'M',
+    additions: 1,
+    deletions: 0,
+  };
+  const comment = {
+    id: 'c1',
+    file: 'limits.ts',
+    line: 2,
+    code: 'const LIMIT = 100;',
+    body: 'Read this from the settings',
+  };
+
+  it('sends the comments on a diff to the agent that owns the branch', async () => {
+    replies.changes = [change];
+    replies.fileDiff = '@@ -1 +1,2 @@\n a\n+const LIMIT = 100;';
+    replies.send = OK;
+    openWork('worker');
+    updateWorkspaceUi('worker', () => ({ comments: [comment] }));
+    render(<MissionsApp state={ledByRun} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /1 comment/ }));
+
+    await waitFor(() =>
+      expect(getUi().workspaces.worker).toMatchObject({
+        comments: [],
+        workKey: AGENT_CHAT_TAB,
+      }),
+    );
+    expect(call).toHaveBeenCalledWith('send', [
+      'worker-chat',
+      expect.objectContaining({ text: expect.stringContaining(comment.body) }),
+    ]);
+  });
+
+  it('keeps the comments when they cannot be sent', async () => {
+    replies.changes = [change];
+    replies.fileDiff = '';
+    replies.send = Promise.reject(new Error('Chat is gone'));
+    openWork('worker');
+    updateWorkspaceUi('worker', () => ({ comments: [comment] }));
+    await act(() => sendDiffComments(ledByRun, ledByRun.workspaces[1]));
+    expect(getUi().workspaces.worker.comments).toEqual([comment]);
+  });
+
+  it('does not answer a question with comments on the diff', async () => {
+    updateWorkspaceUi('worker', () => ({ comments: [comment] }));
+    const waiting = { ...ledByRun, waitingSessions: ['worker-chat'] };
+    await sendDiffComments(waiting, waiting.workspaces[1]);
+    expect(call).not.toHaveBeenCalledWith('send', expect.anything());
+    expect(getUi().workspaces.worker.comments).toEqual([comment]);
+  });
+
+  it('stays on the same tab when a worker starts to wait', () => {
+    openWork('worker');
+    const { rerender } = render(<MissionsApp state={ledByRun} />);
+    rerender(
+      <MissionsApp state={{ ...ledByRun, waitingSessions: ['worker-chat'] }} />,
+    );
+    expect(
+      screen.getByRole('tab', { name: 'Changes', selected: true }),
+    ).toBeTruthy();
+  });
+
+  it('opens the chat of a worker that waits for an answer', () => {
+    selectWorkspace('lead');
+    openWork('worker');
+    render(
+      <MissionsApp state={{ ...ledByRun, waitingSessions: ['worker-chat'] }} />,
+    );
+    expect(
+      screen.getByRole('tab', { name: 'Agent chat', selected: true }),
+    ).toBeTruthy();
+  });
+
+  it('shows only the chat of an archived worker', () => {
+    const state = {
+      ...ledByRun,
+      workspaces: ledByRun.workspaces.map((ws) =>
+        ws.id === 'worker' ? { ...ws, archivedAt: '2026-01-05' } : ws,
+      ),
+    };
+    openWork('worker', TERMINAL_TAB);
+    render(<MissionsApp state={state} />);
+    const work = screen.getByRole('tablist', { name: 'Work' });
+    expect(within(work).getAllByRole('tab')).toHaveLength(1);
+  });
+});
+
 describe('commands on a mission', () => {
   it('act on the workspace that is on the screen', () => {
     selectWorkspace('worker');
@@ -249,6 +348,23 @@ describe('commands on a mission', () => {
 
     runCommand(two, 'close-tab');
     expect(call).toHaveBeenCalledWith('closeSession', ['two', 'a']);
+  });
+
+  it('leave the hidden tabs of the lead alone while the tasks show', () => {
+    updateWorkspaceUi('lead', () => ({
+      extraTabs: [{ kind: 'terminal', id: 't', preset: 'shell' }],
+      workKey: 'terminal:t',
+    }));
+    openTasks('lead');
+    render(<MissionsApp state={ledByRun} />);
+    runCommand(ledByRun, 'close-tab');
+    expect(getUi().workspaces.lead.extraTabs).toHaveLength(1);
+    expect(getUi().workHidden).toBe(true);
+
+    updateWorkspaceUi('lead', () => ({ workKey: TERMINAL_TAB }));
+    openTasks('lead');
+    runCommand(ledByRun, 'toggle-terminal');
+    expect(getUi().workspaces.lead.workKey).toBe(TERMINAL_TAB);
   });
 
   it('bring back a hidden terminal', () => {

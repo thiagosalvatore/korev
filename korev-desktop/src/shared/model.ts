@@ -618,12 +618,19 @@ export interface CheckRun {
   finishedAt: string | null;
 }
 
+export type MergingPrState = 'waiting' | 'merging' | 'queued' | 'merged';
+
 export interface MergingPr {
+  workspaceId: string;
   repoId: string;
   number: number;
   url: string;
   title: string;
+  headRefName: string;
   headRefOid: string;
+  baseRefName: string;
+  stacked: boolean;
+  state: MergingPrState;
 }
 
 export interface MissionMerge {
@@ -1047,6 +1054,7 @@ export interface PrStatus {
   stack: PrStack | null;
   unansweredThreads: string[];
   prSteward: boolean;
+  mergeQueued?: boolean;
 }
 
 export interface PrStack {
@@ -1054,6 +1062,8 @@ export interface PrStack {
   openAbove: number;
   belowReady: boolean;
 }
+
+export type MergeOutcome = 'merged' | 'accepted';
 
 export type MergeScope = 'pr' | 'partial-stack' | 'stack';
 

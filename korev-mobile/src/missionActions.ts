@@ -7,9 +7,15 @@ import { confirm } from './confirm';
 import { succeeded } from './haptics';
 import type { HistoryEntry } from './history';
 import { archiveOrder, archiveWarning } from './missionArchive';
+import { archiveMissionProbe, macAnswers } from './newerMac';
 
 async function archiveWorkspaces(api: KorevApi, mission: Mission) {
-  for (const workspace of archiveOrder(mission)) {
+  const workspaces = archiveOrder(mission);
+  if (await macAnswers(api, archiveMissionProbe))
+    return attempt('Korev could not archive the mission', () =>
+      api.archiveMission(workspaces.map(({ id }) => id)),
+    );
+  for (const workspace of workspaces) {
     const archived = await attempt(
       `Korev could not archive ${workspaceLabel(workspace)}`,
       () => api.archiveWorkspace(workspace.id),
@@ -55,6 +61,12 @@ export async function reopen(
   { ask, workspaces }: HistoryEntry,
 ): Promise<boolean> {
   if (ask) return reopenQuestion(api, ask.id);
+  if (await macAnswers(api, archiveMissionProbe))
+    return succeeded(
+      await attempt('Korev could not reopen the mission', () =>
+        api.restoreMission(workspaces.map(({ id }) => id)),
+      ),
+    );
   const reopened: boolean[] = [];
   for (const workspace of workspaces)
     reopened.push(

@@ -14,10 +14,12 @@ import { ChatAndWork } from './ChatAndWork';
 import { FolderMenu } from './FolderMenu';
 import { MissionChat } from './MissionChat';
 import { MissionMenu } from './MissionMenu';
+import { MissionWork } from './MissionWork';
 import { openMissionPage, showWork } from './navigation';
-import { NotBuiltYet, Page } from './Page';
+import { Page } from './Page';
 import { MissionActions } from './review/MissionActions';
-import { shownWorkspaces } from './shown-workspace';
+import { shownWorkspaces, showsTasks } from './shown-workspace';
+import { TaskList } from './TaskList';
 
 export interface MissionPageProps {
   state: AppState;
@@ -109,6 +111,31 @@ export function MissionPage(props: MissionPageProps) {
   return <StartedMission {...props} lead={lead} focused={focused} />;
 }
 
+function Work({
+  state,
+  mission,
+  lead,
+  focused,
+}: {
+  state: AppState;
+  mission: Mission;
+  lead: Workspace;
+  focused: Workspace | null;
+}) {
+  if (showsTasks(mission, focused))
+    return <TaskList state={state} mission={mission} lead={lead} />;
+  const workspace = focused ?? lead;
+  return (
+    <MissionWork
+      key={workspace.id}
+      state={state}
+      mission={mission}
+      workspace={workspace}
+      isWorker={workspace !== lead}
+    />
+  );
+}
+
 function StartedMission({
   state,
   mission,
@@ -144,7 +171,16 @@ function StartedMission({
             closed={archived ? <ClosedMission mission={mission} /> : undefined}
           />
         }
-        work={archived ? null : <NotBuiltYet />}
+        work={
+          archived ? null : (
+            <Work
+              state={state}
+              mission={mission}
+              lead={lead}
+              focused={focused}
+            />
+          )
+        }
         workFirst={focused !== null}
       />
       {archived ? null : (
