@@ -34,11 +34,7 @@ import {
 } from './actions';
 import { api, on } from './bridge';
 import { paneWorkspaceId } from './grid';
-import {
-  openMission,
-  openMissionOf,
-  openMissionPage,
-} from './missions/navigation';
+import { openMissionPage } from './missions/navigation';
 import { toast } from './ui/toast';
 import { EMPTY_WORKSPACE_UI, getUi, setUi } from './ui-store';
 
@@ -47,7 +43,7 @@ function runMissionCommand(state: AppState, command: AppCommand) {
     case 'new-workspace':
       return openMissionPage({ kind: 'home' });
     case 'show-settings':
-      return openMissionPage({ kind: 'settings', section: 'General' });
+      return openSettings();
     case 'toggle-board':
       return openMissionPage({ kind: 'missions', layout: 'board' });
     case 'toggle-grid':
@@ -218,14 +214,12 @@ export function useCommands(state: AppState | null) {
       if (latest.current) runCommand(latest.current, command);
     });
     const stopFocus = on('focus-workspace', (workspaceId) => {
-      if (getUi().newUi && latest.current)
-        openMissionOf(latest.current, workspaceId);
-      else selectWorkspace(workspaceId);
+      const known = latest.current?.workspaces.some(
+        (workspace) => workspace.id === workspaceId,
+      );
+      if (known || !getUi().newUi) selectWorkspace(workspaceId);
     });
-    const stopFocusAsk = on('focus-ask', (askChatId) => {
-      if (getUi().newUi) openMission(askChatId);
-      else openAsk(askChatId);
-    });
+    const stopFocusAsk = on('focus-ask', (askChatId) => openAsk(askChatId));
     const stopToasts = on('toast', ({ title, tone }) => toast(title, tone));
     return () => {
       stopCommands();

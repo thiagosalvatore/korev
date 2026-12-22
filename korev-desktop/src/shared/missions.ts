@@ -474,6 +474,13 @@ function queuedMission(task: UnattendedTask): Mission {
   };
 }
 
+export function findMission(all: Mission[], id: string): Mission | undefined {
+  return all.find(
+    (mission) =>
+      mission.id === id || mission.workspaces.some((ws) => ws.id === id),
+  );
+}
+
 export function missions(state: MissionState): Mission[] {
   return [
     ...workspaceGroups(state).map((team) => buildMission(state, team)),

@@ -2,16 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Button, cn, Icon, Spinner, Tabs } from '../../design-system';
 import {
   AGENT_LABELS,
-  finishedTextPlan,
-  answerQuestions,
-  planAwaitingReview,
   PLAN_FEEDBACK_PLACEHOLDER,
   QUESTION_REPLY_PLACEHOLDER,
-  questionAwaitingAnswer,
-  type PermissionResponse,
-  picksFor,
-  withPick,
-  type PickedAnswers,
   chatClaudeAccount,
   planLimitsKey,
   STOP_BEFORE_SWITCHING,
@@ -26,7 +18,6 @@ import {
 } from '../../shared/model';
 import {
   focusComposer,
-  handoffPlan,
   isClaudeShipLine,
   openClaudeShip,
   openDiff,
@@ -43,7 +34,6 @@ import { reportFailure, toast } from '../ui/toast';
 import {
   crossRepoLead,
   groupRepoName,
-  laneRepos,
   waitsForLane,
   workspaceLabel,
 } from '../../shared/workspaces';
@@ -65,6 +55,7 @@ import { PlanReview } from './PermissionCard';
 import { QuestionPanel } from './QuestionPanel';
 import { QueuedMessages } from './QueuedMessages';
 import { Transcript } from './Transcript';
+import { usePendingAnswer } from './usePendingAnswer';
 
 export interface ChatViewProps {
   state: AppState;
@@ -178,7 +169,8 @@ export function ChatView({
       : NO_COMMENTS,
   );
   const [draftVersion, setDraftVersion] = useState(0);
-  const [picked, setPicked] = useState<PickedAnswers | null>(null);
+  const pending = usePendingAnswer(state, workspace, session, items);
+  const { question, picks, textPlan, reviewingPlan } = pending;
   const agent = state.agents.find((entry) => entry.agent === session.agent);
   const claudeAccount = chatClaudeAccount(session, state.settings);
   const archived = Boolean(workspace?.archivedAt);
@@ -216,12 +208,6 @@ export function ChatView({
     });
   }
 
-  const question = questionAwaitingAnswer(items);
-  const picks = picksFor(picked, question?.id);
-  const answerReady = Boolean(
-    question?.questions && answerQuestions(question.questions, picks),
-  );
-
   function opensClaudeShip(text: string): boolean {
     return (
       session.agent === 'claude' &&
@@ -249,22 +235,6 @@ export function ChatView({
       .then(reportFailure);
   }
 
-  function respond(itemId: string, response: PermissionResponse) {
-    void api
-      .respondPermission(session.id, itemId, response)
-      .then(reportFailure);
-  }
-
-  function pick(itemId: string, questionText: string, labels: string[]) {
-    setPicked((current) => withPick(current, itemId, questionText, labels));
-  }
-
-  const textPlan = workspace ? finishedTextPlan(session, items, running) : null;
-  const reviewingPlan = Boolean(textPlan) || planAwaitingReview(items);
-  const handoff = workspace
-    ? () => void handoffPlan(workspace, session.id)
-    : undefined;
-  const repos = workspace ? laneRepos(state, workspace) : [];
   const coordinatedRun = state.runs.findLast(
     (run) => run.coordinatorSessionId === session.id,
   );
@@ -355,13 +325,13 @@ export function ChatView({
                   )
               : undefined
           }
-          onRespond={respond}
+          onRespond={pending.respond}
           onRetry={(text) => void send(text)}
-          onHandoff={handoff}
+          onHandoff={pending.handoff}
           onOpenExplainer={
             explained ? () => setExplainerMode('explainer') : undefined
           }
-          laneRepos={repos}
+          laneRepos={pending.laneRepos}
           repoUrl={repoUrl}
           wide={wide}
           footer={
@@ -371,13 +341,9 @@ export function ChatView({
                   key={textPlan.id}
                   plan={textPlan.plan}
                   showPlan={false}
-                  laneRepos={repos}
-                  onApprove={(lanes, unattended) =>
-                    void api
-                      .approvePlan(session.id, lanes, unattended)
-                      .then(reportFailure)
-                  }
-                  onHandoff={handoff}
+                  laneRepos={pending.laneRepos}
+                  onApprove={pending.approvePlan}
+                  onHandoff={pending.handoff}
                 />
               ) : null}
               {coordinatedRun ? <RunDecisions run={coordinatedRun} /> : null}
@@ -401,9 +367,9 @@ export function ChatView({
                 questions={question.questions}
                 picks={picks}
                 onPick={(questionText, labels) =>
-                  pick(question.id, questionText, labels)
+                  pending.pick(question.id, questionText, labels)
                 }
-                onRespond={(response) => respond(question.id, response)}
+                onRespond={(response) => pending.respond(question.id, response)}
               />
             ) : null}
             <QueuedMessages
@@ -440,7 +406,7 @@ export function ChatView({
               }
               placeholder={composerPlaceholder()}
               sendHint={composerSendHint()}
-              sendReady={answerReady}
+              sendReady={pending.answerReady}
               autoFocus={autoFocus && !explaining}
               usage={{
                 context: latestContext(items),

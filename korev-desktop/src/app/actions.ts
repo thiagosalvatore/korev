@@ -32,6 +32,11 @@ import {
   placeInPane,
   terminalTabs,
 } from './grid';
+import {
+  isMissionOpen,
+  openMission,
+  openMissionPage,
+} from './missions/navigation';
 import { reportFailure, toast } from './ui/toast';
 import {
   EMPTY_WORKSPACE_UI,
@@ -48,6 +53,7 @@ import {
 } from './ui-store';
 
 export function selectWorkspace(workspaceId: string) {
+  if (getUi().newUi) return openMission(workspaceId);
   setUi({ workspaceId, page: { kind: 'workspace' } });
   void api.focusWorkspaces([workspaceId]);
 }
@@ -80,6 +86,13 @@ export function toggleHandsFree() {
 export const NEW_WORKSPACE_DRAFT_KEY = 'new-workspace';
 
 export function openNewWorkspace(repoId: string | null, unattended = false) {
+  if (getUi().newUi)
+    return openMissionPage({
+      kind: 'home',
+      mode: 'build',
+      repoIds: repoId ? [repoId] : [],
+      worksAlone: unattended,
+    });
   setUi({ page: { kind: 'new-workspace', repoId, unattended } });
   void api.focusWorkspaces([]);
 }
@@ -106,6 +119,10 @@ export function openAsk(
   repoIds: string[] = [],
   prefill?: string,
 ) {
+  if (getUi().newUi) {
+    if (askChatId) return openMission(askChatId);
+    return openMissionPage({ kind: 'home', mode: 'ask', repoIds, prefill });
+  }
   setUi({ page: { kind: 'ask', askChatId, repoIds, prefill } });
   void api.focusWorkspaces([]);
 }
@@ -130,11 +147,15 @@ export async function startAsk(
   );
 }
 
+function isAskOpen(askChatId: string): boolean {
+  const { newUi, page } = getUi();
+  if (newUi) return isMissionOpen(askChatId);
+  return page.kind === 'ask' && page.askChatId === askChatId;
+}
+
 export async function deleteAsk(ask: AskChat) {
   await api.deleteAskChat(ask.id);
-  const page = getUi().page;
-  if (page.kind === 'ask' && page.askChatId === ask.id)
-    openAsk(null, ask.repoIds);
+  if (isAskOpen(ask.id)) openAsk(null, ask.repoIds);
 }
 
 export async function restoreAsk(ask: AskChat) {
@@ -143,6 +164,7 @@ export async function restoreAsk(ask: AskChat) {
 }
 
 export function openSettings(section = 'general') {
+  if (getUi().newUi) return openMissionPage({ kind: 'settings', section });
   setUi({ page: { kind: 'settings', section } });
 }
 
@@ -150,8 +172,13 @@ export function activateTab(workspaceId: string, key: string) {
   updateWorkspaceUi(workspaceId, () => ({ activeKey: key }));
 }
 
+function showsSeveralWorkspaces(): boolean {
+  const { newUi, page, missionPage } = getUi();
+  return newUi ? missionPage.kind !== 'mission' : page.kind === 'grid';
+}
+
 function openExtraTab(workspaceId: string, tab: MainTab) {
-  if (getUi().page.kind === 'grid') selectWorkspace(workspaceId);
+  if (showsSeveralWorkspaces()) selectWorkspace(workspaceId);
   addExtraTab(workspaceId, tab);
 }
 
@@ -162,7 +189,9 @@ function addExtraTab(workspaceId: string, tab: MainTab) {
     const extraTabs = exists
       ? current.extraTabs.map((entry) => (tabKey(entry) === key ? tab : entry))
       : [...current.extraTabs, tab];
-    return { extraTabs, activeKey: key };
+    return getUi().newUi
+      ? { extraTabs, workKey: key }
+      : { extraTabs, activeKey: key };
   });
 }
 
@@ -298,8 +327,10 @@ export async function closeTab(workspace: Workspace, key: string) {
       extraTabs: current.extraTabs.filter((tab) => tabKey(tab) !== key),
     }));
   }
-  if (ui.activeKey === key)
-    updateWorkspaceUi(workspace.id, () => ({ activeKey: null }));
+  updateWorkspaceUi(workspace.id, (current) => ({
+    activeKey: current.activeKey === key ? null : current.activeKey,
+    workKey: current.workKey === key ? null : current.workKey,
+  }));
 }
 
 function openCreated(created: Result<Workspace[]>) {
@@ -336,7 +367,7 @@ export async function archiveWorkspace(state: AppState, workspace: Workspace) {
   const result = await api.archiveWorkspace(workspace.id);
   if (!reportFailure(result)) return;
   toast(`Archived ${workspaceLabel(workspace)}`, 'neutral');
-  if (getUi().workspaceId !== workspace.id) return;
+  if (getUi().newUi || getUi().workspaceId !== workspace.id) return;
   const next =
     remaining.find((ws) => ws.repoId === workspace.repoId) ?? remaining[0];
   if (next) selectWorkspace(next.id);

@@ -1,5 +1,5 @@
 import { cn, Icon, IconButton, Kbd, type IconName } from '../../design-system';
-import type { Mission } from '../../shared/missions';
+import { findMission, type Mission } from '../../shared/missions';
 import type { Repo } from '../../shared/model';
 import { DRAG_REGION, NO_DRAG } from '../layout';
 import { setUi, useUi, type MissionRoute } from '../ui-store';
@@ -29,7 +29,7 @@ const ENTRIES: { label: string; icon: IconName; page: MissionRoute }[] = [
 const SETTINGS = {
   label: 'Settings',
   icon: 'settings',
-  page: { kind: 'settings', section: 'General' },
+  page: { kind: 'settings', section: 'general' },
 } as const;
 
 function NavRow({ label, icon, page }: (typeof ENTRIES)[number]) {
@@ -53,7 +53,8 @@ function NavRow({ label, icon, page }: (typeof ENTRIES)[number]) {
 function MissionRow({ mission, repos }: { mission: Mission; repos: Repo[] }) {
   const current = useUi(
     ({ missionPage }) =>
-      missionPage.kind === 'mission' && missionPage.id === mission.id,
+      missionPage.kind === 'mission' &&
+      findMission([mission], missionPage.id) !== undefined,
   );
   return (
     <button

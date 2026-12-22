@@ -1,8 +1,23 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, Workspace } from '../../shared/model';
+import {
+  activateTab,
+  archiveWorkspace,
+  openAsk,
+  openDiff,
+  openNewWorkspace,
+  selectWorkspace,
+} from '../actions';
 import { CommandPalette } from '../CommandPalette';
-import { runCommand } from '../useCommands';
+import { runCommand, useCommands } from '../useCommands';
 import { getUi, resetUiForTests, setUi } from '../ui-store';
 import { MissionsApp } from './MissionsApp';
 
@@ -32,6 +47,8 @@ const state = {
     workspace('billing'),
     workspace('old', { archivedAt: '2026-01-02' }),
   ],
+  folders: [],
+  rootOrder: ['web'],
   workspaceFolders: [],
   askChats: [],
   runs: [],
@@ -133,9 +150,95 @@ describe('commands in the new UI', () => {
     runCommand(state, 'show-settings');
     expect(getUi().missionPage).toEqual({
       kind: 'settings',
-      section: 'General',
+      section: 'general',
     });
     runCommand(state, 'new-workspace');
     expect(getUi().missionPage).toEqual({ kind: 'home' });
+  });
+});
+
+describe('opening things in the new UI', () => {
+  const lanes = {
+    ...state,
+    workspaces: [
+      workspace('lead', { groupId: 'g', createdAt: '2026-01-01' }),
+      workspace('worker', { groupId: 'g', createdAt: '2026-01-02' }),
+      workspace('gone', {
+        groupId: 'g',
+        createdAt: '2026-01-03',
+        archivedAt: '2026-01-04',
+      }),
+    ],
+    runtime: {
+      lead: { status: 'idle', prs: [] },
+      worker: { status: 'idle', prs: [] },
+      gone: { status: 'idle', prs: [] },
+    },
+  } as unknown as AppState;
+
+  beforeEach(() => setUi({ newUi: true }));
+
+  it('shows the mission of any of its workspaces, and clears its unread marks', () => {
+    selectWorkspace('worker');
+    render(<MissionsApp state={lanes} />);
+    expect(screen.getByRole('heading', { name: 'lead' })).toBeTruthy();
+    expect(call).toHaveBeenCalledWith('focusWorkspaces', [['worker', 'lead']]);
+  });
+
+  it('clears the unread marks again when you open the same mission again', () => {
+    selectWorkspace('lead');
+    render(<MissionsApp state={lanes} />);
+    call.mockClear();
+    act(() => selectWorkspace('lead'));
+    expect(call).toHaveBeenCalledWith('focusWorkspaces', [['lead', 'worker']]);
+  });
+
+  it('stays on the page when a notification has no workspace', () => {
+    const listeners: Record<string, (payload: unknown) => void> = {};
+    window.korev = {
+      call,
+      on: (event: string, listener: (payload: unknown) => void) => {
+        listeners[event] = listener;
+        return () => {};
+      },
+    } as unknown as Window['korev'];
+    renderHook(() => useCommands(lanes));
+
+    listeners['focus-workspace']('');
+    expect(getUi().missionPage).toEqual({ kind: 'home' });
+    listeners['focus-workspace']('worker');
+    expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'worker' });
+  });
+
+  it('opens Home to start work or to ask, and a question by its id', () => {
+    openNewWorkspace('web', true);
+    expect(getUi().missionPage).toMatchObject({
+      kind: 'home',
+      mode: 'build',
+      repoIds: ['web'],
+      worksAlone: true,
+    });
+    openAsk(null, ['web']);
+    expect(getUi().missionPage).toMatchObject({ kind: 'home', mode: 'ask' });
+    openAsk('question');
+    expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'question' });
+  });
+
+  it('keeps the open chat when a diff opens next to it', () => {
+    selectWorkspace('lead');
+    activateTab('lead', 'chat:lead-chat');
+    openDiff('lead');
+    expect(getUi().workspaces.lead).toMatchObject({
+      activeKey: 'chat:lead-chat',
+      workKey: 'diff',
+    });
+  });
+
+  it('stays on a mission after you archive it', async () => {
+    setUi({ workspaceId: 'billing' });
+    selectWorkspace('billing');
+    call.mockResolvedValueOnce({ ok: true, value: undefined });
+    await archiveWorkspace(state, state.workspaces[1]);
+    expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'billing' });
   });
 });
