@@ -1,11 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, cn, Icon, IconButton } from '../design-system';
-import {
-  AGENT_LABELS,
-  type AppState,
-  type Repo,
-  type WorkspaceSource,
-} from '../shared/model';
+import { AGENT_LABELS, type AppState, type Repo } from '../shared/model';
 import {
   createWorkspaces,
   NEW_WORKSPACE_DRAFT_KEY,
@@ -19,6 +14,8 @@ import {
   createFromLabel,
   CreateFromPicker,
   issuePrompt,
+  useCreateFromShortcut,
+  workspaceSource,
   type CreateFrom,
 } from './CreateFromPicker';
 import { loadoutChoices, modelChoices, timeAgo } from '../shared/format';
@@ -34,37 +31,6 @@ const RECENT_LIMIT = 5;
 const PLAN_ACROSS_REPOS = 'Several repositories start with a plan';
 const UNATTENDED_WITHOUT_PLAN = 'Unattended tasks start without plan mode';
 const QUEUED = 'Added to the unattended queue';
-
-function workspaceSource(
-  from: CreateFrom | null,
-  baseBranch: string | null,
-): WorkspaceSource {
-  if (!from) return { kind: 'new', baseBranch };
-  if (from.kind === 'branch') return from;
-  if (from.kind === 'pr') {
-    return {
-      kind: 'pr',
-      number: from.pr.number,
-      branch: from.pr.headRefName,
-      baseBranch: from.pr.baseRefName,
-    };
-  }
-  return { kind: 'issue', number: from.issue.number, title: from.issue.title };
-}
-
-function useCreateFromShortcut(enabled: boolean, toggle: () => void) {
-  useEffect(() => {
-    if (!enabled) return undefined;
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'i')
-        return;
-      event.preventDefault();
-      toggle();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [enabled, toggle]);
-}
 
 function TargetBranchMenu({
   repo,

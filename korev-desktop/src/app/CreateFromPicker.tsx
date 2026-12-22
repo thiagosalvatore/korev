@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn, Icon, SkeletonRows, Tabs, type IconName } from '../design-system';
-import type { IssueSummary, PullRequestSummary } from '../shared/model';
+import type {
+  IssueSummary,
+  PullRequestSummary,
+  WorkspaceSource,
+} from '../shared/model';
 import { api } from './bridge';
 import { fuzzyRank } from '../shared/fuzzy';
 
 export type CreateFrom =
+  | { kind: 'base'; branch: string }
   | { kind: 'branch'; branch: string }
   | { kind: 'pr'; pr: PullRequestSummary }
   | { kind: 'issue'; issue: IssueSummary };
 
-type PickerTab = 'branches' | 'prs' | 'issues';
+export type PickerTab = 'base' | 'branches' | 'prs' | 'issues';
 
 interface Option {
   key: string;
@@ -19,6 +24,7 @@ interface Option {
   value: CreateFrom;
 }
 
+const NEW_BRANCH_TAB = { id: 'base', label: 'New branch' } as const;
 const TABS: { id: PickerTab; label: string }[] = [
   { id: 'branches', label: 'Branches' },
   { id: 'prs', label: 'Pull requests' },
@@ -28,6 +34,7 @@ const RESULT_LIMIT = 50;
 const SEARCH_DELAY_MS = 250;
 
 export function createFromLabel(source: CreateFrom): string {
+  if (source.kind === 'base') return `New branch off ${source.branch}`;
   if (source.kind === 'branch') return source.branch;
   if (source.kind === 'pr') return `#${source.pr.number} ${source.pr.title}`;
   return `#${source.issue.number} ${source.issue.title}`;
@@ -41,6 +48,38 @@ export function issuePrompt(issue: IssueSummary, text: string): string {
     : `${heading}\n\nWork on this issue.`;
 }
 
+export function workspaceSource(
+  from: CreateFrom | null,
+  baseBranch: string | null = null,
+): WorkspaceSource {
+  if (!from) return { kind: 'new', baseBranch };
+  if (from.kind === 'base') return { kind: 'new', baseBranch: from.branch };
+  if (from.kind === 'branch') return from;
+  if (from.kind === 'pr') {
+    return {
+      kind: 'pr',
+      number: from.pr.number,
+      branch: from.pr.headRefName,
+      baseBranch: from.pr.baseRefName,
+    };
+  }
+  return { kind: 'issue', number: from.issue.number, title: from.issue.title };
+}
+
+export function useCreateFromShortcut(enabled: boolean, toggle: () => void) {
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'i')
+        return;
+      event.preventDefault();
+      toggle();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [enabled, toggle]);
+}
+
 function useOptions(
   repoId: string,
   tab: PickerTab,
@@ -51,13 +90,13 @@ function useOptions(
     let current = true;
     setOptions(null);
     const load = async (): Promise<Option[]> => {
-      if (tab === 'branches') {
+      if (tab === 'branches' || tab === 'base') {
         return (await api.listBranches(repoId)).map((branch) => ({
           key: branch,
           label: branch,
           detail: '',
           icon: 'git-branch',
-          value: { kind: 'branch', branch },
+          value: { kind: tab === 'base' ? 'base' : 'branch', branch },
         }));
       }
       if (tab === 'prs') {
@@ -97,15 +136,20 @@ export function CreateFromPicker({
   repoId,
   onSelect,
   onClose,
+  initialTab = 'branches',
+  offersNewBranch = false,
 }: {
   repoId: string;
   onSelect: (source: CreateFrom) => void;
   onClose: () => void;
+  initialTab?: PickerTab;
+  offersNewBranch?: boolean;
 }) {
-  const [tab, setTab] = useState<PickerTab>('branches');
+  const tabs = offersNewBranch ? [NEW_BRANCH_TAB, ...TABS] : TABS;
+  const [tab, setTab] = useState<PickerTab>(initialTab);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
-  const searchesGitHub = tab !== 'branches';
+  const searchesGitHub = tab === 'prs' || tab === 'issues';
   const options = useOptions(repoId, tab, searchesGitHub ? query.trim() : '');
   const results = useMemo(() => {
     if (!options) return [];
@@ -127,7 +171,7 @@ export function CreateFromPicker({
       <div className="flex items-center gap-2 border-b border-border-1 pr-2">
         <Tabs
           className="flex-1 border-b-0 px-1.5"
-          tabs={TABS}
+          tabs={tabs}
           value={tab}
           onChange={(id) => {
             setTab(id as PickerTab);
@@ -150,9 +194,9 @@ export function CreateFromPicker({
           if (event.key === 'Escape') onClose();
           if (event.key === 'Tab') {
             event.preventDefault();
-            const index = TABS.findIndex((entry) => entry.id === tab);
+            const index = tabs.findIndex((entry) => entry.id === tab);
             const step = event.shiftKey ? -1 : 1;
-            setTab(TABS[(index + step + TABS.length) % TABS.length].id);
+            setTab(tabs[(index + step + tabs.length) % tabs.length].id);
           }
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();

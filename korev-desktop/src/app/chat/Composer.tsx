@@ -29,10 +29,11 @@ import { api } from '../bridge';
 import { FILE_DRAG_TYPE } from '../dnd';
 import { insertDictation } from '../../shared/dictation';
 import { fileName } from '../../shared/format';
-import { reportFailure } from '../ui/toast';
+import { reportFailure, toast } from '../ui/toast';
 import { formatComments, type DiffComment } from '../../shared/comments';
 import { readAsBase64 } from './attachments';
 import { ComposerToolbar } from './ComposerToolbar';
+import type { MenuItem } from '../ui/Menu';
 import { DictationButton, isDictationShortcut } from './DictationButton';
 import { highlightMarkdown } from './markdownHighlight';
 import { RecordingBar } from './RecordingBar';
@@ -89,6 +90,12 @@ function formatTabContext(contexts: TabContext[]): string {
   return `\n\n${TAB_CONTEXT_HEADER}\n\n${contexts.map((context) => context.prompt).join('\n\n')}`;
 }
 
+function reportSendError(error: unknown): false {
+  const reason = error instanceof Error ? error.message : String(error);
+  toast(`Could not send: ${reason}`, 'danger');
+  return false;
+}
+
 function nextEffort(props: ComposerProps): string {
   const levels = effortLevels(props.agent, props.models, props.model);
   const { effort } = props;
@@ -118,10 +125,12 @@ export interface ComposerProps {
   autoFocus?: boolean;
   usage?: TurnUsage;
   accountPicker?: ReactNode;
+  controls?: ReactNode;
+  extraItems?: MenuItem[];
   onModelChange(choice: ModelChoice): void;
   onEffortChange(effort: string): void;
   onFastChange(fast: boolean): void;
-  onPlanModeChange(planMode: boolean): void;
+  onPlanModeChange?(planMode: boolean): void;
   onSend(text: string): Promise<boolean>;
   onStop?(): void;
   onClearComments?(): void;
@@ -231,7 +240,7 @@ export function Composer(props: ComposerProps) {
       formatAttachments(attachments) +
       formatTabContext(tabContext);
     update('');
-    const sent = await props.onSend(message);
+    const sent = await props.onSend(message).catch(reportSendError);
     setSending(false);
     if (!sent) {
       update(text);
@@ -279,7 +288,7 @@ export function Composer(props: ComposerProps) {
     const command = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
     if (event.key === 'Tab' && event.shiftKey)
-      props.onPlanModeChange(!planMode);
+      props.onPlanModeChange?.(!planMode);
     else if (command && event.shiftKey && key === 'e') {
       if (AGENT_FEATURES[props.agent].fast) props.onFastChange(!props.fast);
     } else if (command && event.shiftKey && (key === '/' || key === '?'))
@@ -534,6 +543,8 @@ export function Composer(props: ComposerProps) {
           sendHint={props.sendHint}
           usage={props.usage}
           accountPicker={props.accountPicker}
+          controls={props.controls}
+          extraItems={props.extraItems}
           dictation={
             <DictationButton
               status={voice.status}
