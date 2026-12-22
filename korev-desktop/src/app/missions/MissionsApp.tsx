@@ -87,7 +87,7 @@ function CurrentPage({ state, all }: { state: AppState; all: Mission[] }) {
         <AllMissionsPage state={state} missions={all} layout={page.layout} />
       );
     case 'pull-requests':
-      return <PullRequestsPage state={state} />;
+      return <PullRequestsPage state={state} missions={all} />;
     case 'scheduled':
       return <ScheduledPage state={state} />;
     case 'settings':

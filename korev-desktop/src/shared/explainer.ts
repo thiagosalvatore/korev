@@ -1,5 +1,5 @@
 import { parseUnifiedDiff, type DiffRow } from './diff';
-import type { Result } from './model';
+import type { FileChange, FileStatus, Result } from './model';
 
 export const EXPLAINER_FENCE = 'korev-explainer';
 export const RISK_LEVELS = ['high', 'medium', 'low'] as const;
@@ -368,6 +368,7 @@ export function parseExplainer(reply: string): Result<ExplainerContent> {
 const FILE_HEADER = /^diff --git a\/(.+) b\/(.+)$/;
 const NEW_PATH = /^\+\+\+ b\/(.+)$/m;
 const DELETED_FILE = /^deleted file mode/m;
+const ADDED_FILE = /^new file mode/m;
 
 const FILE_OR_SECTION = /^(?=diff --git |### Pull request #|### Part \d)/m;
 const LAYER_HEADER = /^### Pull request #(\d+)/;
@@ -416,6 +417,22 @@ export function changedFiles(patch: string): FilePatch[] {
       files.push(filePatch(part, pr, partNumber));
   }
   return files;
+}
+
+export function fileChangeOf(
+  file: FilePatch,
+  patch: string = file.patch,
+): FileChange {
+  const count = (type: DiffRow['type']) =>
+    parseUnifiedDiff(patch).filter((row) => row.type === type).length;
+  const added = ADDED_FILE.test(file.patch);
+  const status: FileStatus = file.deleted ? 'D' : added ? 'A' : 'M';
+  return {
+    path: file.path,
+    status,
+    additions: count('add'),
+    deletions: count('del'),
+  };
 }
 
 export interface PatchSection {

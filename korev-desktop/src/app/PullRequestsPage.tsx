@@ -55,8 +55,8 @@ const REFRESH_MS = 120_000;
 const ALL_VIEW = INBOX_VIEWS[0];
 const ALL_REPOS = '';
 const NO_MATCH = 'No pull requests match these filters.';
-const INBOX_FAILED = "Couldn't load pull requests";
-const REFRESH_FAILED = "Couldn't refresh";
+export const INBOX_FAILED = "Couldn't load pull requests";
+export const REFRESH_FAILED = "Couldn't refresh";
 const INBOX_CACHE_KEY = 'korev:pr-inbox';
 
 function readCachedInbox(): Result<InboxPullRequest[]> | null {
@@ -76,7 +76,7 @@ function cacheInbox(prs: InboxPullRequest[]) {
   localStorage.setItem(INBOX_CACHE_KEY, JSON.stringify(prs));
 }
 
-function useInbox() {
+export function useInbox() {
   const [inbox, setInbox] = useState(readCachedInbox);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -342,7 +342,7 @@ function clearFilters() {
   setUi({ prFilter: EMPTY_INBOX_FILTER, prView: ALL_VIEW.id });
 }
 
-function isFiltering(filter: InboxFilter) {
+export function isFiltering(filter: InboxFilter) {
   return Boolean(
     filter.query.trim() || filter.repoId || filter.statuses.length,
   );
@@ -352,7 +352,7 @@ function viewOf(id: InboxViewId) {
   return INBOX_VIEWS.find((view) => view.id === id) ?? ALL_VIEW;
 }
 
-function useMatchingInbox(
+export function useMatchingInbox(
   state: AppState,
   inbox: Result<InboxPullRequest[]> | null,
 ): InboxPullRequest[] {
@@ -433,31 +433,18 @@ function FiltersMenu() {
   );
 }
 
-function Toolbar({
+export function InboxFilters({
   state,
   prs,
-  matching,
 }: {
   state: AppState;
   prs: InboxPullRequest[];
-  matching: InboxPullRequest[];
 }) {
   const query = useUi((ui) => ui.prFilter.query);
-  const view = useUi((ui) => ui.prView);
   const search = useRef<HTMLInputElement>(null);
   useFocusOnFind(search);
   return (
-    <div className="flex flex-none flex-wrap items-center gap-2 px-6 pt-5 pb-3">
-      <Tabs
-        variant="pill"
-        value={view}
-        onChange={(id) => setUi({ prView: viewOf(id as InboxViewId).id })}
-        tabs={INBOX_VIEWS.map((entry) => ({
-          id: entry.id,
-          label: entry.label,
-          count: matching.filter(entry.matches).length,
-        }))}
-      />
+    <>
       <FiltersMenu />
       <div className="flex-1" />
       <RepoSelect state={state} prs={prs} />
@@ -474,11 +461,38 @@ function Toolbar({
           if (event.key === 'Escape') updateFilter({ query: '' });
         }}
       />
+    </>
+  );
+}
+
+function Toolbar({
+  state,
+  prs,
+  matching,
+}: {
+  state: AppState;
+  prs: InboxPullRequest[];
+  matching: InboxPullRequest[];
+}) {
+  const view = useUi((ui) => ui.prView);
+  return (
+    <div className="flex flex-none flex-wrap items-center gap-2 px-6 pt-5 pb-3">
+      <Tabs
+        variant="pill"
+        value={view}
+        onChange={(id) => setUi({ prView: viewOf(id as InboxViewId).id })}
+        tabs={INBOX_VIEWS.map((entry) => ({
+          id: entry.id,
+          label: entry.label,
+          count: matching.filter(entry.matches).length,
+        }))}
+      />
+      <InboxFilters state={state} prs={prs} />
     </div>
   );
 }
 
-function NoMatch() {
+export function NoMatch() {
   return (
     <div className="flex flex-col items-start gap-2 px-6 py-6">
       <p className="m-0 text-sm text-fg-3">{NO_MATCH}</p>
@@ -508,7 +522,7 @@ function ColumnHeaders() {
 
 const SKELETON_ROWS = 6;
 
-function InboxSkeleton() {
+export function InboxSkeleton() {
   return (
     <SkeletonStatus className="gap-0">
       {Array.from({ length: SKELETON_ROWS }, (_, row) => (
@@ -571,6 +585,26 @@ function InboxTable({
   );
 }
 
+export function RefreshButton({
+  refreshing,
+  onRefresh,
+}: {
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  return (
+    <IconButton
+      icon={refreshing ? LOADING_ICON : 'refresh-cw'}
+      label="Refresh"
+      size="sm"
+      className={NO_DRAG}
+      disabled={refreshing}
+      aria-busy={refreshing || undefined}
+      onClick={onRefresh}
+    />
+  );
+}
+
 export function PullRequestsPage({ state }: { state: AppState }) {
   const sidebar = useUi((ui) => ui.sidebar);
   const { inbox, refresh, refreshing, refreshError } = useInbox();
@@ -596,15 +630,7 @@ export function PullRequestsPage({ state }: { state: AppState }) {
             </span>
           ) : null}
         </div>
-        <IconButton
-          icon={refreshing ? LOADING_ICON : 'refresh-cw'}
-          label="Refresh"
-          size="sm"
-          className={NO_DRAG}
-          disabled={refreshing}
-          aria-busy={refreshing || undefined}
-          onClick={refresh}
-        />
+        <RefreshButton refreshing={refreshing} onRefresh={refresh} />
       </div>
       {inbox?.ok ? (
         <Toolbar state={state} prs={inbox.value} matching={matching} />

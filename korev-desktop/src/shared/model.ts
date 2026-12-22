@@ -285,6 +285,23 @@ export interface InboxPullRequest {
   unresolvedThreads: number;
   hasApproval: boolean;
   requestedAsCodeOwner: boolean;
+  additions?: number;
+  deletions?: number;
+}
+
+export interface PullRequestDetails {
+  repoId: string;
+  number: number;
+  url: string;
+  title: string;
+  author: string;
+  body: string;
+  state: PrStatus['state'];
+  isDraft: boolean;
+  headRefOid: string;
+  headRefName: string;
+  baseRefName: string;
+  patch: string;
 }
 
 export const INBOX_GROUPS: {

@@ -16,6 +16,8 @@ export interface FakePr {
 export interface FakeGithub {
   prs: Record<string, FakePr>;
   refuse: Record<string, string>;
+  inbox: { review: object[]; mine: object[] };
+  diffs: Record<string, string>;
   calls: string[][];
 }
 
@@ -29,6 +31,8 @@ const repo = require('node:path').basename(process.cwd());
 const urlOf = (ref) => /^\\d+$/.test(ref) ? 'https://github.com/acme/' + repo + '/pull/' + ref : ref;
 
 if (args[0] === 'repo') console.log('acme/' + repo);
+else if (args[0] === 'pr' && args[1] === 'view') console.log(JSON.stringify(github.prs[urlOf(args[2])]));
+else if (args[0] === 'pr' && args[1] === 'diff') console.log(github.diffs[urlOf(args[2])]);
 else if (args[0] === 'pr' && args[1] === 'merge') {
   const url = urlOf(args[2]);
   github.calls.push(args);
@@ -41,6 +45,8 @@ else if (args[0] === 'pr' && args[1] === 'merge') {
   const data = { viewer: { login: 'me' } };
   for (const [, alias, url] of query.matchAll(/(q\\d+): resource\\(url: "([^"]*)"/g))
     data[alias] = github.prs[url] || null;
+  for (const alias of ['review', 'mine'])
+    if (query.includes(alias + ': search')) data[alias] = { nodes: github.inbox[alias] };
   console.log(JSON.stringify({ data }));
 } else process.exit(1);
 `;
@@ -57,6 +63,8 @@ export async function fakeGithub(home: string, prs: FakePr[]) {
   await save({
     prs: Object.fromEntries(prs.map((pr) => [pr.url, pr])),
     refuse: {},
+    inbox: { review: [], mine: [] },
+    diffs: {},
     calls: [],
   });
   return {
