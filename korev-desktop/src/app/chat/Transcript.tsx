@@ -640,6 +640,7 @@ export interface TranscriptProps {
   onOpenExplainer?: () => void;
   repoUrl?: string | null;
   wide?: boolean;
+  autoFocus?: boolean;
   activity?: ChatActivity;
 }
 
@@ -661,6 +662,7 @@ export function Transcript({
   onOpenExplainer,
   repoUrl,
   wide = false,
+  autoFocus,
   activity = 'collapsed',
 }: TranscriptProps) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -763,6 +765,7 @@ export function Transcript({
                   laneRepos={laneRepos}
                   onRespond={(response) => onRespond(item.id, response)}
                   onHandoff={onHandoff}
+                  autoFocus={autoFocus}
                 />
               );
             case 'notice':

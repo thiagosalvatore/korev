@@ -132,6 +132,7 @@ export interface UiState {
   missionPane: MissionPane | null;
   workHidden: boolean;
   archivingMission: boolean;
+  sideBySide: (string | null)[];
   pageBeforeSettings: MissionRoute;
   page: Page;
   workspaceId: string | null;
@@ -175,6 +176,7 @@ const INITIAL: UiState = {
   missionPane: null,
   workHidden: false,
   archivingMission: false,
+  sideBySide: [],
   pageBeforeSettings: { kind: 'home' },
   page: { kind: 'workspace' },
   workspaceId: null,

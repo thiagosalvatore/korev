@@ -16,6 +16,17 @@ export const MISSION_GROUPS: { label: string; status: MissionStatus }[] = [
   { label: 'Merged', status: 'merged' },
 ];
 
+const GROUP_ORDER = MISSION_GROUPS.map(({ status }) => status);
+
+export function inStatusOrder(
+  missions: Mission[],
+  order: MissionStatus[] = GROUP_ORDER,
+): Mission[] {
+  return order.flatMap((status) =>
+    missions.filter((mission) => mission.status === status),
+  );
+}
+
 const STATUS_LINES: Record<MissionStatus, string> = {
   'needs-you': 'Needs you',
   'ready-to-merge': 'Ready to merge',
