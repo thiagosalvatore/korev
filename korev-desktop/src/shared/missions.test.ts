@@ -363,6 +363,13 @@ describe('mission status', () => {
     expect(mission.needs.map((need) => need.kind)).toEqual(needs);
   });
 
+  it('needs you while a plan waits for your approval', () => {
+    const plan = { tasks: [], approvedAt: null };
+    expect(solo({ status: 'idle' }, { plan }).needs).toMatchObject([
+      { kind: 'plan', workspaceId: 'one' },
+    ]);
+  });
+
   it('says why a check loop gave up', () => {
     const mission = solo(
       {},

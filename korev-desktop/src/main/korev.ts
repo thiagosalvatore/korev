@@ -60,7 +60,8 @@ import type { Dictation } from './dictation';
 import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
-import { REVIEWER_ROLE, type TeamAgent } from '../shared/teams';
+import { missionTeam } from '../shared/missions';
+import { loadout, REVIEWER_ROLE, type TeamAgent } from '../shared/teams';
 import { createCheckRuns } from './check-runs';
 import {
   coordinatesLanes,
@@ -159,6 +160,7 @@ import { repoFavicon } from './repo-icon';
 import { ATTACHMENTS_DIR, attachmentsDir, openStore } from './store';
 import { leadTask, pickTeam, type MissionChoices } from './mission-team';
 import { listTeams } from './team-files';
+import { builderOf } from './team-workers';
 import { createTerminals, type SpawnPty } from './terminals';
 import { isNewer, type Release } from './updates';
 import {
@@ -903,6 +905,13 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     if (changed.length) ctx.emitState();
   }
 
+  // GitHub moves a pull request to the next base when the branch below it merges.
+  function followMovedBase(workspace: Workspace, prs: PrStatus[]) {
+    if (!workspace.buildsOn) return;
+    const own = prs.find((pr) => pr.headRefName === workspace.branch);
+    if (own?.baseRefName) workspace.baseBranch = own.baseRefName;
+  }
+
   async function applyPrs(
     workspace: Workspace,
     fetched: Map<string, PrStatus>,
@@ -916,6 +925,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       .filter((pr): pr is PrStatus => pr !== null);
     const prsChanged = JSON.stringify(runtime.prs) !== JSON.stringify(prs);
     runtime.prs = prs;
+    followMovedBase(workspace, prs);
     const strays = await strayWorktrees(ctx, workspace);
     const straysChanged =
       JSON.stringify(runtime.strayWorktrees) !== JSON.stringify(strays);
@@ -1337,15 +1347,21 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   ) {
     origin.coordinatesLanes = lanes.length > 0 && coordinatesLanes(plan, lanes);
     armWorkflow(origin, session.id);
+    const team = missionTeam(store.state, origin.id);
+    const builder = team && builderOf(team);
+    const options = korevPrompt(session, '');
     if (lanes.length)
       createLaneWorkspaces(
         ctx,
         origin,
         lanes,
-        korevPrompt(session, ''),
+        builder
+          ? { ...options, ...loadout(builder, store.state.settings) }
+          : options,
         plan,
         sendWithHistory(history),
         unattended,
+        builder?.id,
       );
     if (planLanes(plan, 1).length) stopWaitingForLanes(ctx, origin);
   }
@@ -1420,8 +1436,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     ctx,
     send: (sessionId, options) => chats.send(sessionId, options),
     continueChat,
-    startWorker: (origin, lane, task) =>
-      addLinkedWorkspace(ctx, origin, lane, task, null, chats.send),
+    startWorker: (origin, lane, task, buildsOn) =>
+      addLinkedWorkspace(ctx, origin, lane, task, null, chats.send, buildsOn),
     stopWorkspace,
     archive,
     transcript: (sessionId) => chats.transcript(sessionId),
@@ -2296,6 +2312,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       );
     },
     approvePlan,
+    approveMissionPlan: (workspaceId, tasks) =>
+      orchestration.approvePlan(workspaceId, tasks),
     handoffPlan,
     revert: (sessionId, itemId) => chats.revert(sessionId, itemId),
     async changes(workspaceId) {

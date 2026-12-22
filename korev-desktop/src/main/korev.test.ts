@@ -4989,6 +4989,70 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
       expect(await agentArgs(workspace)).toContain('--permission-mode plan');
     });
 
+    async function workerOf(lead: Workspace, title: string) {
+      const find = async () =>
+        (await korev.api.getState()).workspaces.find(
+          ({ groupId, name }) => groupId !== null && name === title,
+        );
+      await waitFor(async () => Boolean(await find()));
+      const { workspace } = await waitUntilCreated((await find())!.id);
+      await waitForTurn(workspace.sessions[0].id);
+      expect(workspace.id).not.toBe(lead.id);
+      return workspace;
+    }
+
+    async function leadHears(lead: Workspace, file: string, text: string) {
+      const heard = path.join(lead.path, '.context', file);
+      await waitFor(async () =>
+        (await readFile(heard, 'utf8').catch(() => '')).includes(text),
+      );
+      await waitFor(
+        async () => !(await korev.api.getState()).runningSessions.length,
+      );
+    }
+
+    async function leadWith(text: string, team: string) {
+      await writeTeam(home, 'squad.toml', `name = "Squad"\n${team}`);
+      const repo = await addRepo();
+      const created = await korev.api.createWorkspaces(
+        [repo.id],
+        task(text),
+        undefined,
+        'personal:squad.toml',
+      );
+      if (!created.ok) throw new Error(created.message);
+      return created.value[0];
+    }
+
+    it('keeps a role that cannot edit from changing files', async () => {
+      const lead = await leadWith(
+        'lead-a-scout',
+        '[lead]\nagent = "claude"\n[[roles]]\nid = "scout"\nagent = "claude"\njoins = "planning"\ncan_edit = false\n',
+      );
+
+      const scout = await workerOf(lead, 'look');
+      const { workspace } = await workspaceState(lead.id);
+      await leadHears(workspace, 'coordinator-idle', 't1');
+
+      expect(await agentArgs(scout)).toContain('You cannot change files');
+      expect(existsSync(path.join(scout.path, 'agent-note.txt'))).toBe(false);
+    });
+
+    it('starts a task from the work of the task before it', async () => {
+      const lead = await leadWith(
+        'lead-a-chain',
+        'add_agents = "freely"\n[lead]\nagent = "claude"\n',
+      );
+
+      const first = await workerOf(lead, 'first');
+      const second = await workerOf(lead, 'second');
+      const { workspace } = await workspaceState(lead.id);
+      await leadHears(workspace, 'coordinator-woken', 't2 (second)');
+
+      expect(second.baseBranch).toBe(first.branch);
+      expect(existsSync(path.join(second.path, 'first.txt'))).toBe(true);
+    });
+
     it('works as before when nobody chose a team', async () => {
       const workspace = await startedMission();
 

@@ -9,6 +9,7 @@ import {
 import type { Context } from './context';
 import { createOrchestration, MAX_RUN_DEPTH } from './orchestration';
 import { defaultSettings } from '../shared/settings-registry';
+import { autoTeam, type Team } from '../shared/teams';
 
 const OK: Result = { ok: true, value: undefined };
 
@@ -66,12 +67,15 @@ function setup() {
     emitState: () => undefined,
     runningSessions: new Set<string>(),
     deps: { newId: () => `id-${++ids}`, now: () => new Date(0), notify },
-    runtime: () => ({ status: 'idle' }),
+    runtime: () => ({ status: 'idle', prs: [] }),
+    repo: (id: string) => state.repos.find((repo) => repo.id === id)!,
+    git: { tryRun: async () => '1' },
     workspace: (id: string) => state.workspaces.find((ws) => ws.id === id)!,
   } as unknown as Context;
   const delivered: { sessionId: string; text: string }[] = [];
   const transcript: ChatItem[] = [];
   const firstMessages: string[] = [];
+  const startedOn: string[][] = [];
   const orchestration = createOrchestration({
     ctx,
     send: async () => OK,
@@ -79,10 +83,14 @@ function setup() {
       delivered.push({ sessionId, text });
       return OK;
     },
-    startWorker: (origin, lane, task) => {
+    startWorker: (origin, lane, task, buildsOn) => {
+      startedOn.push(buildsOn);
       origin.groupId ??= 'group';
       const created = workspace(lane.name, origin.groupId);
-      created.sessions[0].agent = task.agent;
+      Object.assign(created.sessions[0], {
+        agent: task.agent,
+        model: task.model,
+      });
       state.workspaces.push(created);
       firstMessages.push(task.text);
       return created;
@@ -131,6 +139,7 @@ function setup() {
     notify,
     startWorker,
     firstMessages,
+    startedOn,
   };
 }
 
@@ -388,5 +397,136 @@ describe('orchestration', () => {
 
     expect(reply).toMatchObject({ ok: false });
     expect(reply.output).toContain('not part of any run');
+  });
+});
+
+describe('a mission with a team', () => {
+  function teamSetup(change: Partial<Team> = {}) {
+    const all = setup();
+    const [lead] = all.state.workspaces;
+    const auto = autoTeam(all.state.settings);
+    lead.teamCopy = {
+      ...auto,
+      roles: auto.roles.map((role) =>
+        role.id === 'builder' ? { ...role, model: 'builder-model' } : role,
+      ),
+      ...change,
+    };
+    const create = (title: string, ...extra: string[]) =>
+      all.cli(
+        'lead-chat',
+        'task',
+        'create',
+        '--title',
+        title,
+        '--spec',
+        'do',
+        ...extra,
+      );
+    const start = (task: string, ...extra: string[]) =>
+      all.cli('lead-chat', 'worker', 'start', '--task', task, ...extra);
+    return { ...all, lead, create, start };
+  }
+
+  it('shows the tasks to the user first, and starts them as the user changed them', async () => {
+    const { lead, create, start, orchestration, delivered, notify, state } =
+      teamSetup();
+    await create('api');
+    await create('page', '--deps', 't1');
+
+    await start('t1');
+    await start('t1');
+
+    expect(state.workspaces).toHaveLength(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const { tasks } = lead.plan!;
+    expect(tasks.map(({ id, after }) => [id, after])).toEqual([
+      ['t1', []],
+      ['t2', ['t1']],
+    ]);
+
+    const approved = await orchestration.approvePlan(lead.id, [
+      { ...tasks[0], title: 'endpoint' },
+    ]);
+    const started = await start('t1');
+
+    expect(approved.ok && started.ok).toBe(true);
+    expect(delivered[0].text).toContain('t1 [ready] endpoint');
+    expect(state.workspaces[1]).toMatchObject({
+      name: 'endpoint',
+      sessions: [{ model: 'builder-model', role: 'builder' }],
+    });
+  });
+
+  it('asks again about a task that was not in the approved plan', async () => {
+    const { lead, create, start, orchestration, state } = teamSetup();
+    await create('api');
+    await start('t1');
+    await orchestration.approvePlan(lead.id, lead.plan!.tasks);
+    await create('extra');
+
+    await start('t2');
+
+    expect(state.workspaces).toHaveLength(1);
+    expect(lead.plan).toMatchObject({
+      approvedAt: null,
+      tasks: [{ id: 't2' }],
+    });
+  });
+
+  it('starts without asking when the mission works alone', async () => {
+    const { lead, create, start, state } = teamSetup();
+    lead.unattended = true;
+    await create('api');
+
+    await start('t1');
+
+    expect(state.workspaces).toHaveLength(2);
+  });
+
+  it('holds a team to its limits', async () => {
+    const { create, start, cli } = teamSetup({
+      addAgents: 'freely',
+      limits: { agents: 1, messages: 100, cost: null },
+    });
+    await create('one');
+    await create('two');
+
+    expect((await create('x', '--role', 'writer')).output).toContain(
+      'There is no role writer',
+    );
+    expect((await start('t1', '--model', 'other')).ok).toBe(false);
+    expect((await start('t1')).ok).toBe(true);
+    expect((await start('t2')).output).toContain('At most 1 agents');
+    expect(
+      (await cli('one-chat', 'run', 'create', '--objective', 'more')).output,
+    ).toContain('Only the lead adds agents');
+  });
+
+  it('adds no agents when the team never does', async () => {
+    const { create, start } = teamSetup({ addAgents: 'never' });
+    await create('one');
+
+    expect((await start('t1')).output).toContain('Do the work yourself');
+  });
+
+  it('starts a task on the branches of the tasks it needs', async () => {
+    const { lead, create, start, cli, startedOn, firstMessages } = teamSetup();
+    lead.unattended = true;
+    await create('api');
+    await create('schema');
+    await create('page', '--deps', 't1,t2');
+    for (const [task, chat] of [
+      ['t1', 'api-chat'],
+      ['t2', 'schema-chat'],
+    ]) {
+      await start(task);
+      await cli(chat, 'done', '--outcome', 'succeeded', '--summary', 'ok');
+    }
+
+    await start('t3');
+
+    expect(startedOn.at(-1)).toEqual(['api', 'schema']);
+    expect(firstMessages.at(-1)).toContain('on these branches: api, schema');
   });
 });

@@ -589,6 +589,37 @@ export async function branchIsIn(
   return (await git.tryRun(repo, args)) !== null;
 }
 
+export async function mergeBranch(
+  git: Git,
+  worktree: string,
+  branch: string,
+  env: NodeJS.ProcessEnv,
+): Promise<boolean> {
+  try {
+    await git.run(worktree, ['merge', '--no-edit', branch], env);
+    return true;
+  } catch {
+    await git.tryRun(worktree, ['merge', '--abort']);
+    return false;
+  }
+}
+
+export async function hasOwnCommits(
+  git: Git,
+  repo: string,
+  branch: string,
+  base: string,
+): Promise<boolean> {
+  const count = await git.tryRun(repo, [
+    'rev-list',
+    '--count',
+    `origin/${base}..refs/heads/${branch}`,
+  ]);
+  return count === null
+    ? branchExists(git, repo, branch)
+    : Number(count.trim()) > 0;
+}
+
 export async function hasUpstream(git: Git, worktree: string) {
   return (
     (await git.tryRun(worktree, [

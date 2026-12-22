@@ -580,6 +580,7 @@ export interface Workspace {
   folderId?: string | null;
   team?: string;
   costLimit?: number | null;
+  buildsOn?: string[];
   plan?: MissionPlan;
   teamCopy?: Team;
   costUsd?: number;
@@ -634,6 +635,7 @@ export interface PlannedTask {
 export interface MissionPlan {
   tasks: PlannedTask[];
   approvedAt: string | null;
+  runId?: string;
 }
 
 export type UnattendedSource = 'cli' | 'automation' | 'new-workspace';
@@ -733,6 +735,9 @@ export interface OrchestrationTask {
   workspaceId: string | null;
   sessionId: string | null;
   result: TaskResult | null;
+  role?: string;
+  doneWhen?: string[];
+  approved?: boolean;
 }
 
 export interface RunQuestion {

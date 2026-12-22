@@ -991,6 +991,7 @@ export function createDemoConnection(): Connection {
     },
     answerCommands: async () => undefined,
     teams: async () => [],
+    approveMissionPlan: async () => ({ ok: true, value: undefined }),
     async stopScript(workspaceId, kind) {
       const ref = `${workspaceId}:${kind}`;
       setState({

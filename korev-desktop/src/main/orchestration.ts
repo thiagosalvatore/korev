@@ -10,16 +10,31 @@ import {
   type OrchestrationRun,
   type OrchestrationTask,
   type PlanLane,
+  type PlannedTask,
   type Result,
   type SendOptions,
   type TaskOutcome,
   type Workspace,
 } from '../shared/model';
 import { korevMessage } from '../shared/message';
+import {
+  approvedTasks,
+  nextTaskNumber,
+  planProblem,
+} from '../shared/mission-plan';
+import { missionTeam } from '../shared/missions';
+import { loadout, type Team } from '../shared/teams';
 import { workspaceLabel } from '../shared/workspaces';
 import type { CliCall, CliReply } from './agent-server';
 import { errorMessage, type Context } from './context';
-import { commitsBehind } from './git';
+import { commitsBehind, hasOwnCommits } from './git';
+import {
+  needsApproval,
+  roleOfTask,
+  roleProblem,
+  startProblem,
+  tasksToApprove,
+} from './team-workers';
 
 export const MAX_RUN_DEPTH = 2;
 export const STALE_COMMIT_LIMIT = 20;
@@ -30,6 +45,12 @@ const MESSAGE_TYPES = ['status', 'escalation', 'handoff', 'merge_ready'];
 const OUTCOMES: TaskOutcome[] = ['succeeded', 'failed'];
 const SETTABLE_STATUSES = ['pending', 'completed', 'failed'] as const;
 const LIST_SEPARATOR = ',';
+const RESULT_SEPARATOR = ';';
+const PLAN_TITLE = 'Plan to approve';
+const PLAN_SHOWN =
+  'Korev shows your tasks to the user, who can change them and has to approve them. No worker started. Tell the user in one or two sentences why the work splits this way, then end your turn. The answer arrives as a message.';
+const WORK_ALONE =
+  'The user wants one agent for this. Do all of the work yourself, in this workspace.';
 const RUN_PAUSED_TITLE = 'Orchestration paused';
 const RESUME_PLACES =
   "in the coordinator's chat, or on the Runs page in the left sidebar of Korev";
@@ -52,17 +73,20 @@ Coordinator
   korev run show [--json]
   korev task create --title "<short name>" --spec "<everything the worker needs>"
                     [--deps t1,t2] [--repo <repository name>]
+                    [--role <role>] [--done-when "<result>; <result>"]
       A task waits until every task in --deps is completed. A task can only
-      depend on tasks created before it.
+      depend on tasks created before it. A mission with a team has roles,
+      which decide the agent, the model and what the worker may do.
   korev task list [--ready] [--json]
-  korev task update --id t1 [--title ...] [--spec ...] [--deps ...]
+  korev task update --id t1 [--title ...] [--spec ...] [--deps ...] [--role ...]
                     [--status pending|completed|failed]
   korev worker start --task t1 [--agent ${AGENT_KINDS.join('|')}] [--model <id>]
                      [--effort <level>] [--workspace <name>] [--allow-stale]
       Starts a worker in a new linked workspace. --workspace reuses the
       workspace of a finished worker instead. Korev refuses a reused
       workspace that is more than ${STALE_COMMIT_LIMIT} commits behind its base unless you
-      pass --allow-stale.
+      pass --allow-stale. In a mission with a team, the role of the task picks
+      the agent, and Korev can show your tasks to the user first.
   korev worker list [--json]
   korev worker stop --task t1       Stop the worker. The task can be restarted.
   korev worker release --task t1    Archive a finished worker's workspace.
@@ -102,7 +126,12 @@ export interface OrchestrationDeps {
   ctx: Context;
   send(sessionId: string, options: SendOptions): Promise<Result>;
   continueChat(sessionId: string, text: string): Promise<Result>;
-  startWorker(origin: Workspace, lane: PlanLane, task: SendOptions): Workspace;
+  startWorker(
+    origin: Workspace,
+    lane: PlanLane,
+    task: SendOptions,
+    buildsOn: string[],
+  ): Workspace;
   stopWorkspace(workspace: Workspace): void;
   archive(workspaceId: string): Promise<Result>;
   transcript(sessionId: string): Promise<ChatItem[]>;
@@ -121,6 +150,7 @@ export interface Orchestration {
     answer: string,
   ): Promise<Result>;
   resolveGate(runId: string, gateId: string, choice: string): Promise<Result>;
+  approvePlan(workspaceId: string, tasks: PlannedTask[]): Promise<Result>;
 }
 
 export type Command = (call: CliCall, args: string[]) => Promise<CliReply>;
@@ -139,10 +169,10 @@ function ok(): Result {
   return { ok: true, value: undefined };
 }
 
-function list(value: string | undefined): string[] {
+function list(value: string | undefined, separator = LIST_SEPARATOR): string[] {
   if (!value) return [];
   return value
-    .split(LIST_SEPARATOR)
+    .split(separator)
     .map((entry) => entry.trim())
     .filter(Boolean);
 }
@@ -226,15 +256,28 @@ function decisionLines(run: OrchestrationRun, task: OrchestrationTask) {
   ].join('\n');
 }
 
+function doneWhenLines(task: OrchestrationTask) {
+  if (!task.doneWhen?.length) return null;
+  return ['Done when:', ...task.doneWhen.map((item) => `- ${item}`)].join('\n');
+}
+
+function earlierWorkLines(branches: string[]) {
+  if (!branches.length) return null;
+  return `Your branch starts from the work of earlier tasks, on these branches: ${branches.join(', ')}. Before you start, run \`git merge <branch>\` for each one. Korev already did this where it could, so it only has something to do after a conflict. Resolve the conflict and commit.`;
+}
+
 export function workerPreamble(
   run: OrchestrationRun,
   task: OrchestrationTask,
+  buildsOn: string[] = [],
 ): string {
   return [
     `You are a worker in a Korev orchestration run. Another agent, the coordinator, gave you this task.`,
     `Task ${task.id}: ${task.title}`,
     run.objective ? `Objective of the whole run: ${run.objective}` : null,
     task.spec,
+    doneWhenLines(task),
+    earlierWorkLines(buildsOn),
     decisionLines(run, task),
     [
       `Work only in this workspace and commit on its branch.`,
@@ -302,6 +345,10 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
   function createRun(sessionId: string, objective: string): OrchestrationRun {
     const { workspace } = workspaceChat(sessionId);
     const parent = workerTask(sessionId)?.run ?? null;
+    if (parent && teamOf(workspace))
+      throw new CliError(
+        'Only the lead adds agents in this mission. Ask it with `korev ask`.',
+      );
     const depth = parent ? parent.depth + 1 : 0;
     if (depth > MAX_RUN_DEPTH)
       throw new CliError(
@@ -342,15 +389,20 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     return ids;
   }
 
+  function messageLimit(run: OrchestrationRun): number {
+    const lead = ctx.workspace(run.coordinatorWorkspaceId);
+    return teamOf(lead)?.limits.messages ?? MAX_WAKES_PER_RUN;
+  }
+
   function countWake(run: OrchestrationRun) {
     if (run.paused) return;
     run.wakes += 1;
-    if (run.wakes <= MAX_WAKES_PER_RUN) return;
+    if (run.wakes <= messageLimit(run)) return;
     run.paused = true;
     const coordinator = ctx.workspace(run.coordinatorWorkspaceId);
     ctx.deps.notify({
       title: RUN_PAUSED_TITLE,
-      body: `${workspaceLabel(coordinator)} reached ${MAX_WAKES_PER_RUN} messages. Click Resume run ${RESUME_PLACES}.`,
+      body: `${workspaceLabel(coordinator)} reached ${messageLimit(run)} messages. Click Resume run ${RESUME_PLACES}.`,
       workspaceId: coordinator.id,
       sessionId: run.coordinatorSessionId,
     });
@@ -415,6 +467,85 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       fast: sameAgent && coordinator.fast,
       fromKorev: true,
     };
+  }
+
+  function teamOf(workspace: Workspace): Team | null {
+    return missionTeam(ctx.store.state, workspace.id);
+  }
+
+  function checkedRole(sessionId: string, id: string | undefined) {
+    if (!id) return undefined;
+    const problem = roleProblem(teamOf(workspaceChat(sessionId).workspace), id);
+    if (problem) throw new CliError(problem);
+    return id;
+  }
+
+  function teamOptions(
+    team: Team,
+    task: OrchestrationTask,
+    values: { agent?: string; model?: string; effort?: string },
+    text: string,
+  ): SendOptions {
+    if (values.agent || values.model || values.effort)
+      throw new CliError(
+        "This mission's team picks the agent and the model. Set the role of the task instead.",
+      );
+    return {
+      text,
+      ...loadout(roleOfTask(team, task) ?? team.lead, ctx.store.state.settings),
+      planMode: false,
+      fast: false,
+      fromKorev: true,
+    };
+  }
+
+  function showPlan(
+    lead: Workspace,
+    run: OrchestrationRun,
+    tasks: PlannedTask[],
+  ): CliReply {
+    const isShown =
+      lead.plan?.approvedAt === null &&
+      JSON.stringify(lead.plan.tasks) === JSON.stringify(tasks);
+    if (!isShown) {
+      lead.plan = { runId: run.id, tasks, approvedAt: null };
+      saveAndEmit();
+      ctx.deps.notify({
+        title: PLAN_TITLE,
+        body: tasks.map(({ title }) => title).join(', '),
+        workspaceId: lead.id,
+        sessionId: run.coordinatorSessionId,
+      });
+    }
+    return done(PLAN_SHOWN);
+  }
+
+  async function earlierBranches(
+    lead: Workspace,
+    run: OrchestrationRun,
+    task: OrchestrationTask,
+  ): Promise<string[]> {
+    const repo = ctx.repo(task.repoId ?? lead.repoId);
+    const earlier = run.tasks
+      .filter(({ id }) => task.deps.includes(id))
+      .flatMap(({ workspaceId }) =>
+        ctx.store.state.workspaces.filter(
+          ({ id, repoId, archivedAt }) =>
+            id === workspaceId && repoId === repo.id && !archivedAt,
+        ),
+      )
+      .filter(
+        ({ id }) =>
+          !ctx.runtime(id).prs.some(({ state }) => state === 'MERGED'),
+      );
+    const withWork = await Promise.all(
+      earlier.map(({ branch, baseBranch }) =>
+        hasOwnCommits(ctx.git, repo.path, branch, baseBranch),
+      ),
+    );
+    return earlier
+      .filter((_, index) => withWork[index])
+      .map(({ branch }) => branch);
   }
 
   function linkedWorkspace(origin: Workspace, name: string) {
@@ -514,11 +645,14 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         spec: 'string',
         deps: 'string',
         repo: 'string',
+        role: 'string',
+        'done-when': 'string',
       });
+      const role = checkedRole(call.sessionId, values.role);
       const run =
         coordinatedRun(call.sessionId) ?? createRun(call.sessionId, '');
       const task: OrchestrationTask = {
-        id: `${TASK_ID_PREFIX}${run.tasks.length + 1}`,
+        id: `${TASK_ID_PREFIX}${nextTaskNumber(run.tasks)}`,
         title: required(values.title, 'title'),
         spec: required(values.spec, 'spec'),
         deps: checkedDeps(run, list(values.deps), run.tasks.length),
@@ -527,6 +661,8 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         workspaceId: null,
         sessionId: null,
         result: null,
+        role,
+        doneWhen: list(values['done-when'], RESULT_SEPARATOR),
       };
       run.tasks.push(task);
       saveAndEmit();
@@ -552,9 +688,13 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         spec: 'string',
         deps: 'string',
         status: 'string',
+        role: 'string',
       });
       const run = requireRun(call.sessionId);
       const task = findTask(run, values.id);
+      const role = checkedRole(call.sessionId, values.role);
+      if (role && role !== task.role)
+        Object.assign(task, { role, approved: false });
       if (values.title) task.title = values.title.trim();
       if (values.spec) task.spec = values.spec.trim();
       if (values.deps !== undefined)
@@ -586,6 +726,11 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
       const run = requireRun(call.sessionId);
       if (run.paused) throw new CliError(RUN_PAUSED);
       const task = findTask(run, values.task);
+      const coordinator = workspaceChat(call.sessionId);
+      const team = teamOf(coordinator.workspace);
+      const buildsOn = team
+        ? await earlierBranches(coordinator.workspace, run, task)
+        : [];
       const state = taskState(run, task);
       if (state === 'pending')
         throw new CliError(`${task.id} waits for ${task.deps.join(', ')}.`);
@@ -595,12 +740,21 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
         );
       if (taskIsRunning(task) || state === 'completed')
         throw new CliError(`${task.id} is already ${state}.`);
-      const coordinator = workspaceChat(call.sessionId);
-      const options = agentOptions(
-        coordinator.session,
-        values,
-        workerPreamble(run, task),
-      );
+      if (team) {
+        const mission = { team, lead: coordinator.workspace, runs: runs() };
+        const problem = startProblem(mission, task);
+        if (problem) throw new CliError(problem);
+        if (needsApproval(mission, task))
+          return showPlan(
+            coordinator.workspace,
+            run,
+            tasksToApprove(team, run),
+          );
+      }
+      const preamble = workerPreamble(run, task, buildsOn);
+      const options = team
+        ? teamOptions(team, task, values, preamble)
+        : agentOptions(coordinator.session, values, preamble);
       const workspace = values.workspace
         ? await reuseWorkspace(
             coordinator.workspace,
@@ -615,7 +769,10 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
               repoId: task.repoId ?? undefined,
             },
             options,
+            buildsOn,
           );
+      const role = team && roleOfTask(team, task);
+      if (role) workspace.sessions[0].role = role.id;
       Object.assign(task, {
         status: 'dispatched',
         result: null,
@@ -903,6 +1060,18 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
     );
   }
 
+  function unknownPlace(lead: Workspace, tasks: PlannedTask[]): string | null {
+    const team = teamOf(lead);
+    const { repos } = ctx.store.state;
+    for (const { repoId, role } of tasks) {
+      if (repoId && !repos.some(({ id }) => id === repoId))
+        return 'A task is in a repository that Korev does not know';
+      const problem = role ? roleProblem(team, role) : null;
+      if (problem) return problem;
+    }
+    return null;
+  }
+
   function findRun(runId: string) {
     return runs().find((entry) => entry.id === runId);
   }
@@ -1041,6 +1210,32 @@ export function createOrchestration(deps: OrchestrationDeps): Orchestration {
           : null;
       const results = await Promise.all([wake(run, text), toWorker]);
       return results.find((result) => result && !result.ok) ?? ok();
+    },
+    async approvePlan(workspaceId, tasks) {
+      const lead = ctx.workspace(workspaceId);
+      const { plan } = lead;
+      const run = findRun(plan?.runId ?? '');
+      if (!plan || plan.approvedAt !== null || !run)
+        return { ok: false, message: 'There is no plan to approve' };
+      const problem = planProblem(tasks) ?? unknownPlace(lead, tasks);
+      if (problem) return { ok: false, message: problem };
+      run.tasks = approvedTasks(run.tasks, plan.tasks, tasks);
+      lead.plan = {
+        ...plan,
+        tasks,
+        approvedAt: ctx.deps.now().toISOString(),
+      };
+      const approved = run.tasks.filter(
+        (task) => task.approved && task.status === 'pending',
+      );
+      const text = tasks.length
+        ? [
+            'The user approved the plan and may have changed it. These are the tasks now:',
+            ...approved.map((task) => `${taskLine(run, task)}\n${task.spec}`),
+            'Start the ready ones with `korev worker start`.',
+          ].join('\n\n')
+        : WORK_ALONE;
+      return wake(run, korevMessage(USER, 'decision', text));
     },
     async resumeTask(runId, taskId) {
       const run = findRun(runId);
