@@ -47,8 +47,10 @@ const HIGHLIGHTED: ReadonlySet<MissionStatus> = new Set([
   'answered',
 ]);
 
+type Status = MissionStatus | MissionTaskStatus;
+
 const ICONS: Record<
-  Exclude<MissionStatus, 'working'>,
+  Exclude<Status, 'working'>,
   { Icon: LucideIcon; color: keyof Theme }
 > = {
   'needs-you': { Icon: MessageCircleQuestion, color: 'warningText' },
@@ -59,6 +61,9 @@ const ICONS: Record<
   idle: { Icon: Circle, color: 'fg4' },
   merged: { Icon: GitMerge, color: 'merged' },
   archived: { Icon: Archive, color: 'fg4' },
+  done: { Icon: CircleCheck, color: 'successText' },
+  failed: { Icon: TriangleAlert, color: 'dangerText' },
+  stopped: { Icon: TriangleAlert, color: 'dangerText' },
 };
 
 const PROGRESS_COLORS: Record<MissionTaskStatus, keyof Theme> = {
@@ -79,14 +84,16 @@ function isBroken(mission: Mission): boolean {
   return kind === 'failed' || kind === 'stuck';
 }
 
-export function MissionIcon({ mission }: { mission: Mission }) {
+export function StatusIcon({ status }: { status: Status }) {
   const theme = useTheme();
-  if (isBroken(mission))
-    return <TriangleAlert size={ROW_ICON_SIZE} color={theme.dangerText} />;
-  if (mission.status === 'working')
+  if (status === 'working')
     return <ActivityIndicator size="small" color={theme.accentText} />;
-  const { Icon, color } = ICONS[mission.status];
+  const { Icon, color } = ICONS[status];
   return <Icon size={ROW_ICON_SIZE} color={theme[color]} />;
+}
+
+export function MissionIcon({ mission }: { mission: Mission }) {
+  return <StatusIcon status={isBroken(mission) ? 'failed' : mission.status} />;
 }
 
 export function MissionProgress({ tasks }: { tasks: MissionTask[] }) {
@@ -132,7 +139,7 @@ function rowLine(state: AppState, mission: Mission): string {
   return missionLine(mission);
 }
 
-function useArchive(state: AppState, mission: Mission) {
+export function useArchive(state: AppState, mission: Mission) {
   const { api } = useConnection();
   const canArchiveQuestions = useMacAnswers(archiveAskProbe);
   const canArchive = mission.ask

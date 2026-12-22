@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { GitBranch, GitPullRequest } from 'lucide-react-native';
+import { GitBranch, GitPullRequest, ListChecks } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text } from 'react-native';
 import {
@@ -27,6 +27,11 @@ import {
   waitsForLane,
   workspaceLabel,
 } from '../../../../korev-desktop/src/shared/workspaces';
+import {
+  findMission,
+  missions,
+  type Mission,
+} from '../../../../korev-desktop/src/shared/missions';
 import { attempt } from '../../attempt';
 import { Chat } from '../../chat/Chat';
 import {
@@ -37,6 +42,8 @@ import {
 import { prCapsuleLabel } from '../../chat/chatStatus';
 import { RunDecisions } from '../../chat/RunDecisions';
 import { useAppState, useMarkRead, usePendingAction } from '../../hooks';
+import { useArchive } from '../../MissionRow';
+import { needsElsewhere } from '../../missionTasks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
 import {
@@ -111,6 +118,7 @@ function unansweredLabel(count: number): string | undefined {
 
 function useWorkspaceActions(
   state: AppState,
+  mission: Mission,
   workspace: Workspace,
   runtime: WorkspaceRuntime | undefined,
   session: ChatSession | undefined,
@@ -120,12 +128,15 @@ function useWorkspaceActions(
   const newerMac = useNewerMac();
   const canEdit = useMacAnswers(workspaceEditsProbe);
   const canOpenAsWorkspace = useMacAnswers(startFromAskProbe);
+  const archiveMission = useArchive(state, mission);
   const { pending, run } = usePendingAction();
   const [chosenUrl, setChosenUrl] = useState<string | null>(null);
   const prs = runtime?.prs ?? [];
   const pr = primaryPr(workspace, runtime, chosenUrl);
   const step = nextPrStep(pr);
   const busy = pending !== null;
+  const partOfTeam =
+    mission.workspaces.filter(({ archivedAt }) => !archivedAt).length > 1;
   const canRunStep = !PROMPT_STEPS.has(step) || Boolean(session);
 
   const runPrStep = (prStep: PrStep) =>
@@ -397,8 +408,21 @@ function useWorkspaceActions(
       label: '',
       inline: true,
       items: [
+        ...(archiveMission && partOfTeam
+          ? [
+              {
+                label: 'Archive mission',
+                icon: 'archivebox' as const,
+                destructive: true,
+                disabled: busy,
+                onPress: () => void run('archive-mission', archiveMission),
+              },
+            ]
+          : []),
         {
-          label: PR_STEPS.archive.label,
+          label: partOfTeam
+            ? 'Archive only this workspace'
+            : PR_STEPS.archive.label,
           icon: 'archivebox',
           destructive: step !== 'archive',
           disabled: busy,
@@ -422,13 +446,43 @@ function useWorkspaceActions(
   return { pr, menu, floatingAction, openChecks, openChanges };
 }
 
+function TasksCapsule({
+  mission,
+  workspaceId,
+}: {
+  mission: Mission;
+  workspaceId: string;
+}) {
+  const theme = useTheme();
+  const count = mission.tasks.length;
+  if (!count) return null;
+  const tone = needsElsewhere(mission, workspaceId)
+    ? theme.warningText
+    : undefined;
+  return (
+    <Capsule
+      icon={<ListChecks size={CAPSULE_ICON_SIZE} color={tone ?? theme.fg3} />}
+      label={count === 1 ? '1 task' : `${count} tasks`}
+      tone={tone}
+      accessibilityLabel={
+        tone ? 'Show the tasks. Another one needs you' : 'Show the tasks'
+      }
+      onPress={() =>
+        router.push({ pathname: '/mission/[id]', params: { id: workspaceId } })
+      }
+    />
+  );
+}
+
 function WorkspaceAccessory({
+  mission,
   workspace,
   runtime,
   pr,
   onOpenChecks,
   onOpenChanges,
 }: {
+  mission: Mission;
   workspace: Workspace;
   runtime: WorkspaceRuntime | undefined;
   pr: PrStatus | null;
@@ -456,6 +510,7 @@ function WorkspaceAccessory({
         ) : null
       }
     >
+      <TasksCapsule mission={mission} workspaceId={workspace.id} />
       <Capsule
         icon={<GitBranch size={CAPSULE_ICON_SIZE} color={theme.fg3} />}
         label={`${workspace.branch} → ${workspace.baseBranch}${diffStat}`}
@@ -477,12 +532,14 @@ function WorkspaceAccessory({
 
 function WorkspaceChat({
   state,
+  mission,
   workspace,
   runtime,
   session,
   onSelect,
 }: {
   state: AppState;
+  mission: Mission;
   workspace: Workspace;
   runtime: WorkspaceRuntime | undefined;
   session: ChatSession | undefined;
@@ -490,7 +547,7 @@ function WorkspaceChat({
 }) {
   const styles = makeStyles(useTheme());
   const { pr, menu, floatingAction, openChecks, openChanges } =
-    useWorkspaceActions(state, workspace, runtime, session, onSelect);
+    useWorkspaceActions(state, mission, workspace, runtime, session, onSelect);
   const waiting = waitingSessionIds(state);
   const otherChatWaits = workspace.sessions.some(
     (entry) => entry.id !== session?.id && waiting.has(entry.id),
@@ -501,6 +558,7 @@ function WorkspaceChat({
   const accessory = (
     <>
       <WorkspaceAccessory
+        mission={mission}
         workspace={workspace}
         runtime={runtime}
         pr={pr}
@@ -574,9 +632,13 @@ export default function WorkspaceScreen() {
     defaultSession(state, workspace);
   if (session && session.id !== selectedId) setSelectedId(session.id);
 
+  const mission = findMission(missions(state), workspace.id);
+  if (!mission) return null;
+
   return (
     <WorkspaceChat
       state={state}
+      mission={mission}
       workspace={workspace}
       runtime={runtime}
       session={session}
