@@ -20,8 +20,8 @@ import {
   type Result,
 } from '../../../../../korev-desktop/src/shared/model';
 import {
+  liveWorkspaceOfPr,
   reviewChatOf,
-  workspaceOfPr,
 } from '../../../../../korev-desktop/src/shared/workspaces';
 import { attempt } from '../../../attempt';
 import { chooseOption } from '../../../chooseOption';
@@ -40,7 +40,9 @@ function actionLabels(state: AppState, pr: InboxPullRequest) {
   return {
     review: reviewChatOf(state, pr.url) ? 'Open review' : 'Review',
     explain: 'Explain',
-    workspace: workspaceOfPr(state, pr.url) ? 'Open workspace' : 'Check out',
+    workspace: liveWorkspaceOfPr(state, pr.url)
+      ? 'Open workspace'
+      : 'Check out',
     github: 'Open on GitHub',
   };
 }
@@ -77,7 +79,7 @@ async function explain(api: Api, pr: InboxPullRequest) {
 }
 
 async function checkOut(api: Api, state: AppState, pr: InboxPullRequest) {
-  const existing = workspaceOfPr(state, pr.url);
+  const existing = liveWorkspaceOfPr(state, pr.url);
   if (existing) return openWorkspace(existing.id);
   await attempt('Korev could not check out the pull request', async () => {
     const created = await api.createWorkspaces([pr.repoId], null, {
