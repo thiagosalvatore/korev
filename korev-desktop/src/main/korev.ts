@@ -153,6 +153,7 @@ import { createAppCommands } from './app-commands';
 import { createSpotlight } from './spotlight';
 import { repoFavicon } from './repo-icon';
 import { ATTACHMENTS_DIR, attachmentsDir, openStore } from './store';
+import { listTeams } from './team-files';
 import { createTerminals, type SpawnPty } from './terminals';
 import { isNewer, type Release } from './updates';
 import {
@@ -1797,6 +1798,12 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     answerCommands: async (repoId, commandIds, allow) =>
       answerCommands(ctx, repoId, commandIds, allow),
+    teams: () =>
+      listTeams({
+        home: deps.home,
+        repos: store.state.repos,
+        settings: store.state.settings,
+      }),
     convertKorevJson: (repoId) => convertKorevJson(ctx.repo(repoId).path),
     async openRepoSettingsFile(repoId, layer) {
       const file = repoSettingsFile(ctx.repo(repoId).path, layer);

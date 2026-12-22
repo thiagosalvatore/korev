@@ -980,6 +980,7 @@ export function createDemoConnection(): Connection {
       return ok();
     },
     answerCommands: async () => undefined,
+    teams: async () => [],
     async stopScript(workspaceId, kind) {
       const ref = `${workspaceId}:${kind}`;
       setState({
