@@ -91,18 +91,21 @@ function onAccount(
   };
 }
 
-function TaskModel({
+export function ModelSettingPicker({
   state,
-  setting,
+  label,
+  noChoice = 'Same as chats',
+  picksAccount = true,
   current,
   save,
 }: {
   state: AppState;
-  setting: ModelSettingKey;
+  label: string;
+  noChoice?: string | null;
+  picksAccount?: boolean;
   current: ModelSetting | null;
   save: (value: ModelSetting | null) => void;
 }) {
-  const { label, description } = useRowText(setting);
   const { defaultAgent, defaultEffort } = state.settings;
   const choices = modelChoices(
     state,
@@ -125,41 +128,67 @@ function TaskModel({
     );
   };
   return (
-    <BlockRow title={label} description={description}>
-      <div className="flex gap-2">
-        <Select
-          ariaLabel={label}
-          className="w-56"
-          options={[
-            { value: SAME_AS_CHATS, label: 'Same as chats' },
-            ...choices.map((choice) => ({
-              value: loadoutKey(choice.agent, choice.id),
-              label: `${AGENT_LABELS[choice.agent]} · ${choice.label}`,
-            })),
-          ]}
-          value={
-            current ? loadoutKey(current.agent, current.model) : SAME_AS_CHATS
-          }
-          onChange={choose}
-        />
-        {current ? (
-          <>
+    <div className="flex gap-2">
+      <Select
+        ariaLabel={label}
+        className="w-56"
+        options={[
+          ...(noChoice === null
+            ? []
+            : [{ value: SAME_AS_CHATS, label: noChoice }]),
+          ...choices.map((choice) => ({
+            value: loadoutKey(choice.agent, choice.id),
+            label: `${AGENT_LABELS[choice.agent]} · ${choice.label}`,
+          })),
+        ]}
+        value={
+          current ? loadoutKey(current.agent, current.model) : SAME_AS_CHATS
+        }
+        onChange={choose}
+      />
+      {current ? (
+        <>
+          {picksAccount ? (
             <TaskAccount
               state={state}
               label={label}
               current={current}
               onChange={save}
             />
-            <Select
-              ariaLabel={`${label} effort`}
-              className="w-28"
-              options={[...effortLevels(current.agent, choices, current.model)]}
-              value={current.effort}
-              onChange={(effort) => save({ ...current, effort })}
-            />
-          </>
-        ) : null}
-      </div>
+          ) : null}
+          <Select
+            ariaLabel={`${label} effort`}
+            className="w-28"
+            options={[...effortLevels(current.agent, choices, current.model)]}
+            value={current.effort}
+            onChange={(effort) => save({ ...current, effort })}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function TaskModel({
+  state,
+  setting,
+  current,
+  save,
+}: {
+  state: AppState;
+  setting: ModelSettingKey;
+  current: ModelSetting | null;
+  save: (value: ModelSetting | null) => void;
+}) {
+  const { label, description } = useRowText(setting);
+  return (
+    <BlockRow title={label} description={description}>
+      <ModelSettingPicker
+        state={state}
+        label={label}
+        current={current}
+        save={save}
+      />
     </BlockRow>
   );
 }

@@ -9,6 +9,8 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState } from '../../shared/model';
+import { defaultSettings } from '../../shared/settings-registry';
+import { autoTeam } from '../../shared/teams';
 import { Toaster } from '../ui/toast';
 import {
   getUi,
@@ -18,6 +20,7 @@ import {
   type MissionRoute,
 } from '../ui-store';
 import { HomePage } from './HomePage';
+import { resetTeamsForTests } from './teams/team-store';
 
 const ISSUE = {
   number: 415,
@@ -46,6 +49,7 @@ const state = {
   unattendedQueue: [],
   dictation: { status: 'missing' },
   settings: {
+    ...defaultSettings('/home'),
     defaultAgent: 'claude',
     defaultModels: { claude: 'opus' },
     defaultEffort: { claude: 'high' },
@@ -157,6 +161,90 @@ describe('StartBox', () => {
     await screen.findByText('Choose a repository first');
     expect(message().value).toBe('Add a note');
     expect(argsOf('createWorkspaces')).toBeUndefined();
+  });
+
+  describe('with teams', () => {
+    const auto = autoTeam(defaultSettings('/home'));
+    const team = (
+      id: string,
+      name: string,
+      model: string,
+      repoId: string | null = null,
+    ) => ({
+      id,
+      name,
+      repoId,
+      source: repoId ? 'repo' : id === 'auto' ? 'built-in' : 'personal',
+      team: {
+        ...auto,
+        name,
+        lead: { agent: 'claude', model, effort: '' },
+      },
+      problem: null,
+    });
+
+    beforeEach(() => {
+      replies.teams = [
+        team('auto', 'Auto', 'opus'),
+        team('personal:night.toml', 'Night shift', 'haiku'),
+        team('repo:web:squad.toml', 'Squad', 'sonnet', 'web'),
+      ];
+    });
+    afterEach(() => {
+      delete replies.teams;
+      resetTeamsForTests();
+    });
+
+    const started = async () => {
+      send('Add a CSV import');
+      await waitFor(() => expect(argsOf('createWorkspaces')).toBeTruthy());
+      return argsOf('createWorkspaces');
+    };
+    const pick = async (from: string, to: string) => {
+      fireEvent.click(
+        await screen.findByRole('button', { name: `Team: ${from}` }),
+      );
+      fireEvent.click(screen.getByRole('menuitemradio', { name: to }));
+    };
+
+    it('starts with the team you pick, and shows the model of its lead', async () => {
+      show();
+      await pick('Auto', 'Night shift');
+
+      expect(await started()).toMatchObject([
+        ['web'],
+        { model: 'haiku', effort: 'high' },
+        { kind: 'new' },
+        'personal:night.toml',
+      ]);
+    });
+
+    it('asks a question with the model of your chats', async () => {
+      show();
+      await pick('Auto', 'Night shift');
+      fireEvent.click(screen.getByRole('tab', { name: 'Ask' }));
+      send('Why?');
+
+      await waitFor(() =>
+        expect(argsOf('send')?.[1]).toMatchObject({ model: 'opus' }),
+      );
+    });
+
+    it('offers the team of a repository only there', async () => {
+      show();
+      await pick('Auto', 'Squad');
+      fireEvent.click(screen.getByRole('button', { name: 'Repositories' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: /acme-web/ }));
+      fireEvent.click(screen.getByRole('checkbox', { name: /acme-api/ }));
+
+      expect(screen.getByRole('button', { name: 'Team: Auto' })).toBeTruthy();
+      expect(await started()).toMatchObject([
+        ['api'],
+        { model: 'opus' },
+        { kind: 'new' },
+        'default',
+      ]);
+    });
   });
 
   it('works alone for one mission only', async () => {
