@@ -60,6 +60,7 @@ import type {
   RepoSettingsTarget,
   RepoSettingsView,
 } from './repo-settings';
+import type { SyncSide } from './team-sync';
 import type { TeamDraft, TeamEntry } from './teams';
 
 export interface KorevApi {
@@ -80,6 +81,11 @@ export interface KorevApi {
   teams(): Promise<TeamEntry[]>;
   saveTeam(draft: TeamDraft): Promise<Result<string>>;
   deleteTeam(id: string): Promise<Result>;
+  teamSyncRepos(): Promise<Result<string[]>>;
+  startTeamSync(repo: string | null): Promise<Result>;
+  stopTeamSync(): Promise<void>;
+  syncTeams(): Promise<void>;
+  chooseSyncedTeam(file: string, keep: SyncSide): Promise<Result>;
   approveMissionPlan(
     workspaceId: string,
     tasks: PlannedTask[],

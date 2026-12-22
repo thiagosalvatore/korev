@@ -31,7 +31,7 @@ export function TeamPicker({
   const root = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(root, open, close);
-  const { teams } = useFreshTeams();
+  const { teams } = useFreshTeams(state);
   const picked = pickedTeam(teams, repoIds, team, state.settings);
   const usable = teamsFor(teams ?? [], repoIds).filter((entry) => entry.team);
   const groups = teamGroups(state, usable).filter(

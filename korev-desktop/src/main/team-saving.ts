@@ -85,7 +85,7 @@ async function writableFile(
   return isInside(root, realDir) && isInside(realDir, real) ? real : null;
 }
 
-async function replaceFile(target: string, text: string) {
+export async function replaceFile(target: string, text: string | Buffer) {
   const draft = `${target}.${randomUUID()}`;
   await writeFile(draft, text, { flag: 'wx' });
   await rename(draft, target);

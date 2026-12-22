@@ -49,12 +49,18 @@ interface Place {
   saves: string;
 }
 
+function aboutYours({ teamSync }: AppState): string {
+  return teamSync
+    ? `Yours · synced with ${teamSync.repo}`
+    : 'Yours · only on this Mac';
+}
+
 function placeOf(state: AppState, entry: TeamEntry | null): Place {
   if (!entry)
     return {
       icon: 'folder',
       path: 'Not saved yet',
-      about: 'Yours · only on this Mac',
+      about: aboutYours(state),
       saves: 'Save writes a file in ~/.korev/teams.',
     };
   if (!entry.file)
@@ -69,7 +75,7 @@ function placeOf(state: AppState, entry: TeamEntry | null): Place {
     return {
       icon: 'folder',
       path: `~/${file}`,
-      about: 'Yours · only on this Mac',
+      about: aboutYours(state),
       saves: `Save writes ~/${file}.`,
     };
   const repo = repoName(state, entry.repoId);

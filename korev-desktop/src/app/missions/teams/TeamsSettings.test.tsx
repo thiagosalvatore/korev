@@ -116,6 +116,7 @@ const state = {
 let teams: TeamEntry[];
 const call = vi.fn(async (method: string, args: unknown[]) => {
   if (method === 'teams') return teams;
+  if (method === 'teamSyncRepos') return { ok: true, value: ['me/dotfiles'] };
   if (method === 'saveTeam')
     return {
       ok: true,
@@ -126,19 +127,19 @@ const call = vi.fn(async (method: string, args: unknown[]) => {
 const callsTo = (method: string) =>
   call.mock.calls.filter(([name]) => name === method).map(([, args]) => args);
 
-function Page() {
+function Page({ shown }: { shown: AppState }) {
   const page = useUi((ui) => ui.missionPage);
   const section = page.kind === 'settings' ? page.section : '';
   return (
     <Toaster>
-      <TeamsSettings state={state} section={section} />
+      <TeamsSettings state={shown} section={section} />
     </Toaster>
   );
 }
 
-async function show(open: () => void) {
+async function show(open: () => void, shown = state) {
   open();
-  render(<Page />);
+  render(<Page shown={shown} />);
   await screen.findByRole('heading', { level: 1 }).catch(() => null);
 }
 
@@ -219,6 +220,37 @@ describe('the list of teams', () => {
         checks: [{ name: 'size', run: 'npm run size', when: 'each-task' }],
       },
     });
+  });
+});
+
+describe('syncing with GitHub', () => {
+  const teamSync = {
+    repo: 'me/korev-teams',
+    versions: {},
+    conflicts: [{ file: 'night.toml', mine: 'a', github: 'b' }],
+    syncedAt: new Date().toISOString(),
+    problem: null,
+  };
+
+  it('starts with the private repository you pick', async () => {
+    await show(() => openSettings(TEAMS_PAGE));
+    press('Sync with GitHub');
+    fireEvent.click(await screen.findByRole('radio', { name: 'me/dotfiles' }));
+    press('Start syncing');
+
+    await waitFor(() =>
+      expect(callsTo('startTeamSync')).toEqual([['me/dotfiles']]),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('asks which version to keep when both sides changed', async () => {
+    await show(() => openSettings(TEAMS_PAGE), { ...state, teamSync });
+    expect(screen.getByRole('alert').textContent).toContain(
+      'night.toml changed on this Mac and on GitHub.',
+    );
+    press('Use the one from GitHub');
+    expect(callsTo('chooseSyncedTeam')).toEqual([['night.toml', 'github']]);
   });
 });
 
