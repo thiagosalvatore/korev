@@ -800,7 +800,7 @@ export function createDemoConnection(): Connection {
           ),
         })),
       );
-      return ok();
+      return { ok: true, value: 'merged' };
     },
     async repoIcon() {
       return null;

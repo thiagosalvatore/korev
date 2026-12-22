@@ -380,6 +380,16 @@ export async function branchExists(git: Git, repo: string, branch: string) {
   return (await git.tryRun(repo, ['rev-parse', '--verify', ref])) !== null;
 }
 
+export async function hasCommitsBeyond(
+  git: Git,
+  worktree: string,
+  commit: string,
+): Promise<boolean> {
+  const range = `${commit}..HEAD`;
+  const found = await git.tryRun(worktree, ['rev-list', '-1', range]);
+  return Boolean(found?.trim());
+}
+
 export async function currentBranch(git: Git, worktree: string) {
   return (await git.tryRun(worktree, ['branch', '--show-current']))?.trim();
 }

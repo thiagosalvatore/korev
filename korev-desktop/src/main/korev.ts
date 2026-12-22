@@ -101,6 +101,7 @@ import {
   createGit,
   defaultBranch,
   fileDiff,
+  hasCommitsBeyond,
   listFiles,
   removeWorktree,
   listBranches,
@@ -130,6 +131,7 @@ import {
   keepReadyPrompt,
   mergePr,
   resolveConflictsPrompt,
+  retargetPr,
   reviewPrompt,
   reviewReplyInstruction,
 } from './pull-requests';
@@ -184,6 +186,8 @@ import {
 } from './workspaces';
 import { createVoiceCommands } from './voice-commands';
 import { createGhBackoff } from './gh-backoff';
+import { createMissionMerges } from './merge-mission';
+import { createMergeTarget } from './merge-target';
 
 export const PR_POLL_MS = 30_000;
 export const IDLE_PR_POLL_FACTOR = 4;
@@ -429,6 +433,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   const editors = installedEditors(deps.home);
   const backgroundTasks = new Set<Promise<unknown>>();
   let startsQueuedTasks = false;
+  let shuttingDown = false;
+  const wakeOnShutdown = new Set<() => void>();
   const agentServer = await startAgentServer(deps.cliDir, (call) =>
     appCommands.runCli(call),
   );
@@ -573,6 +579,8 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   );
 
   async function archive(workspaceId: string) {
+    if (missionMerges.isRunning(workspaceId))
+      return fail('Korev is merging this mission. Stop the merge first.');
     await spotlight.disableForWorkspace(workspaceId);
     const archived = await archiveWorkspace(
       ctx,
@@ -776,6 +784,98 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     return { workspace, urls, branch };
   }
 
+  async function latestPrOf(
+    workspace: Workspace,
+    branch: string,
+  ): Promise<PrStatus | null> {
+    const repo = await repoSlug(workspace);
+    if (!repo) return null;
+    const { prs, branchPrs } = await fetchPrs(
+      deps.run,
+      deps.env,
+      repoPath(workspace),
+      { urls: [], branches: [{ repo, branch }] },
+    );
+    const [url] = branchPrs.values();
+    return prs.get(url) ?? null;
+  }
+
+  const mergeTarget = createMergeTarget({ state: snapshot, latestPrOf });
+
+  function repoPath(workspace: Workspace) {
+    return ctx.repo(workspace.repoId).path;
+  }
+
+  function showPrs(workspaceId: string, fetched: Map<string, PrStatus>) {
+    const runtime = ctx.runtime(workspaceId);
+    runtime.prs = runtime.prs.map((pr) => fetched.get(pr.url) ?? pr);
+    ctx.emitState();
+  }
+
+  // Resolves early when Korev closes, so that a merge queue cannot hold it open.
+  function waitWhileOpen(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        wakeOnShutdown.delete(done);
+        resolve();
+      }
+      wakeOnShutdown.add(done);
+      if (shuttingDown) done();
+    });
+  }
+
+  const missionMerges = createMissionMerges({
+    state: snapshot,
+    fetchPrs: async (urls) =>
+      (await fetchPrs(deps.run, deps.env, deps.home, { urls, branches: [] }))
+        .prs,
+    showPrs,
+    target: mergeTarget,
+    retarget: (workspace, pr, base) =>
+      retargetPr(deps.run, deps.env, repoPath(workspace), pr.number, base),
+    merge: (workspace, pr) =>
+      mergePr(deps.run, deps.env, repoPath(workspace), pr, pr.headRefOid),
+    isBusy: (workspace) =>
+      hasRunningSession(workspace) ||
+      (workspace.workflow?.stage ?? 'idle') !== 'idle',
+    hasUnpushedCommits: async (workspace, pr) =>
+      workspace.branch === pr.headRefName &&
+      hasCommitsBeyond(git, workspace.path, pr.headRefOid),
+    async finished(workspaceIds, merged) {
+      const numbers = merged.map((pr) => `#${pr.number}`).join(', ');
+      deps.emit('toast', { title: `Merged ${numbers}`, tone: 'success' });
+      await refreshPrsOf(workspaceIds.map((id) => ctx.workspace(id)));
+    },
+    stopped(workspaceId, problem) {
+      const title = 'The merge stopped';
+      deps.emit('toast', { title: `${title}. ${problem}`, tone: 'danger' });
+      if (!deps.isWindowFocused())
+        deps.notify({ title, body: problem, workspaceId });
+    },
+    save: () => saveAndEmit(),
+    now: () => deps.now(),
+    background: (task) => ctx.background(task),
+    wait: waitWhileOpen,
+    closing: () => shuttingDown,
+  });
+  missionMerges.interruptAll();
+
+  async function mergeInto(
+    workspace: Workspace,
+    pr: PrStatus,
+  ): Promise<string | null> {
+    const cwd = repoPath(workspace);
+    const target = await mergeTarget(workspace, pr);
+    if (!target.ok) return target.message;
+    const moved =
+      target.value === pr.baseRefName
+        ? null
+        : await retargetPr(deps.run, deps.env, cwd, pr.number, target.value);
+    return moved ?? mergePr(deps.run, deps.env, cwd, pr);
+  }
+
   async function refreshPrs(workspaceId: string): Promise<PrStatus[]> {
     const [prs] = await refreshPrsOf([ctx.workspace(workspaceId)]);
     return prs ?? [];
@@ -829,6 +929,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       JSON.stringify(runtime.strayWorktrees) !== JSON.stringify(strays);
     runtime.strayWorktrees = strays;
     if (prsChanged || straysChanged) ctx.emitState();
+    missionMerges.settle(workspaceId);
     if (readyToArchive(workspace, prs))
       await archiveIfConfigured(workspaceId, prs);
     await keepPrReadyIfConfigured(workspaceId, prs);
@@ -836,7 +937,6 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   }
 
   let checkingPrs = false;
-  let shuttingDown = false;
   const lastPrPoll = new Map<string, number>();
   const claudeShipRefs = new Set<string>();
   let lastReviewPoll = 0;
@@ -1027,6 +1127,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   async function archiveIfConfigured(workspaceId: string, prs: PrStatus[]) {
     const workspace = ctx.workspace(workspaceId);
     if (workspace.keepAfterMerge || workspace.archivedAt) return;
+    if (missionMerges.holds(workspaceId)) return;
     const config = await workspaceConfig(ctx, workspace);
     if (!config.archiveOnMerge) return;
     if (hasRunningSession(workspace)) return;
@@ -2203,9 +2304,16 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       const workspace = workspacePath(workspaceId);
       const pr = trackedPr(workspaceId, prNumber);
       if (!pr) return fail(`Pull request #${prNumber} is not tracked here`);
-      const problem = await mergePr(deps.run, deps.env, workspace.path, pr);
-      await refreshPrs(workspaceId);
-      return problem ? fail(problem) : ok(undefined);
+      const problem = await mergeInto(workspace, pr);
+      const refreshed = await refreshPrs(workspaceId);
+      if (problem) return fail(problem);
+      const now = refreshed.find((entry) => entry.url === pr.url);
+      return ok(now?.state === 'MERGED' ? 'merged' : 'accepted');
+    },
+    mergeMission: (missionId, confirmed) =>
+      missionMerges.start(missionId, confirmed),
+    async stopMissionMerge(missionId) {
+      missionMerges.stop(missionId);
     },
     async createPr(workspaceId, sessionId) {
       const workspace = ctx.workspace(workspaceId);
@@ -2426,6 +2534,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     async shutdown() {
       shuttingDown = true;
       startsQueuedTasks = false;
+      wakeOnShutdown.forEach((wake) => wake());
       clearInterval(prWatch);
       clearInterval(automationWatch);
       closeApprovals(ctx);

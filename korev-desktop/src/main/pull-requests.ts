@@ -54,6 +54,7 @@ function checksSelection(number: number, after: string | null): string {
 
 function prSelection(number: number): string {
   return `number url title state isDraft mergeable mergedAt reviewDecision
+    isInMergeQueue autoMergeRequest { enabledAt }
     headRefName headRefOid baseRefName createdAt
     labels(first: ${MAX_LABELS}) { nodes { name } }
     ${checksSelection(number, null)}
@@ -267,6 +268,8 @@ function toPrStatus(
     stack: open ? parsePrStack(pr) : null,
     unansweredThreads: open ? parseUnansweredThreads(pr, viewer) : [],
     prSteward: hasPrStewardLabel(pr),
+    mergeQueued:
+      open && (pr.isInMergeQueue === true || Boolean(pr.autoMergeRequest)),
   };
 }
 
@@ -640,10 +643,11 @@ export async function fetchReviewStatus(
   }
 }
 
-function mergeArgs(pr: PrStatus): string[] {
+function mergeArgs(pr: PrStatus, onlyCommit?: string): string[] {
   const number = String(pr.number);
+  const guard = onlyCommit ? ['--match-head-commit', onlyCommit] : [];
   return mergeScope(pr) === 'pr'
-    ? ['pr', 'merge', number, '--squash']
+    ? ['pr', 'merge', number, '--squash', ...guard]
     : ['stack', 'merge', number, '--yes', '--squash'];
 }
 
@@ -668,13 +672,31 @@ export async function mergePr(
   env: NodeJS.ProcessEnv,
   cwd: string,
   pr: PrStatus,
+  onlyCommit?: string,
 ): Promise<string | null> {
-  const result = await run('gh', mergeArgs(pr), {
+  const result = await run('gh', mergeArgs(pr, onlyCommit), {
     cwd,
     env,
     timeoutMs: GH_TIMEOUT_MS,
   });
   return result.exitCode === 0 ? null : result.stderr.trim() || 'Merge failed';
+}
+
+export async function retargetPr(
+  run: CommandRunner,
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  number: number,
+  base: string,
+): Promise<string | null> {
+  const result = await run(
+    'gh',
+    ['pr', 'edit', String(number), '--base', base],
+    { cwd, env, timeoutMs: GH_TIMEOUT_MS },
+  );
+  return result.exitCode === 0
+    ? null
+    : result.stderr.trim() || `Could not point #${number} at ${base}`;
 }
 
 export function createPrPrompt(baseBranch: string): string {
