@@ -9,6 +9,7 @@ import {
 } from '../../design-system';
 import type {
   AppState,
+  DiffStats,
   FileChange,
   TurnRange,
   Workspace,
@@ -42,7 +43,11 @@ function scrollToFile(path: string) {
   document.getElementById(`diff-${path}`)?.scrollIntoView({ block: 'start' });
 }
 
-function useChanges(workspace: Workspace, range: TurnRange | null) {
+function useChanges(
+  workspace: Workspace,
+  range: TurnRange | null,
+  stats: DiffStats | null | undefined,
+) {
   const [changes, setChanges] = useState<FileChange[] | null>(null);
   usePolling(
     () => {
@@ -53,7 +58,7 @@ function useChanges(workspace: Workspace, range: TurnRange | null) {
       void load.then(setChanges);
     },
     range ? null : REFRESH_MS,
-    [workspace.id, range?.to],
+    [workspace.id, range?.to, stats?.additions, stats?.deletions],
   );
   return changes;
 }
@@ -65,7 +70,11 @@ export function DiffView({
   onSendComments,
 }: DiffViewProps) {
   const range = tab.range ?? null;
-  const changes = useChanges(workspace, range);
+  const changes = useChanges(
+    workspace,
+    range,
+    state.runtime[workspace.id]?.stats,
+  );
   const ui = useUi(
     (value) => value.workspaces[workspace.id] ?? EMPTY_WORKSPACE_UI,
   );
@@ -110,7 +119,7 @@ export function DiffView({
           <span>
             {range
               ? 'Changes in this turn'
-              : `${changes.length} files · ${viewedCount} viewed`}
+              : `${changes.length} ${changes.length === 1 ? 'file' : 'files'} · ${viewedCount} viewed`}
           </span>
           <DiffStat
             additions={additions}
