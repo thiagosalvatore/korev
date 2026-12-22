@@ -2196,6 +2196,25 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).toEqual(['user', 'assistant', 'tool', 'result']);
   });
 
+  it('reads a file that an answer names, and nothing outside its repositories', async () => {
+    const repo = await addRepo();
+    const ask = await askAndWait([repo.id], 'Where is the README?');
+    const checkout = path.join(home, 'korev', 'workspaces', 'acme', '.ask');
+    const read = (file: string) => korev.api.readAskFile(ask.id, file);
+
+    const readme = await read('README.md');
+    expect(readme).toMatchObject({ repoId: repo.id, path: 'README.md' });
+    expect(await read(path.join(checkout, 'README.md'))).toEqual(readme);
+    expect(await read(`${repo.name}/README.md`)).toEqual(readme);
+    expect(await read('../../../.shrc')).toBeNull();
+    expect(await read('missing.ts')).toBeNull();
+
+    await writeFile(path.join(repo.path, 'README.md'), 'A later text\n');
+    git(repo.path, 'commit', '-qam', 'Change the README');
+    git(checkout, 'checkout', '-q', '--detach', 'main');
+    expect(await read('README.md')).toEqual(readme);
+  });
+
   it('answers an Ask chat without a repository in an empty folder', async () => {
     const askDir = path.join(home, 'korev', 'workspaces', '.ask');
     await mkdir(path.join(askDir, '.context'), { recursive: true });

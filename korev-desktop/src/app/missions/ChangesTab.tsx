@@ -55,7 +55,7 @@ export function ChangesTab({
           disabled={unchanged}
           onClick={() => reviewChanges(state, workspace)}
         >
-          Review
+          Review with an agent
         </Button>
         <Button
           size="sm"

@@ -173,6 +173,11 @@ export async function deleteAsk(ask: AskChat) {
   if (isAskOpen(ask.id)) openAsk(null, ask.repoIds);
 }
 
+export async function archiveQuestion(ask: AskChat) {
+  await api.archiveAskChat(ask.id);
+  toast(`Archived ${ask.session.title}`);
+}
+
 export async function restoreAsk(ask: AskChat) {
   await api.restoreAskChat(ask.id);
   openAsk(ask.id);
