@@ -9,7 +9,7 @@ import {
 } from '../../shared/missions';
 import { primaryPr, type AppState, type ChatItem } from '../../shared/model';
 import { activeSessionId } from '../actions';
-import { currentActivity, lastLine } from '../BoardByTask';
+import { currentActivity, answerInShort } from '../BoardByTask';
 import { useTranscript } from '../hooks';
 import { MissionProgress } from './MissionProgress';
 import { MissionRepos } from './MissionRepos';
@@ -89,10 +89,14 @@ function ChatPeek({
   if (mission.status === 'needs-you')
     return (
       <Peek
-        text={pendingRequest(items) || lastLine(items) || mission.needs[0].text}
+        text={
+          pendingRequest(items) || answerInShort(items) || mission.needs[0].text
+        }
       />
     );
-  return <Peek text={(running && currentActivity(items)) || lastLine(items)} />;
+  return (
+    <Peek text={(running && currentActivity(items)) || answerInShort(items)} />
+  );
 }
 
 const SHOWS_TASKS: MissionStatus[] = ['working', 'paused'];

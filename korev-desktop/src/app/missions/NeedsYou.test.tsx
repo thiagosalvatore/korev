@@ -238,9 +238,13 @@ describe('Needs you', () => {
     expect(screen.getAllByText('Which region?')).toHaveLength(1);
   });
 
-  it('shows the last words of a finished agent and opens its mission', async () => {
+  it('shows the answer of a finished agent in short and opens its mission', async () => {
     transcripts['login-chat'] = [
-      { id: 'a', kind: 'assistant', text: 'Done.\nPasskeys work now.' },
+      {
+        id: 'a',
+        kind: 'assistant',
+        text: '## Result\n**Passkeys** work in `login.ts`.\n   ```ts\n   login();\n   ```\n```npm test```\n#605 needs it.',
+      },
     ] as ChatItem[];
     show(
       appState({
@@ -259,12 +263,44 @@ describe('Needs you', () => {
         },
       }),
     );
-    await within(region('Needs you')).findByText('Passkeys work now.');
+    await within(region('Needs you')).findByText(
+      'Passkeys work in login.ts. npm test #605 needs it.',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
     expect(call).toHaveBeenCalledWith('markRead', ['login']);
     fireEvent.click(screen.getByRole('button', { name: 'login' }));
     expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'login' });
   });
+});
+
+it('shows the unread answer of an agent next to the merge', async () => {
+  transcripts['login-chat'] = [
+    { id: 'a', kind: 'assistant', text: 'Do not merge yet.' },
+  ] as ChatItem[];
+  show(
+    appState({
+      workspaces: [workspace('login')],
+      runtime: {
+        login: {
+          status: 'idle',
+          unread: true,
+          lastTurn: { sessionId: 'login-chat', error: null },
+          prs: [
+            {
+              number: 1,
+              url: 'https://github.com/acme/web/pull/1',
+              state: 'OPEN',
+              mergeable: 'MERGEABLE',
+              checks: [],
+              unansweredThreads: [],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await screen.findByText('Do not merge yet.');
+  screen.getByRole('button', { name: 'Merge' });
 });
 
 describe('running and finished work', () => {

@@ -6,6 +6,7 @@ import { soloTeam } from './teams';
 import {
   type AppState,
   type AskChat,
+  type ChatSession,
   type MergingPr,
   type MissionMerge,
   type OrchestrationRun,
@@ -555,6 +556,21 @@ describe('mission status', () => {
       status: 'needs-you',
       needs: [{ kind: 'failed', text: 'You hit your limit' }],
     });
+  });
+
+  it('names the chat of the builder when a review ended last', () => {
+    const mission = solo(
+      { unread: true, lastTurn: { sessionId: 'review', error: null } },
+      {
+        sessions: [{ id: 'builder' }, { id: 'review' }] as ChatSession[],
+        workflow: {
+          stage: 'idle',
+          reviewSessionId: 'review',
+          builderSessionId: 'builder',
+        } as Workspace['workflow'],
+      },
+    );
+    expect(mission.needs[0].sessionId).toBe('builder');
   });
 
   it('finishes when it is merged or archived, and not before', () => {
