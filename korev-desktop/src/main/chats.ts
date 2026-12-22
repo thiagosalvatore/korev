@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { planFileName } from '../shared/message';
+import { missionTeam } from '../shared/missions';
 import { prNumberQuery } from '../shared/pr-links';
 import { workspaceLabel } from '../shared/workspaces';
 import {
@@ -60,6 +61,7 @@ import { isSigningFailure, SIGNING_NUDGE } from './commit-signing';
 import { errorMessage, NotFoundError, type Context } from './context';
 import {
   branchExists,
+  CONTEXT_DIR,
   createCheckpoint,
   gitDirs,
   hasUpstream,
@@ -71,7 +73,9 @@ import { findPrUrls, GOAL_DONE_RULE } from './pull-requests';
 import type { Attention } from './voice-commands';
 import { withPrompt } from './repo-config';
 import { attachmentsDir } from './store';
+import { roleOf, teamInstructions } from './team-prompts';
 import { isUntitledName } from './workspace-setup';
+import { writeLock } from './write-lock';
 import {
   isUntitled,
   refreshStats,
@@ -190,6 +194,7 @@ export function systemPrompt(
   linked: LinkedWorkspace[] = [],
   general?: string,
   korevCli = false,
+  team: string[] = [],
 ): string {
   const base = [
     `You are working inside Korev, a Mac app that lets the user run many coding agents in parallel.`,
@@ -204,6 +209,7 @@ export function systemPrompt(
     ...(korevCli ? [KOREV_CLI_LINE] : []),
     ...(workspace.unattended ? [UNATTENDED_LINE] : []),
     ...(workspace.unattended && workspace.goal ? [GOAL_LINE] : []),
+    ...team,
   ].join('\n');
   return withPrompt(base, general);
 }
@@ -262,6 +268,7 @@ interface TurnTarget {
   readOnly: boolean;
   addDirs: string[];
   korevCli: boolean;
+  lockedDirs?: string[];
 }
 
 type Owner =
@@ -702,6 +709,7 @@ export function createChats(
 
   async function turnTarget(
     owner: Owner,
+    session: ChatSession,
     signal: AbortSignal,
   ): Promise<TurnTarget> {
     if (owner.kind === 'ask') return askTarget(owner.ask);
@@ -714,6 +722,8 @@ export function createChats(
     const gitDirsPerCheckout = await Promise.all(
       [workspace.path, ...linkedPaths].map((dir) => gitDirs(ctx.git, dir)),
     );
+    const role = roleOf(missionTeam(ctx.store.state, workspace.id), session);
+    const readOnly = role?.canEdit === false;
     return {
       cwd: workspace.path,
       env: await scriptEnv(ctx, repo, workspace, signal),
@@ -723,8 +733,17 @@ export function createChats(
         linked,
         config.prompts.general,
         korevCli,
+        teamInstructions(ctx.store.state, workspace, session),
       ),
-      readOnly: false,
+      readOnly,
+      lockedDirs: readOnly
+        ? [
+            repo.path,
+            workspace.path,
+            ...linkedPaths,
+            ...gitDirsPerCheckout.flat(),
+          ]
+        : undefined,
       korevCli,
       addDirs: [
         ...linkedPaths,
@@ -855,16 +874,28 @@ export function createChats(
         text,
       });
     try {
-      const target = await turnTarget(turn.owner, turn.stopping.signal);
+      const target = await turnTarget(
+        turn.owner,
+        session,
+        turn.stopping.signal,
+      );
       const unattended =
         turn.owner.kind === 'workspace' &&
         Boolean(turn.owner.workspace.unattended);
       const turnParser = agent.parser(target.cwd);
       parser = turnParser;
+      const wrapper =
+        target.lockedDirs && !agent.hasOwnReadOnlySandbox
+          ? await writeLock(
+              target.lockedDirs,
+              path.join(target.cwd, CONTEXT_DIR),
+            )
+          : undefined;
       const request: TurnRequest = {
         model: options.model,
         planMode: options.planMode && !target.readOnly && !unattended,
         readOnly: target.readOnly,
+        writeLocked: wrapper !== undefined,
         noShell: Boolean(session.explainer),
         noQuestions: unattended,
         effort: options.effort,
@@ -888,6 +919,7 @@ export function createChats(
       );
       const process = spawnAgent(agent.binary, agent.args(request), {
         cwd: target.cwd,
+        wrapper,
         env: { ...env, ...grant?.env, KOREV_SESSION_ID: session.id },
         onLine: (line) => {
           sinceSave += handleLine(

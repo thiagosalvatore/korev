@@ -6,6 +6,7 @@ import {
   NO_REPOSITORY,
 } from '../../shared/format';
 import type { AppState, SendOptions } from '../../shared/model';
+import { DEFAULT_TEAM_ID } from '../../shared/teams';
 import { pickerRepos } from '../../shared/workspaces';
 import {
   createWorkspaces,
@@ -168,7 +169,7 @@ export function StartBox({
       source: 'new-workspace',
       options: { agent, model, effort, fast, claudeAccount },
       baseBranch: source.kind === 'new' ? source.baseBranch : null,
-      ...(team ? { team } : {}),
+      team: team ?? DEFAULT_TEAM_ID,
     });
     setWorksAlone(false);
     setFrom(null);
@@ -188,6 +189,8 @@ export function StartBox({
       repoIds,
       prompt ? options(prompt) : null,
       onlyRepoId ? workspaceSource(from) : undefined,
+      false,
+      team ?? DEFAULT_TEAM_ID,
     );
   }
 

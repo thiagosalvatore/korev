@@ -31,7 +31,9 @@ import {
 } from './command-approval';
 import { errorMessage, terminalRef, type Context } from './context';
 import { planBlock } from '../shared/message';
+import { loadout } from '../shared/teams';
 import { workspaceLabel, WORKTREE_FAILED } from '../shared/workspaces';
+import { plansFirst, type MissionTeam } from './mission-team';
 import {
   addBranchWorktree,
   addDetachedWorktree,
@@ -1047,6 +1049,14 @@ function addDraftWorkspace(
   return workspace;
 }
 
+function joinTeam(ctx: Context, lead: Workspace, team: MissionTeam) {
+  const [session] = lead.sessions;
+  lead.team = team.id;
+  lead.teamCopy = team.copy;
+  Object.assign(session, loadout(team.copy.lead, ctx.store.state.settings));
+  session.planMode ||= plansFirst(team);
+}
+
 export function createWorkspaces(
   ctx: Context,
   repoIds: string[],
@@ -1054,6 +1064,7 @@ export function createWorkspaces(
   send: SendTask,
   plan: string | null = null,
   source: WorkspaceSource = NEW_SOURCE,
+  team: MissionTeam | null = null,
 ): Result<Workspace[]> {
   if (!repoIds.length) return { ok: false, message: 'Pick a repository' };
   if (source.kind !== 'new' && repoIds.length > 1) {
@@ -1083,6 +1094,7 @@ export function createWorkspaces(
     workspace.awaitsLane = awaitsLane;
     return workspace;
   });
+  if (team) joinTeam(ctx, workspaces[0], team);
   ctx.store.save();
   ctx.emitState();
   if (source.kind === 'new') {

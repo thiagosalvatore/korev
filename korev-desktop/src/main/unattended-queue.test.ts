@@ -17,17 +17,26 @@ function setup(maxUnattended: number) {
     unattendedQueue: [] as UnattendedTask[],
     settings: { ...defaultSettings('/home'), maxUnattended },
   };
+  const clock = { ms: 0 };
+  const notices: string[] = [];
+  const failure: { message: string | null } = { message: null };
   let nextId = 0;
   const ctx = {
     store: { state, save: () => undefined },
     emitState: () => undefined,
     runtime: () => ({ status: 'idle' }) as WorkspaceRuntime,
-    deps: { newId: () => `id-${nextId++}` },
+    deps: {
+      newId: () => `id-${nextId++}`,
+      now: () => new Date(clock.ms),
+      notify: (notice: { body: string }) => notices.push(notice.body),
+    },
+    background: (task: Promise<unknown>) => void task,
   } as unknown as Context;
   const started: SendOptions[] = [];
   const sources: WorkspaceSource[] = [];
   const queue = createUnattendedQueue(ctx, {
-    createWorkspaces: (_repoIds, task, source) => {
+    createWorkspaces: async (_repoIds, task, source) => {
+      if (failure.message) return { ok: false, message: failure.message };
       started.push(task);
       sources.push(source);
       const workspace = {
@@ -38,7 +47,8 @@ function setup(maxUnattended: number) {
       return { ok: true, value: [workspace] };
     },
   });
-  const addTasks = (...prompts: string[]) =>
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const addTasks = async (...prompts: string[]) => {
     queue.add(
       prompts.map((prompt) => ({
         repoId: 'repo',
@@ -47,14 +57,26 @@ function setup(maxUnattended: number) {
         source: 'cli' as const,
       })),
     );
-  return { state, queue, started, sources, addTasks };
+    await settle();
+  };
+  return {
+    state,
+    queue,
+    started,
+    sources,
+    addTasks,
+    settle,
+    clock,
+    notices,
+    failure,
+  };
 }
 
 describe('unattended queue', () => {
-  it('starts tasks up to the limit and keeps the rest waiting', () => {
+  it('starts tasks up to the limit and keeps the rest waiting', async () => {
     const { state, started, addTasks } = setup(2);
 
-    addTasks('one', 'two', 'three');
+    await addTasks('one', 'two', 'three');
 
     expect(started.map((task) => [task.text, task.planMode])).toEqual([
       ['one', false],
@@ -68,17 +90,17 @@ describe('unattended queue', () => {
     expect(state.unattendedQueue.map((task) => task.prompt)).toEqual(['three']);
   });
 
-  it('starts the next task when a workflow finishes or a workspace is archived', () => {
+  it('starts the next task when a workflow finishes or a workspace is archived', async () => {
     const { state, queue, started, addTasks } = setup(2);
-    addTasks('one', 'two', 'three', 'four');
+    await addTasks('one', 'two', 'three', 'four');
 
     state.workspaces[0].workflow = {
       stage: 'idle',
       reason: { code: 'clean' },
     } as Workspace['workflow'];
-    queue.startWaiting();
+    await queue.startWaiting();
     state.workspaces[1].archivedAt = '2026-12-17';
-    queue.startWaiting();
+    await queue.startWaiting();
 
     expect(started.map((task) => task.text)).toEqual([
       'one',
@@ -88,8 +110,8 @@ describe('unattended queue', () => {
     ]);
   });
 
-  it('starts a task with the model and base branch it was queued with', () => {
-    const { queue, started, sources } = setup(1);
+  it('starts a task with the model and base branch it was queued with', async () => {
+    const { state, queue, started, sources, settle } = setup(1);
     const options = {
       agent: 'codex' as const,
       model: 'gpt-5',
@@ -107,8 +129,31 @@ describe('unattended queue', () => {
         baseBranch: 'release',
       },
     ]);
+    expect(state.unattendedQueue).toEqual([]);
+    await settle();
 
     expect(started).toEqual([{ ...options, text: 'Fix it', planMode: false }]);
     expect(sources).toEqual([{ kind: 'new', baseBranch: 'release' }]);
+  });
+
+  it('keeps a task that cannot start, says why once, and tries again later', async () => {
+    const { state, queue, started, addTasks, clock, notices, failure } =
+      setup(1);
+    failure.message = 'The team night has an error on line 3';
+
+    await addTasks('one');
+    await queue.startWaiting();
+
+    expect(state.unattendedQueue).toMatchObject([
+      { prompt: 'one', problem: failure.message },
+    ]);
+    expect(notices).toEqual([failure.message]);
+
+    failure.message = null;
+    clock.ms = 60_000;
+    await queue.startWaiting();
+
+    expect(started.map((task) => task.text)).toEqual(['one']);
+    expect(state.unattendedQueue).toEqual([]);
   });
 });
