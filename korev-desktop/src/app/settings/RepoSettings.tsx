@@ -842,6 +842,7 @@ function RepoRowView({
       </Row>
     );
   const field = form.field(id);
+  if (field.layer === 'default' && layout.onlyWhenSet.includes(id)) return null;
   const badge = layout.badges[field.layer];
   const Control = CONTROLS[id];
   return (

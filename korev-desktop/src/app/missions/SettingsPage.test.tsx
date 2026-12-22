@@ -10,10 +10,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLAUDE_MODELS,
+  EMPTY_SCRIPTS,
   type AppState,
   type ModelSetting,
+  type Repo,
   type Settings,
 } from '../../shared/model';
+import { resolveRepoConfig } from '../../main/repo-config';
 import { defaultSettings } from '../../shared/settings-registry';
 import { openSettings } from '../actions';
 import { getUi, resetUiForTests, setUi, useUi } from '../ui-store';
@@ -104,30 +107,24 @@ describe('Settings in the new UI', () => {
   });
 
   it('turns the sound on when you choose a file, not when you cancel', async () => {
-    const off = withSettings({ notificationSound: false });
-    let stateAfterDialog = off;
-    window.korev.call = vi.fn(async (method: string) =>
-      method === 'getState' ? stateAfterDialog : null,
-    ) as unknown as Window['korev']['call'];
-    renderSettings('general', off);
-    const chooseFile = () =>
-      fireEvent.change(screen.getByLabelText('Sound'), {
-        target: { value: 'choose' },
-      });
+    renderSettings('general', withSettings({ notificationSound: false }));
+    const chooseFile = async (chosen: boolean) => {
+      vi.mocked(window.korev.call).mockResolvedValue(chosen);
+      await act(async () =>
+        fireEvent.change(screen.getByLabelText('Sound'), {
+          target: { value: 'choose' },
+        }),
+      );
+    };
 
-    await act(async () => chooseFile());
-    expect(window.korev.call).toHaveBeenCalledWith(
-      'chooseNotificationSound',
-      [],
-    );
+    await chooseFile(false);
     expect(window.korev.call).not.toHaveBeenCalledWith(
       'updateSettings',
       expect.anything(),
     );
 
-    stateAfterDialog = withSettings({ notificationSoundFile: '/a/b.mp3' });
-    chooseFile();
-    await waitFor(() => saved({ notificationSound: true }));
+    await chooseFile(true);
+    saved({ notificationSound: true });
   });
 
   it('has one model for reviews and explanations', () => {
@@ -153,7 +150,9 @@ describe('Settings in the new UI', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add repository' }));
     fireEvent.click(
-      screen.getByRole('menuitem', { name: 'Import from Conductor' }),
+      screen.getByRole('menuitem', {
+        name: 'Import repositories and settings from Conductor',
+      }),
     );
 
     expect(window.korev.call).toHaveBeenCalledWith('importFromConductor', []);
@@ -223,6 +222,37 @@ describe('Settings in the new UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All repositories' }));
     expect(title()).toBe('Repositories');
   });
+
+  it.each([
+    [null, 0],
+    [true, 1],
+  ])(
+    'shows the agent review of a repository only when it has its own (%s)',
+    async (agentReview, rows) => {
+      const repo = {
+        ...REPOS[0],
+        scripts: EMPTY_SCRIPTS,
+        ...(agentReview === null ? {} : { agentReview }),
+      } as Repo;
+      vi.mocked(window.korev.call).mockResolvedValue(
+        resolveRepoConfig(
+          repo,
+          {
+            sharedToml: null,
+            localToml: null,
+            conductorSharedToml: null,
+            conductorLocalToml: null,
+          },
+          STATE.settings,
+        ),
+      );
+      renderSettings('repo:web', { ...STATE, repos: [repo] });
+
+      await screen.findByLabelText('Setup command');
+
+      expect(screen.queryAllByText('Review every change')).toHaveLength(rows);
+    },
+  );
 
   it('shows the list when the repository is gone', () => {
     renderSettings('repo:removed');

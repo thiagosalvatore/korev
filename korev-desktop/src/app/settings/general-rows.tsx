@@ -51,12 +51,9 @@ const SOUND_PATCHES: Record<
   off: { notificationSound: false },
 };
 
-async function chooseSound(choice: SoundChoice, currentFile: string) {
+async function chooseSound(choice: SoundChoice) {
   if (choice !== 'choose') return update(SOUND_PATCHES[choice]);
-  await api.chooseNotificationSound();
-  const { settings } = await api.getState();
-  if (settings.notificationSoundFile !== currentFile)
-    update({ notificationSound: true });
+  if (await api.chooseNotificationSound()) update(SOUND_PATCHES.file);
 }
 
 export function SoundMenuRow({ state }: { state: AppState }) {
@@ -76,7 +73,7 @@ export function SoundMenuRow({ state }: { state: AppState }) {
         className="w-56"
         options={options}
         value={notificationSound ? playing : 'off'}
-        onChange={(choice) => void chooseSound(choice as SoundChoice, file)}
+        onChange={(choice) => void chooseSound(choice as SoundChoice)}
       />
     </Row>
   );

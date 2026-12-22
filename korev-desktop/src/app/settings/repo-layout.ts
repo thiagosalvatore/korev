@@ -26,6 +26,7 @@ export interface RepoLayout {
   titleClass: string;
   badges: Partial<Record<RepoLayer, string>>;
   text: Partial<Record<RepoRowId, RepoRowText>>;
+  onlyWhenSet: RepoFieldKey[];
   groups: RepoGroup[];
 }
 
@@ -150,6 +151,7 @@ export const REPO_SECTIONS: RepoLayout = {
   titleClass: 'mt-6 mb-1 type-overline text-fg-4 first:mt-0',
   badges: LAYER_NAMES,
   text: {},
+  onlyWhenSet: [],
   groups: [
     {
       title: 'General',
@@ -196,7 +198,13 @@ export const REPO_PAGE: RepoLayout = {
     'settings.local.toml': 'settings.local.toml',
     conductor: '.conductor',
   },
+  onlyWhenSet: ['agentReview'],
   text: {
+    agentReview: {
+      title: 'Review every change',
+      description:
+        'This repository decides, not the team. Remove its own value to let the team decide.',
+    },
     setup: {
       title: 'Setup command',
       description:
@@ -274,7 +282,7 @@ export const REPO_PAGE: RepoLayout = {
     remove: { title: 'Remove this repository from Korev' },
   },
   groups: [
-    { rows: ['repoChecks'] },
+    { rows: ['repoChecks', 'agentReview'] },
     {
       title: 'New copies',
       rows: ['setup', 'fileIncludeGlobs', 'worktreePoolSize'],

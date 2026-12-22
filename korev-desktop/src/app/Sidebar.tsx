@@ -88,7 +88,6 @@ import { DRAG_REGION, NO_DRAG } from './layout';
 import { RemoteDevices } from './RemoteDevices';
 import { Menu, type MenuItem } from './ui/Menu';
 import { importFromConductor } from './settings/general-rows';
-import { EXTRA_ROWS } from './settings/layout';
 import { reportFailure } from './ui/toast';
 import { setUi, useUi, type Page } from './ui-store';
 
@@ -2010,7 +2009,7 @@ export async function openProject() {
 
 const IMPORT_FROM_CONDUCTOR: MenuItem = {
   id: 'conductor',
-  label: EXTRA_ROWS.importConductor.label,
+  label: 'Import repositories and settings from Conductor',
   icon: 'download',
   onSelect: () => void importFromConductor(),
 };

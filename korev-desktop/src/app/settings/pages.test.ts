@@ -19,12 +19,7 @@ const NOT_IN_THE_NEW_UI = [
   'prCheckSeconds',
 ];
 
-const REPO_OPTIONS_NOT_IN_THE_NEW_UI = [
-  'agentReview',
-  'check',
-  'checks',
-  'spotlightTesting',
-];
+const REPO_OPTIONS_NOT_IN_THE_NEW_UI = ['check', 'checks', 'spotlightTesting'];
 
 const placedRows: string[] = SETTINGS_PAGES.flatMap((page) =>
   page.groups.flatMap((group) => group.rows),
