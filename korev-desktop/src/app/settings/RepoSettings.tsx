@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import {
   Badge,
   Button,
@@ -22,76 +28,37 @@ import {
 } from '../../shared/model';
 import {
   FILE_LAYERS,
+  isCheckList,
   repoSettingValue,
   type RepoLayer,
   type RepoSettingKey,
   type RepoSettingValues,
   type RepoSettingsPatch,
   type RepoSettingsTarget,
-  type RepoSettingsView,
 } from '../../shared/repo-settings';
 import { openSettings } from '../actions';
-import { useUi } from '../ui-store';
 import { api } from '../bridge';
+import { RepoChecks } from '../missions/checks/RepoChecks';
 import { Menu } from '../ui/Menu';
 import { reportFailure, toast } from '../ui/toast';
 import { Row, TextSetting } from './controls';
 import { REPOSITORIES_PAGE } from './pages';
+import {
+  LAYER_NAMES,
+  REPO_SECTIONS,
+  repoRowText,
+  type RepoFieldKey,
+  type RepoGroup,
+  type RepoLayout,
+  type RepoRowId,
+  type RepoRowText,
+} from './repo-layout';
+import { useRepoSettingsView } from './useRepoSettingsView';
 
 const SETTINGS_FILE = '.korev/settings.toml';
 
-const AGENT_REVIEW_HELP =
-  'After a build from an approved plan, a second agent reviews the branch on the Review model and sends blocking findings back, up to 2 rounds. Starts with the next plan you approve. Uses tokens on that account. To try it alone, use Save on this Mac or .korev/settings.local.toml.';
-
 const TEXTAREA_CLASS =
   'w-full resize-y rounded-sm border border-border-2 bg-inset px-2.5 py-2 font-mono text-xs text-fg-1 outline-none focus:border-accent-border read-only:text-fg-3';
-
-const LAYER_LABELS: Record<RepoLayer, string> = {
-  default: 'Default',
-  global: 'Global',
-  app: 'This Mac',
-  'settings.toml': 'settings.toml',
-  'settings.local.toml': 'settings.local.toml',
-  conductor: '.conductor',
-};
-
-const PROMPT_FIELDS: { kind: PromptKind; label: string; hint: string }[] = [
-  {
-    kind: 'general',
-    label: 'General',
-    hint: 'Added to every chat in this repository.',
-  },
-  {
-    kind: 'code_review',
-    label: 'Code review',
-    hint: 'Added when you press Review.',
-  },
-  {
-    kind: 'create_pr',
-    label: 'Create pull request',
-    hint: 'Added when the agent is asked to open a pull request.',
-  },
-  {
-    kind: 'fix_errors',
-    label: 'Fix errors',
-    hint: 'Added when you press Fix errors.',
-  },
-  {
-    kind: 'resolve_merge_conflicts',
-    label: 'Resolve conflicts',
-    hint: 'Added when you press Resolve conflicts.',
-  },
-  {
-    kind: 'rename_branch',
-    label: 'Name workspaces',
-    hint: 'Added to the prompt that names a workspace from its task.',
-  },
-  {
-    kind: 'address_review',
-    label: 'Address review',
-    hint: 'Added to the review comments that Keep PRs ready sends.',
-  },
-];
 
 const BRANCH_PREFIX_OPTIONS: { value: BranchPrefix['type']; label: string }[] =
   [
@@ -139,30 +106,21 @@ function runScriptsFromPairs(pairs: Pair[]): RunScript[] {
   }));
 }
 
-export function useRepoSettingsView(repo: Repo) {
-  const [view, setView] = useState<RepoSettingsView | null>(null);
-  const reload = useCallback(
-    () => void api.repoConfig(repo.id).then(setView),
-    [repo.id],
-  );
-  const savedJson = JSON.stringify(repo);
-  useEffect(reload, [reload, savedJson]);
-  return [view, reload] as const;
-}
-
 function SourceBadge({
   layer,
+  label,
   onOpen,
   onReset,
 }: {
   layer: RepoLayer;
+  label: string;
   onOpen: () => void;
   onReset: () => void;
 }) {
   return (
     <span className="ml-2 inline-flex items-center gap-1.5 align-middle">
       <Badge tone={FILE_LAYERS.includes(layer) ? 'accent' : 'neutral'}>
-        {LAYER_LABELS[layer]}
+        {label}
       </Badge>
       {FILE_LAYERS.includes(layer) ? (
         <button
@@ -212,7 +170,7 @@ function RepoField<T>({
       ) : null}
       {field.readOnly ? (
         <div className="mt-0.5 text-xs text-fg-4">
-          Set in {LAYER_LABELS[field.layer]}. Edit the file to change it.
+          Set in {LAYER_NAMES[field.layer]}. Edit the file to change it.
         </div>
       ) : null}
     </div>
@@ -229,12 +187,6 @@ function RepoField<T>({
       {heading}
       <div className="flex-none">{children}</div>
     </div>
-  );
-}
-
-function GroupTitle({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="mt-6 mb-1 type-overline text-fg-4 first:mt-0">{children}</h3>
   );
 }
 
@@ -349,10 +301,16 @@ function SwitchField({ field }: { field: FieldState<boolean> }) {
   );
 }
 
-function PoolSizeInput({ field }: { field: FieldState<number> }) {
+function PoolSizeInput({
+  field,
+  label,
+}: {
+  field: FieldState<number>;
+  label: string;
+}) {
   return (
     <Input
-      aria-label="Worktree pool size"
+      aria-label={label}
       className="w-20"
       type="number"
       min={0}
@@ -579,14 +537,22 @@ function CommentsDialog({
   );
 }
 
-function RemoveRepository({ state, repo }: { state: AppState; repo: Repo }) {
+function RemoveRepository({
+  state,
+  repo,
+  title,
+}: {
+  state: AppState;
+  repo: Repo;
+  title: string;
+}) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const workspaceCount = state.workspaces.filter(
     (ws) => ws.repoId === repo.id,
   ).length;
   return (
     <Row
-      title="Remove repository"
+      title={title}
       description={`This deletes its ${workspaceCount} workspace${workspaceCount === 1 ? '' : 's'} and their chats. The repository folder itself stays.`}
     >
       {confirmRemove ? (
@@ -622,9 +588,341 @@ function RemoveRepository({ state, repo }: { state: AppState; repo: Repo }) {
   );
 }
 
-export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
+interface RepoForm {
+  state: AppState;
+  repo: Repo;
+  field: <K extends RepoSettingKey>(key: K) => FieldState<RepoSettingValues[K]>;
+}
+
+interface RepoControlProps {
+  form: RepoForm;
+  text: RepoRowText;
+}
+
+type RepoControl = ComponentType<RepoControlProps>;
+
+type KeysOf<T> = {
+  [K in RepoFieldKey]: RepoSettingValues[K] extends T ? K : never;
+}[RepoFieldKey];
+
+function switchFor(key: KeysOf<boolean>): RepoControl {
+  return function SwitchControl({ form }) {
+    return <SwitchField field={form.field(key)} />;
+  };
+}
+
+function textFor(key: KeysOf<string>): RepoControl {
+  return function TextControl({ form, text }) {
+    return <TextArea label={text.title} field={form.field(key)} />;
+  };
+}
+
+function promptFor(key: `prompts.${PromptKind}`): RepoControl {
+  return function PromptControl({ form, text }) {
+    return (
+      <TextArea
+        label={`${text.title} prompt`}
+        placeholder={text.placeholder}
+        field={form.field(key)}
+      />
+    );
+  };
+}
+
+function CodeReviewControl({ form, text }: RepoControlProps) {
+  const codeReview = form.field('prompts.code_review');
+  const Prompt = CODE_REVIEW_PROMPT;
+  return (
+    <>
+      <Prompt form={form} text={text} />
+      {codeReview.readOnly ? null : (
+        <ReviewSkillPicker
+          state={form.state}
+          repo={form.repo}
+          onPick={(skill) => codeReview.onChange(reviewSkillPrompt(skill))}
+        />
+      )}
+    </>
+  );
+}
+
+const CODE_REVIEW_PROMPT = promptFor('prompts.code_review');
+
+function FilesToCopyControl({ form, text }: RepoControlProps) {
+  const globs = form.field('fileIncludeGlobs');
+  return (
+    <TextArea
+      label={text.title}
+      rows={3}
+      placeholder={DEFAULT_INCLUDE_GLOBS}
+      field={{
+        ...globs,
+        value: globs.value ?? '',
+        onChange: (value) => globs.onChange(value || null),
+      }}
+    />
+  );
+}
+
+function PoolSizeControl({ form, text }: RepoControlProps) {
+  return (
+    <PoolSizeInput field={form.field('worktreePoolSize')} label={text.title} />
+  );
+}
+
+function RunScriptsControl({ form }: RepoControlProps) {
+  const runScripts = form.field('runScripts');
+  return (
+    <PairsEditor
+      pairs={runScripts.value.map((script) => [script.id, script.command])}
+      readOnly={runScripts.readOnly}
+      keyLabel="Run script name"
+      valueLabel="Run script command"
+      keyPlaceholder="frontend"
+      valuePlaceholder="npm run dev -- --port $KOREV_PORT"
+      addLabel="Add run script"
+      onChange={(pairs) => runScripts.onChange(runScriptsFromPairs(pairs))}
+    />
+  );
+}
+
+function RunModeControl({ form }: RepoControlProps) {
+  const runMode = form.field('runMode');
+  return (
+    <Switch
+      checked={runMode.value === 'nonconcurrent'}
+      disabled={runMode.readOnly}
+      onChange={(nonconcurrent) =>
+        runMode.onChange(nonconcurrent ? 'nonconcurrent' : 'concurrent')
+      }
+    />
+  );
+}
+
+function EnvironmentControl({ form }: RepoControlProps) {
+  const environment = form.field('environment');
+  return (
+    <PairsEditor
+      pairs={Object.entries(environment.value)}
+      readOnly={environment.readOnly}
+      keyLabel="Variable name"
+      valueLabel="Variable value"
+      keyPlaceholder="API_URL"
+      valuePlaceholder="http://localhost:3000"
+      addLabel="Add variable"
+      onChange={(pairs) =>
+        environment.onChange(
+          Object.fromEntries(pairs.filter(([name]) => name.trim())),
+        )
+      }
+    />
+  );
+}
+
+function PreviewUrlsControl({ form }: RepoControlProps) {
+  const previewUrls = form.field('previewUrls');
+  return (
+    <PairsEditor
+      pairs={previewUrls.value.map((preview) => [preview.name, preview.url])}
+      readOnly={previewUrls.readOnly}
+      keyLabel="Preview name"
+      valueLabel="Preview URL"
+      keyPlaceholder="Web"
+      valuePlaceholder="http://localhost:$KOREV_PORT"
+      addLabel="Add preview URL"
+      onChange={(pairs) =>
+        previewUrls.onChange(
+          pairs
+            .filter(([, url]) => url.trim())
+            .map(([name, url]) => ({ name: name || url, url })),
+        )
+      }
+    />
+  );
+}
+
+function BranchPrefixControl({ form }: RepoControlProps) {
+  return <BranchPrefixInput field={form.field('branchPrefix')} />;
+}
+
+function CheckControl({ form, text }: RepoControlProps) {
+  const check = form.field('check');
+  const checks = form.field('checks').value;
+  if (!isCheckList(checks))
+    return <TextArea label={text.title} field={check} />;
+  return (
+    <>
+      <TextArea
+        label={text.title}
+        field={{
+          ...check,
+          value: checks.map(({ run }) => run).join('\n'),
+          readOnly: true,
+        }}
+      />
+      <p className="m-0 text-xs text-fg-4">
+        This repository has a list of checks. Change it in the settings of the
+        new Korev, or under [[workflow.checks]] in {SETTINGS_FILE}.
+      </p>
+    </>
+  );
+}
+
+const CONTROLS: Record<RepoFieldKey, RepoControl> = {
+  spotlightTesting: switchFor('spotlightTesting'),
+  agentReview: switchFor('agentReview'),
+  check: CheckControl,
+  fileIncludeGlobs: FilesToCopyControl,
+  worktreePoolSize: PoolSizeControl,
+  setup: textFor('setup'),
+  autoRunAfterSetup: switchFor('autoRunAfterSetup'),
+  runScripts: RunScriptsControl,
+  runMode: RunModeControl,
+  environment: EnvironmentControl,
+  previewUrls: PreviewUrlsControl,
+  archive: textFor('archive'),
+  branchPrefix: BranchPrefixControl,
+  archiveOnMerge: switchFor('archiveOnMerge'),
+  deleteBranchOnArchive: switchFor('deleteBranchOnArchive'),
+  'prompts.general': promptFor('prompts.general'),
+  'prompts.code_review': CodeReviewControl,
+  'prompts.create_pr': promptFor('prompts.create_pr'),
+  'prompts.fix_errors': promptFor('prompts.fix_errors'),
+  'prompts.resolve_merge_conflicts': promptFor(
+    'prompts.resolve_merge_conflicts',
+  ),
+  'prompts.rename_branch': promptFor('prompts.rename_branch'),
+  'prompts.address_review': promptFor('prompts.address_review'),
+};
+
+const NARROW_FIELDS: RepoFieldKey[] = [
+  'spotlightTesting',
+  'agentReview',
+  'worktreePoolSize',
+  'autoRunAfterSetup',
+  'runMode',
+  'branchPrefix',
+  'archiveOnMerge',
+  'deleteBranchOnArchive',
+];
+
+function PathRow({ repo, title }: { repo: Repo; title: string }) {
+  return (
+    <Row
+      title={title}
+      description={<span className="font-mono">{repo.path}</span>}
+    >
+      <Button
+        size="sm"
+        variant="secondary"
+        icon="copy"
+        onClick={() => {
+          void navigator.clipboard.writeText(repo.path);
+          toast('Path copied');
+        }}
+      >
+        Copy
+      </Button>
+    </Row>
+  );
+}
+
+function RepoRowView({
+  id,
+  form,
+  layout,
+}: {
+  id: RepoRowId;
+  form: RepoForm;
+  layout: RepoLayout;
+}) {
+  const { state, repo } = form;
+  const text = repoRowText(layout, id);
+  if (id === 'repoChecks') return <RepoChecks repo={repo} />;
+  if (id === 'path') return <PathRow repo={repo} title={text.title} />;
+  if (id === 'remove')
+    return <RemoveRepository state={state} repo={repo} title={text.title} />;
+  if (id === 'defaultBranch')
+    return (
+      <Row title={text.title} description={text.description}>
+        <TextSetting
+          value={repo.defaultBranch}
+          mono
+          onSave={(defaultBranch) =>
+            void api.updateRepo(repo.id, { defaultBranch })
+          }
+        />
+      </Row>
+    );
+  const field = form.field(id);
+  if (field.layer === 'default' && layout.onlyWhenSet.includes(id)) return null;
+  const badge = layout.badges[field.layer];
+  const Control = CONTROLS[id];
+  return (
+    <RepoField
+      title={text.title}
+      description={text.description}
+      wide={!NARROW_FIELDS.includes(id)}
+      field={field}
+      badge={
+        badge ? (
+          <SourceBadge
+            layer={field.layer}
+            label={badge}
+            onOpen={() => void api.openRepoSettingsFile(repo.id, field.layer)}
+            onReset={() =>
+              void api.saveRepoSettings(repo.id, { [id]: null }, 'app')
+            }
+          />
+        ) : null
+      }
+    >
+      <Control form={form} text={text} />
+    </RepoField>
+  );
+}
+
+function RepoGroupView({
+  group,
+  form,
+  layout,
+}: {
+  group: RepoGroup;
+  form: RepoForm;
+  layout: RepoLayout;
+}) {
+  const rows = group.rows.map((id) => (
+    <RepoRowView key={id} id={id} form={form} layout={layout} />
+  ));
+  if (group.folded)
+    return (
+      <details className="mt-4">
+        <summary className="cursor-pointer text-sm font-medium text-fg-2">
+          {group.title}
+        </summary>
+        {rows}
+      </details>
+    );
+  return (
+    <>
+      {group.title ? (
+        <h3 className={layout.titleClass}>{group.title}</h3>
+      ) : null}
+      {rows}
+    </>
+  );
+}
+
+export function RepoSettings({
+  state,
+  repo,
+  layout = REPO_SECTIONS,
+}: {
+  state: AppState;
+  repo: Repo;
+  layout?: RepoLayout;
+}) {
   const [view, reload] = useRepoSettingsView(repo);
-  const newUi = useUi((ui) => ui.newUi);
   const [draft, setDraft] = useState<RepoSettingsPatch>({});
   const [confirmComments, setConfirmComments] = useState(false);
   useEffect(() => setDraft({}), [repo.id]);
@@ -641,14 +939,6 @@ export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
     readOnly: FILE_LAYERS.includes(view.sources[key]),
     onChange: (value) => setDraft((current) => ({ ...current, [key]: value })),
   });
-
-  const badge = (key: RepoSettingKey) => (
-    <SourceBadge
-      layer={view.sources[key]}
-      onOpen={() => void api.openRepoSettingsFile(repo.id, view.sources[key])}
-      onReset={() => void api.saveRepoSettings(repo.id, { [key]: null }, 'app')}
-    />
-  );
 
   const save = async (target: RepoSettingsTarget) => {
     setConfirmComments(false);
@@ -670,11 +960,6 @@ export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
     void save(target);
   };
 
-  const runScripts = field('runScripts');
-  const environment = field('environment');
-  const previewUrls = field('previewUrls');
-  const fileIncludeGlobs = field('fileIncludeGlobs');
-  const codeReview = field('prompts.code_review');
   const dirty = Object.keys(draft).length > 0;
 
   return (
@@ -683,260 +968,14 @@ export function RepoSettings({ state, repo }: { state: AppState; repo: Repo }) {
         <KorevJsonBanner repo={repo} onConverted={reload} />
       ) : null}
 
-      <GroupTitle>General</GroupTitle>
-      <Row
-        title="Path"
-        description={<span className="font-mono">{repo.path}</span>}
-      >
-        <Button
-          size="sm"
-          variant="secondary"
-          icon="copy"
-          onClick={() => {
-            void navigator.clipboard.writeText(repo.path);
-            toast('Path copied');
-          }}
-        >
-          Copy
-        </Button>
-      </Row>
-      <Row
-        title="Default branch"
-        description="New workspaces branch from origin/<default branch>."
-      >
-        <TextSetting
-          value={repo.defaultBranch}
-          mono
-          onSave={(defaultBranch) =>
-            void api.updateRepo(repo.id, { defaultBranch })
-          }
+      {layout.groups.map((group) => (
+        <RepoGroupView
+          key={group.title ?? group.rows[0]}
+          group={group}
+          form={{ state, repo, field }}
+          layout={layout}
         />
-      </Row>
-      <RepoField
-        title="Use spotlight testing"
-        description="Shows a Spotlight button in each workspace's Run tab. It mirrors that workspace's tracked changes into this repository's own checkout, for apps you can only run from there."
-        field={field('spotlightTesting')}
-        badge={badge('spotlightTesting')}
-      >
-        <SwitchField field={field('spotlightTesting')} />
-      </RepoField>
-      <RepoField
-        title="Agent review"
-        description={AGENT_REVIEW_HELP}
-        field={field('agentReview')}
-        badge={badge('agentReview')}
-      >
-        <SwitchField field={field('agentReview')} />
-      </RepoField>
-      {newUi ? null : (
-        <RepoField
-          title="Check command"
-          description="Runs in the workspace before each agent review round, e.g. npm test. When it fails, the builder gets the end of its output and fixes it, up to 3 times. Twenty-minute limit."
-          wide
-          field={field('check')}
-          badge={badge('check')}
-        >
-          <TextArea label="Check command" field={field('check')} />
-        </RepoField>
-      )}
-
-      <GroupTitle>New workspaces</GroupTitle>
-      <RepoField
-        title="Files to copy"
-        description="Gitignored files to copy from the repository folder into each new workspace. One per line, in .gitignore syntax. A .worktreeinclude file replaces this list."
-        wide
-        field={fileIncludeGlobs}
-        badge={badge('fileIncludeGlobs')}
-      >
-        <TextArea
-          label="Files to copy"
-          rows={3}
-          placeholder={DEFAULT_INCLUDE_GLOBS}
-          field={{
-            ...fileIncludeGlobs,
-            value: fileIncludeGlobs.value ?? '',
-            onChange: (globs) => fileIncludeGlobs.onChange(globs || null),
-          }}
-        />
-      </RepoField>
-      <RepoField
-        title="Worktree pool"
-        description="How many worktrees to keep and reuse for new workspaces. A reused worktree keeps its gitignored files, such as node_modules, so setup is fast. 0 creates a new worktree for each workspace."
-        field={field('worktreePoolSize')}
-        badge={badge('worktreePoolSize')}
-      >
-        <PoolSizeInput field={field('worktreePoolSize')} />
-      </RepoField>
-      <RepoField
-        title="Setup script"
-        description="Runs in each new or restored workspace, e.g. npm install. Scripts get KOREV_WORKSPACE_NAME, KOREV_WORKSPACE_PATH, KOREV_ROOT_PATH, KOREV_DEFAULT_BRANCH, KOREV_WORKSPACE_ID and KOREV_PORT (the first of 10 ports)."
-        wide
-        field={field('setup')}
-        badge={badge('setup')}
-      >
-        <TextArea label="Setup script" field={field('setup')} />
-      </RepoField>
-      <RepoField
-        title="Run after setup"
-        description="Starts the default run script when setup succeeds."
-        field={field('autoRunAfterSetup')}
-        badge={badge('autoRunAfterSetup')}
-      >
-        <SwitchField field={field('autoRunAfterSetup')} />
-      </RepoField>
-
-      <GroupTitle>Run</GroupTitle>
-      <RepoField
-        title="Run scripts"
-        description="The first one runs on ⌘R. Pick another from the Run tab."
-        wide
-        field={runScripts}
-        badge={badge('runScripts')}
-      >
-        <PairsEditor
-          pairs={runScripts.value.map((script) => [script.id, script.command])}
-          readOnly={runScripts.readOnly}
-          keyLabel="Run script name"
-          valueLabel="Run script command"
-          keyPlaceholder="frontend"
-          valuePlaceholder="npm run dev -- --port $KOREV_PORT"
-          addLabel="Add run script"
-          onChange={(pairs) => runScripts.onChange(runScriptsFromPairs(pairs))}
-        />
-      </RepoField>
-      <RepoField
-        title="Stop other workspaces' run scripts when one starts"
-        field={field('runMode')}
-        badge={badge('runMode')}
-      >
-        <Switch
-          checked={field('runMode').value === 'nonconcurrent'}
-          disabled={field('runMode').readOnly}
-          onChange={(nonconcurrent) =>
-            field('runMode').onChange(
-              nonconcurrent ? 'nonconcurrent' : 'concurrent',
-            )
-          }
-        />
-      </RepoField>
-      <RepoField
-        title="Environment variables"
-        description="Added to the environment of scripts, terminals and agents."
-        wide
-        field={environment}
-        badge={badge('environment')}
-      >
-        <PairsEditor
-          pairs={Object.entries(environment.value)}
-          readOnly={environment.readOnly}
-          keyLabel="Variable name"
-          valueLabel="Variable value"
-          keyPlaceholder="API_URL"
-          valuePlaceholder="http://localhost:3000"
-          addLabel="Add variable"
-          onChange={(pairs) =>
-            environment.onChange(
-              Object.fromEntries(pairs.filter(([name]) => name.trim())),
-            )
-          }
-        />
-      </RepoField>
-      <RepoField
-        title="Preview URLs"
-        description="Listed in the Run tab's Open menu. $KOREV_PORT and $((KOREV_PORT + N)) are expanded."
-        wide
-        field={previewUrls}
-        badge={badge('previewUrls')}
-      >
-        <PairsEditor
-          pairs={previewUrls.value.map((preview) => [
-            preview.name,
-            preview.url,
-          ])}
-          readOnly={previewUrls.readOnly}
-          keyLabel="Preview name"
-          valueLabel="Preview URL"
-          keyPlaceholder="Web"
-          valuePlaceholder="http://localhost:$KOREV_PORT"
-          addLabel="Add preview URL"
-          onChange={(pairs) =>
-            previewUrls.onChange(
-              pairs
-                .filter(([, url]) => url.trim())
-                .map(([name, url]) => ({ name: name || url, url })),
-            )
-          }
-        />
-      </RepoField>
-
-      <GroupTitle>Archive</GroupTitle>
-      <RepoField
-        title="Archive script"
-        description="Runs before Korev removes an archived worktree. Five-minute limit."
-        wide
-        field={field('archive')}
-        badge={badge('archive')}
-      >
-        <TextArea label="Archive script" field={field('archive')} />
-      </RepoField>
-
-      <GroupTitle>Git overrides</GroupTitle>
-      <RepoField
-        title="Branch prefix"
-        description="New branches are named <prefix>/<name>."
-        field={field('branchPrefix')}
-        badge={badge('branchPrefix')}
-      >
-        <BranchPrefixInput field={field('branchPrefix')} />
-      </RepoField>
-      <RepoField
-        title="Archive on merge"
-        description="Archive a workspace when its pull request merges."
-        field={field('archiveOnMerge')}
-        badge={badge('archiveOnMerge')}
-      >
-        <SwitchField field={field('archiveOnMerge')} />
-      </RepoField>
-      <RepoField
-        title="Delete branch on archive"
-        description="Delete the branch when you archive a workspace and its work is merged."
-        field={field('deleteBranchOnArchive')}
-        badge={badge('deleteBranchOnArchive')}
-      >
-        <SwitchField field={field('deleteBranchOnArchive')} />
-      </RepoField>
-
-      <GroupTitle>Prompts</GroupTitle>
-      {PROMPT_FIELDS.map(({ kind, label, hint }) => {
-        const key = `prompts.${kind}` as const;
-        return (
-          <RepoField
-            key={kind}
-            title={label}
-            wide
-            field={field(key)}
-            badge={badge(key)}
-          >
-            <TextArea
-              label={`${label} prompt`}
-              placeholder={hint}
-              field={field(key)}
-            />
-            {kind === 'code_review' && !codeReview.readOnly ? (
-              <ReviewSkillPicker
-                state={state}
-                repo={repo}
-                onPick={(skill) =>
-                  codeReview.onChange(reviewSkillPrompt(skill))
-                }
-              />
-            ) : null}
-          </RepoField>
-        );
-      })}
-
-      <GroupTitle>Danger zone</GroupTitle>
-      <RemoveRepository state={state} repo={repo} />
+      ))}
 
       {dirty ? (
         <SaveBar

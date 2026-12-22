@@ -1,4 +1,9 @@
-import type { Mission, MissionStatus } from './missions';
+import type {
+  Mission,
+  MissionNeed,
+  MissionNeedKind,
+  MissionStatus,
+} from './missions';
 
 export const MISSION_GROUPS: { label: string; status: MissionStatus }[] = [
   { label: 'Needs you', status: 'needs-you' },
@@ -25,11 +30,29 @@ const STATUS_LINES: Record<MissionStatus, string> = {
 
 const FINISHED = ['done', 'merged', 'ready-to-merge', 'in-review'];
 
+const NEED_LABELS: Record<MissionNeedKind, string> = {
+  approval: 'Commands',
+  decision: 'Question',
+  answer: 'Question',
+  failed: 'Failed',
+  stuck: 'Stuck',
+  paused: 'Paused',
+  'pull-request': 'Pull request',
+  finished: 'Finished',
+};
+
+export function needLabel({ kind }: MissionNeed): string {
+  return NEED_LABELS[kind];
+}
+
+export function finishedTasks({ tasks }: Mission) {
+  return tasks.filter((task) => FINISHED.includes(task.status));
+}
+
 export function missionLine(mission: Mission): string {
   const [need] = mission.needs;
   if (need) return need.text;
   if (mission.status !== 'working' || !mission.tasks.length)
     return STATUS_LINES[mission.status];
-  const done = mission.tasks.filter((task) => FINISHED.includes(task.status));
-  return `${done.length} of ${mission.tasks.length} tasks done`;
+  return `${finishedTasks(mission).length} of ${mission.tasks.length} tasks done`;
 }

@@ -31,6 +31,13 @@ function callKorev(window: Page, method: string, ...args: unknown[]) {
   );
 }
 
+async function stopAgents(window: Page) {
+  const { runningSessions } = await appState(window);
+  for (const sessionId of runningSessions)
+    await callKorev(window, 'stop', sessionId);
+  await waitForAgentsToFinish(window);
+}
+
 async function snapEverySize(window: Page, name: string) {
   for (const theme of ['dark', 'light']) {
     await callKorev(window, 'updateSettings', { theme });
@@ -142,6 +149,67 @@ test('answers from Home, and shows what runs and what is new', async () => {
     await missions.getByRole('button', { name: /Answered/ }).click();
     await expect(missions.getByText('Your questions')).toBeHidden();
   } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('shows every mission on a board and in a list', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    const message = window.getByRole('textbox', { name: 'Message' });
+    const missions = window.getByRole('navigation', { name: 'Missions' });
+    const requests = [
+      ['Build', 'Add a note'],
+      ['Build', 'ask-two-questions'],
+      ['Ask', 'Where is the README?'],
+      ['Build', 'Add another note'],
+    ];
+    for (const [index, [mode, prompt]] of requests.entries()) {
+      await window.getByRole('tab', { name: mode }).click();
+      await message.fill(prompt);
+      await message.press('Enter');
+      await expect(missions.getByRole('button')).toHaveCount(index + 1);
+      await window.getByRole('button', { name: 'Home', exact: true }).click();
+    }
+    await expect
+      .poll(async () => (await appState(window)).runningSessions.length)
+      .toBe(1);
+    const [first] = (await appState(window)).workspaces;
+    await callKorev(window, 'archiveWorkspace', first.id);
+
+    await window.getByRole('button', { name: 'All missions' }).click();
+    const cards = (column: string) =>
+      window.getByRole('region', { name: column }).getByRole('article');
+    await expect(cards('Needs you')).toHaveCount(2);
+    await expect(cards('Done')).toHaveCount(2);
+    await expect(
+      cards('Needs you').filter({ hasText: 'Which database?' }),
+    ).toHaveCount(1);
+    await snapEverySize(window, '56-missions-board');
+
+    await window.getByRole('tab', { name: 'List' }).click();
+    await expect(
+      window.getByRole('table', { name: 'History' }).getByRole('row'),
+    ).toHaveCount(2);
+    await snapEverySize(window, '57-missions-list');
+    await window.getByRole('searchbox').fill('readme');
+    await expect(
+      window.getByRole('table', { name: 'Open missions' }).getByRole('row'),
+    ).toHaveCount(2);
+    await expect(window.getByText('1 open mission')).toBeVisible();
+
+    await window.getByRole('searchbox').fill('');
+    await window.getByRole('tab', { name: 'Board' }).click();
+    const card = await cards('Done').first().boundingBox();
+    await window.mouse.click(card!.x + 12, card!.y + card!.height - 6);
+    await expect(window.getByRole('tab', { name: 'Board' })).toBeHidden();
+  } finally {
+    await stopAgents(window);
     await app.close();
     await rm(home, { recursive: true, force: true });
   }

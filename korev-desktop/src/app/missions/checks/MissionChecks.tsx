@@ -19,8 +19,7 @@ import {
   type Workspace,
 } from '../../../shared/model';
 import {
-  stepsFor,
-  stepsWithoutTeam,
+  loopSteps,
   type TeamCheck,
   type TeamCheckTime,
   type TeamSteps,
@@ -28,8 +27,9 @@ import {
 import { workflowReasonLabel } from '../../../shared/workspaces';
 import { openSettings } from '../../actions';
 import { api } from '../../bridge';
-import { useRepoSettingsView } from '../../settings/RepoSettings';
+import { useRepoSettingsView } from '../../settings/useRepoSettingsView';
 import { reportFailure } from '../../ui/toast';
+import { settled } from './check-times';
 
 export interface MissionChecksProps {
   state: AppState;
@@ -66,6 +66,12 @@ const REVIEW_PROBLEMS: ReadonlySet<WorkflowReasonCode> = new Set([
   'review-failed',
   'no-review-block',
   'start-failed',
+]);
+
+const CLEAN_REASONS: ReadonlySet<WorkflowReasonCode> = new Set([
+  'clean',
+  'pr-opened',
+  'pr-not-opened',
 ]);
 
 function RowMark({ mark }: { mark: Mark }) {
@@ -155,18 +161,6 @@ function CheckOutput({
   );
 }
 
-function stepsIn(
-  state: AppState,
-  workspace: Workspace,
-  view: ReturnType<typeof useRepoSettingsView>[0],
-): TeamSteps | null {
-  if (!view) return null;
-  const team = missionTeam(state, workspace.id);
-  return team
-    ? stepsFor(team, view)
-    : stepsWithoutTeam(view, Boolean(workspace.unattended));
-}
-
 function whatHappensNext(workspace: Workspace, attempts: number) {
   const { workflow } = workspace;
   if (!workflow) return null;
@@ -186,10 +180,12 @@ function ChecksSection({
   state,
   workspace,
   steps,
+  repoHasChecks,
 }: {
   state: AppState;
   workspace: Workspace;
-  steps: TeamSteps;
+  steps: TeamSteps | null;
+  repoHasChecks: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const { workflow, checkRuns: runs = [] } = workspace;
@@ -200,14 +196,25 @@ function ChecksSection({
     workspace.sessions.some(({ id }) => state.runningSessions.includes(id));
   const hasRun = ({ name, run }: TeamCheck) =>
     runs.some((entry) => entry.name === name && entry.command === run);
-  const waiting = steps.checks.filter((check) => !hasRun(check));
-  const next = whatHappensNext(workspace, steps.attempts);
+  const waiting = (steps?.checks ?? []).filter((check) => !hasRun(check));
+  const next = steps ? whatHappensNext(workspace, steps.attempts) : null;
 
   const start = async (call: Promise<Result>) => {
     setPending(true);
-    reportFailure(await call);
+    reportFailure(await settled(call));
     setPending(false);
   };
+
+  if (!runs.length && !waiting.length && repoHasChecks)
+    return (
+      <Section title="1. Checks">
+        <p className="m-0 text-sm text-fg-2">
+          {steps
+            ? 'The team of this mission does not run checks.'
+            : 'Korev does not run the checks here. The mission has no team, and agent review is off for this repository.'}
+        </p>
+      </Section>
+    );
 
   if (!runs.length && !waiting.length)
     return (
@@ -301,7 +308,9 @@ function reviewProgress(
     };
   if (reason && REVIEW_PROBLEMS.has(reason.code))
     return { mark: 'warned', text: workflowReasonLabel(reason) };
-  const isClean = reason?.code === 'clean' || reason?.code === 'pr-opened';
+  const isClean =
+    workflow?.stage === 'opening-pr' ||
+    (reason && CLEAN_REASONS.has(reason.code));
   if (isClean && session)
     return {
       mark: 'passed',
@@ -338,12 +347,21 @@ function WorkspaceChecks({
   repo: Repo;
 }) {
   const [view] = useRepoSettingsView(repo);
-  const steps = stepsIn(state, workspace, view);
-  if (!steps) return null;
+  if (!view) return null;
+  const steps = loopSteps(
+    missionTeam(state, workspace.id),
+    view,
+    Boolean(workspace.unattended),
+  );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-5">
-      <ChecksSection state={state} workspace={workspace} steps={steps} />
-      {steps.review ? (
+      <ChecksSection
+        state={state}
+        workspace={workspace}
+        steps={steps}
+        repoHasChecks={view.checks.length > 0}
+      />
+      {steps?.review ? (
         <ReviewSection state={state} workspace={workspace} />
       ) : null}
     </div>

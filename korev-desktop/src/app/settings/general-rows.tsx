@@ -1,5 +1,5 @@
 import { Button, Select } from '../../design-system';
-import type { AppState, EditorId } from '../../shared/model';
+import type { AppState, EditorId, Settings } from '../../shared/model';
 import { api } from '../bridge';
 import { toast } from '../ui/toast';
 import { Row, update, useRowText } from './controls';
@@ -40,6 +40,45 @@ export function SoundFileRow({ state }: { state: AppState }) {
   );
 }
 
+type SoundChoice = 'glass' | 'file' | 'off' | 'choose';
+
+const SOUND_PATCHES: Record<
+  Exclude<SoundChoice, 'choose'>,
+  Partial<Settings>
+> = {
+  glass: { notificationSound: true, notificationSoundFile: '' },
+  file: { notificationSound: true },
+  off: { notificationSound: false },
+};
+
+async function chooseSound(choice: SoundChoice) {
+  if (choice !== 'choose') return update(SOUND_PATCHES[choice]);
+  if (await api.chooseNotificationSound()) update(SOUND_PATCHES.file);
+}
+
+export function SoundMenuRow({ state }: { state: AppState }) {
+  const { label, description } = useRowText('notificationSound');
+  const { notificationSound, notificationSoundFile: file } = state.settings;
+  const options: { value: SoundChoice; label: string }[] = [
+    { value: 'glass', label: 'Glass' },
+    ...(file ? [{ value: 'file' as const, label: fileName(file) }] : []),
+    { value: 'off', label: 'Off' },
+    { value: 'choose', label: 'Choose a file…' },
+  ];
+  const playing: SoundChoice = file ? 'file' : 'glass';
+  return (
+    <Row title={label} description={description}>
+      <Select
+        ariaLabel={label}
+        className="w-56"
+        options={options}
+        value={notificationSound ? playing : 'off'}
+        onChange={(choice) => void chooseSound(choice as SoundChoice)}
+      />
+    </Row>
+  );
+}
+
 export function EditorRow({ state }: { state: AppState }) {
   const { label, description } = useRowText('editor');
   return (
@@ -69,7 +108,7 @@ function importSummary(imported: { repos: number; settings: number }) {
   return parts.length ? parts.join(', ') : 'Nothing to import';
 }
 
-async function importFromConductor() {
+export async function importFromConductor() {
   toast(importSummary(await api.importFromConductor()), 'success');
 }
 

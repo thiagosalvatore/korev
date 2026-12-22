@@ -407,6 +407,18 @@ describe('Repository settings', () => {
     },
   );
 
+  it('does not let the old check command replace a list of checks', async () => {
+    serveRepoConfig(
+      '[[workflow.checks]]\nname = "types"\nrun = "tsc"\n[[workflow.checks]]\nname = "tests"\nrun = "npm test"\n',
+    );
+    render(<SettingsPage state={repoState()} section="repo:repo-1" />);
+    const check = (await screen.findByLabelText(
+      'Check command',
+    )) as HTMLTextAreaElement;
+    expect(check.value).toBe('tsc\nnpm test');
+    expect(check.readOnly).toBe(true);
+  });
+
   it('keeps a value from settings.toml read-only and saves edits to the file', async () => {
     serveRepoConfig('[scripts]\nsetup = "pnpm install"\n');
     render(

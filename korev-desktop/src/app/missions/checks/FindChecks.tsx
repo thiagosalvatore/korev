@@ -86,14 +86,22 @@ export function FindChecks({
   onClose: () => void;
 }) {
   const [found, setFound] = useState<FoundChecks | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => {
     let closed = false;
-    void api.findChecks(repo.id).then((result) => {
-      if (closed) return;
-      setFound(result);
-      setPicked(result.checks.filter(({ inCi }) => inCi).map(({ run }) => run));
-    });
+    api.findChecks(repo.id).then(
+      (result) => {
+        if (closed) return;
+        setFound(result);
+        setPicked(
+          result.checks.filter(({ inCi }) => inCi).map(({ run }) => run),
+        );
+      },
+      (error: Error) => {
+        if (!closed) setProblem(error.message);
+      },
+    );
     return () => {
       closed = true;
     };
@@ -136,6 +144,11 @@ export function FindChecks({
         </>
       }
     >
+      {problem ? (
+        <p role="alert" className="m-0 text-sm text-danger-text">
+          Korev could not read this repository. {problem}
+        </p>
+      ) : null}
       {found ? (
         <div className="max-h-[50vh] overflow-y-auto">
           <p className="m-0 mb-3 text-sm text-fg-2">
@@ -166,7 +179,8 @@ export function FindChecks({
             </p>
           ) : null}
         </div>
-      ) : (
+      ) : null}
+      {found || problem ? null : (
         <p className="m-0 flex items-center gap-2 text-sm text-fg-2">
           <LoadingRing size={14} />
           Reading the files of this repository

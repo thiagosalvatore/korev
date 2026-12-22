@@ -14,12 +14,13 @@ import {
 } from '../../../shared/model';
 import {
   FILE_LAYERS,
+  type RepoLayer,
   type RepoSettingsView,
 } from '../../../shared/repo-settings';
 import { api } from '../../bridge';
-import { useRepoSettingsView } from '../../settings/RepoSettings';
+import { useRepoSettingsView } from '../../settings/useRepoSettingsView';
 import { reportFailure, toast } from '../../ui/toast';
-import { CHECK_TIME_LABELS, counted } from './check-times';
+import { CHECK_TIME_LABELS, counted, settled } from './check-times';
 import { FindChecks } from './FindChecks';
 
 export interface RepoChecksProps {
@@ -32,6 +33,7 @@ const TIME_OPTIONS = REPO_CHECK_TIMES.map((value) => ({
   value,
   label: CHECK_TIME_LABELS[value],
 }));
+const ACTIONS = 'flex flex-wrap items-center gap-1.5 p-3';
 const ROW =
   'grid grid-cols-[minmax(80px,140px)_minmax(0,1fr)_150px_28px] items-center gap-3 border-b border-border-1 px-3 py-2.5';
 
@@ -45,14 +47,12 @@ function CheckField({
   label,
   value,
   mono,
-  autoFocus,
   readOnly,
   onSave,
 }: {
   label: string;
   value: string;
   mono?: boolean;
-  autoFocus?: boolean;
   readOnly: boolean;
   onSave: (value: string) => void;
 }) {
@@ -68,7 +68,6 @@ function CheckField({
       aria-label={label}
       placeholder={label}
       mono={mono}
-      autoFocus={autoFocus}
       readOnly={readOnly}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
@@ -83,13 +82,11 @@ function CheckField({
 function CheckRow({
   check,
   readOnly,
-  isNew,
   onChange,
   onRemove,
 }: {
   check: RepoCheck;
   readOnly: boolean;
-  isNew: boolean;
   onChange: (check: RepoCheck) => void;
   onRemove: () => void;
 }) {
@@ -98,7 +95,6 @@ function CheckRow({
       <CheckField
         label="Name"
         value={check.name}
-        autoFocus={isNew && !check.name}
         readOnly={readOnly}
         onSave={(name) => onChange({ ...check, name })}
       />
@@ -120,11 +116,142 @@ function CheckRow({
         <IconButton
           icon="x"
           size="sm"
-          label={`Remove ${check.name || 'this check'}`}
+          label={`Remove ${check.name}`}
           onClick={onRemove}
         />
       )}
     </li>
+  );
+}
+
+function NewCheckForm({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (check: RepoCheck) => void;
+  onCancel: () => void;
+}) {
+  const [check, setCheck] = useState(NEW_CHECK);
+  const run = check.run.trim();
+  return (
+    <form
+      aria-label="New check"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (run) onAdd({ ...check, name: check.name.trim() || run, run });
+      }}
+    >
+      <div className={ROW}>
+        <Input
+          aria-label="Name"
+          placeholder="Name"
+          autoFocus
+          value={check.name}
+          onChange={(event) => setCheck({ ...check, name: event.target.value })}
+        />
+        <Input
+          aria-label="Command"
+          placeholder="Command"
+          mono
+          value={check.run}
+          onChange={(event) => setCheck({ ...check, run: event.target.value })}
+        />
+        <Select
+          ariaLabel="When"
+          options={TIME_OPTIONS}
+          value={check.when}
+          onChange={(when) =>
+            setCheck({ ...check, when: when as RepoCheckTime })
+          }
+        />
+      </div>
+      <div className={ACTIONS}>
+        <Button type="submit" size="sm" variant="primary" disabled={!run}>
+          Add check
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function ReadOnlyNote({ repo, layer }: { repo: Repo; layer: RepoLayer }) {
+  return (
+    <div className={ACTIONS}>
+      <p className="m-0 min-w-0 flex-1 text-xs text-fg-3">
+        {layer === SHARED_LAYER
+          ? 'Your settings file has comments, and Korev would remove them. Change these checks in the file.'
+          : 'These checks come from a settings file. Change them there.'}
+      </p>
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => void api.openRepoSettingsFile(repo.id, layer)}
+      >
+        Open the file
+      </Button>
+    </div>
+  );
+}
+
+function AddChecks({
+  repo,
+  checks,
+  onAdd,
+}: {
+  repo: Repo;
+  checks: RepoCheck[];
+  onAdd: (added: RepoCheck[]) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState<'form' | 'finder' | null>(null);
+  const close = () => setOpen(null);
+  const addFound = async (found: RepoCheck[]) => {
+    close();
+    if (await onAdd(found))
+      toast(
+        `Added ${counted(found.length, 'check')} to ${repo.name}`,
+        'success',
+      );
+  };
+  if (open === 'form')
+    return (
+      <NewCheckForm
+        onAdd={(check) => {
+          close();
+          void onAdd([check]);
+        }}
+        onCancel={close}
+      />
+    );
+  return (
+    <div className={ACTIONS}>
+      <Button
+        size="sm"
+        variant="secondary"
+        icon="search"
+        onClick={() => setOpen('finder')}
+      >
+        Find checks
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="plus"
+        onClick={() => setOpen('form')}
+      >
+        Add one by hand
+      </Button>
+      {open === 'finder' ? (
+        <FindChecks
+          repo={repo}
+          current={checks}
+          onAdd={(found) => void addFound(found)}
+          onClose={close}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -138,8 +265,6 @@ function ChecksTable({
   reload: () => void;
 }) {
   const [checks, setChecks] = useState(view.checks);
-  const [draft, setDraft] = useState<RepoCheck | null>(null);
-  const [finding, setFinding] = useState(false);
   useEffect(() => setChecks(view.checks), [view]);
   const readOnly = isReadOnly(view);
   const layer = view.sources.checks;
@@ -147,105 +272,42 @@ function ChecksTable({
   const save = async (next: RepoCheck[]) => {
     setChecks(next);
     const target = layer === SHARED_LAYER ? 'file' : 'app';
-    const result = await api.saveRepoSettings(
-      repo.id,
-      { checks: next },
-      target,
+    const result = await settled(
+      api.saveRepoSettings(repo.id, { checks: next }, target),
     );
     reload();
     return reportFailure(result);
   };
-  const changeDraft = (check: RepoCheck) => {
-    if (!check.run) return setDraft(check);
-    setDraft(null);
-    void save([...checks, { ...check, name: check.name || check.run }]);
-  };
-  const addFound = async (found: RepoCheck[]) => {
-    setFinding(false);
-    if (await save([...checks, ...found]))
-      toast(
-        `Added ${counted(found.length, 'check')} to ${repo.name}`,
-        'success',
-      );
-  };
 
   return (
-    <>
-      <div className="rounded-lg bg-surface">
+    <div className="rounded-lg bg-surface">
+      {checks.length ? (
         <ul className="m-0 list-none p-0">
           {checks.map((check, index) => (
             <CheckRow
               key={index}
               check={check}
               readOnly={readOnly}
-              isNew={false}
               onChange={(changed) => void save(checks.with(index, changed))}
               onRemove={() => void save(checks.toSpliced(index, 1))}
             />
           ))}
-          {draft ? (
-            <CheckRow
-              check={draft}
-              readOnly={false}
-              isNew
-              onChange={changeDraft}
-              onRemove={() => setDraft(null)}
-            />
-          ) : null}
         </ul>
-        {checks.length || draft ? null : (
-          <p className="m-0 border-b border-border-1 p-3 text-sm text-fg-2">
-            No checks. Korev goes straight from the build to the review here.
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-1.5 p-3">
-          {readOnly ? (
-            <>
-              <p className="m-0 min-w-0 flex-1 text-xs text-fg-3">
-                {layer === SHARED_LAYER
-                  ? 'Your settings file has comments, and Korev would remove them. Change these checks in the file.'
-                  : 'These checks come from a settings file. Change them there.'}
-              </p>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => void api.openRepoSettingsFile(repo.id, layer)}
-              >
-                Open the file
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="search"
-                onClick={() => setFinding(true)}
-              >
-                Find checks
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="plus"
-                disabled={draft !== null}
-                onClick={() => setDraft(NEW_CHECK)}
-              >
-                Add one by hand
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-      {finding ? (
-        <FindChecks
+      ) : (
+        <p className="m-0 border-b border-border-1 p-3 text-sm text-fg-2">
+          No checks. Korev goes straight from the build to the review here.
+        </p>
+      )}
+      {readOnly ? (
+        <ReadOnlyNote repo={repo} layer={layer} />
+      ) : (
+        <AddChecks
           repo={repo}
-          current={checks}
-          onAdd={(found) => void addFound(found)}
-          onClose={() => setFinding(false)}
+          checks={checks}
+          onAdd={(added) => save([...checks, ...added])}
         />
-      ) : null}
-    </>
+      )}
+    </div>
   );
 }
 

@@ -4,6 +4,7 @@ import {
   MAX_WAKES_PER_RUN,
   REPO_CHECK_TIMES,
   type AgentKind,
+  type ModelSetting,
   type RepoConfig,
   type Settings,
 } from './model';
@@ -48,7 +49,22 @@ export interface Team {
   limits: { agents: number; messages: number; cost: number | null };
 }
 
+export interface AutoTeamChoices {
+  addAgents: AddAgents;
+  agents: number;
+  cost: number | null;
+  builder: ModelSetting | null;
+}
+
 const DEFAULT_AGENT_LIMIT = 4;
+
+export const DEFAULT_AUTO_TEAM: AutoTeamChoices = {
+  addAgents: 'ask',
+  agents: DEFAULT_AGENT_LIMIT,
+  cost: null,
+  builder: null,
+};
+
 export const BUILDER_ROLE = 'builder';
 export const REVIEWER_ROLE = 'reviewer';
 
@@ -78,6 +94,7 @@ export interface TeamEntry {
 
 export const AUTO_TEAM_ID = 'auto';
 export const ONE_AGENT_TEAM_ID = 'one-agent';
+export const DEFAULT_TEAM_ID = 'default';
 
 class Reader {
   constructor(
@@ -307,6 +324,17 @@ export function teamToTable(team: Team): Table {
   };
 }
 
+export function loadout(
+  { agent, model, effort }: TeamAgent,
+  { defaultModels, defaultEffort }: Settings,
+): Pick<TeamAgent, 'agent' | 'model' | 'effort'> {
+  return {
+    agent,
+    model: model || defaultModels[agent],
+    effort: effort || defaultEffort[agent],
+  };
+}
+
 function defaultAgent(settings: Settings): TeamAgent {
   const agent = settings.defaultAgent;
   return {
@@ -372,18 +400,6 @@ export interface TeamSteps {
   reviewer: TeamAgent | null;
 }
 
-export function stepsWithoutTeam(
-  config: RepoConfig,
-  unattended: boolean,
-): TeamSteps {
-  return {
-    checks: config.checks,
-    attempts: MAX_CHECK_ROUNDS,
-    review: config.agentReview || unattended,
-    reviewer: null,
-  };
-}
-
 export function stepsFor(team: Team, config: RepoConfig): TeamSteps {
   const repoDecidesReview = config.sources.agentReview !== 'default';
   return {
@@ -392,4 +408,22 @@ export function stepsFor(team: Team, config: RepoConfig): TeamSteps {
     review: repoDecidesReview ? config.agentReview : team.steps.review,
     reviewer: team.roles.find((role) => role.id === REVIEWER_ROLE) ?? null,
   };
+}
+
+export function loopSteps(
+  team: Team | null,
+  config: RepoConfig,
+  unattended: boolean,
+): TeamSteps | null {
+  const steps = team
+    ? stepsFor(team, config)
+    : {
+        checks: config.checks,
+        attempts: MAX_CHECK_ROUNDS,
+        review: config.agentReview || unattended,
+        reviewer: null,
+      };
+  const checksAlone =
+    team !== null && steps.checks.some(({ when }) => when === 'each-task');
+  return steps.review || checksAlone || unattended ? steps : null;
 }

@@ -213,4 +213,80 @@ jobs:
     });
     await rm(outside, { recursive: true });
   });
+
+  it.each<[string, Record<string, string>, string]>([
+    [
+      'a name pattern',
+      { verify: 'run-s verify:*', 'verify:db': 'prisma migrate reset' },
+      '',
+    ],
+    ['a make target', { verify: 'make ship-it' }, 'ship-it:\n\tkubectl apply'],
+    [
+      'a continued line',
+      {},
+      'verify: lint \\\n    ship-it\nship-it:\n\tgit push',
+    ],
+    [
+      'a second rule',
+      {},
+      'verify: export A = 1\nverify: ship-it\nship-it:\n\tgit push',
+    ],
+    ['a script', { go: 'vercel --prod' }, 'verify:\n\tnpm run go'],
+    ['a formatter', { verify: 'prettier . && tsc' }, ''],
+    ['a pattern it cannot read', { verify: 'pnpm run "/^db/"' }, ''],
+  ])(
+    'leaves out a check that changes something through %s',
+    async (_, scripts, makefile) => {
+      await writeScripts(scripts);
+      await write('Makefile', makefile);
+      const found = await findChecks(repo);
+      expect(commands(found)).toEqual([]);
+      expect(found.leftOut.join()).toContain('verify');
+    },
+  );
+
+  it('offers scripts that end, and not the ones that keep running', async () => {
+    await writeScripts({
+      test: 'jest --watchAll',
+      'test:types': 'tsc -w',
+      'test:once': 'ng test --watch=false',
+      'test:format': 'prettier --check .',
+    });
+    expect(commands(await findChecks(repo))).toEqual([
+      'npm run test:once',
+      'npm run test:format',
+    ]);
+  });
+
+  it('knows which folder a CI command runs in', async () => {
+    await writeScripts({ test: 'vitest run', lint: 'oxlint' });
+    await writeScripts({ test: 'vitest run' }, 'web');
+    await write(
+      '.github/workflows/ci.yml',
+      `jobs:
+  here:
+    defaults: { run: { working-directory: ./ } }
+    steps:
+      - run: npm run lint
+      - run: (cd web && npm test)
+      - run: npm test --workspace=web
+      - run: cd "$GITHUB_WORKSPACE" && pytest
+      - run: cd "web" && npx tsc --noEmit
+      - run: go fmt ./...
+  matrix:
+    steps:
+      - run: pytest
+        working-directory: \${{ matrix.package }}
+      - run: npm test
+        working-directory: web/
+`,
+    );
+    const { checks } = await findChecks(repo);
+    expect(checks.map(({ run, inCi }) => [run, inCi])).toEqual([
+      ['npm run lint', true],
+      ['cd web && npm test', true],
+      ['cd web && npx tsc --noEmit', true],
+      ['npm test', false],
+    ]);
+  });
 });

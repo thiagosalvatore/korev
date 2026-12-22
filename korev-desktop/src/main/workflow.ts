@@ -15,12 +15,7 @@ import {
   type Workspace,
 } from '../shared/model';
 import { missionTeam } from '../shared/missions';
-import {
-  stepsFor,
-  stepsWithoutTeam,
-  type TeamAgent,
-  type TeamSteps,
-} from '../shared/teams';
+import { loopSteps, type TeamAgent, type TeamSteps } from '../shared/teams';
 import {
   loadingPrUrls,
   reasonNeedsYou,
@@ -150,14 +145,13 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
   }
 
   function stepsOf(workspace: Workspace, config: RepoConfig): TeamSteps | null {
-    const team = teamOf(workspace);
-    const unattended = Boolean(workspace.unattended);
-    const steps = team
-      ? stepsFor(team, config)
-      : stepsWithoutTeam(config, unattended);
+    const steps = loopSteps(
+      teamOf(workspace),
+      config,
+      Boolean(workspace.unattended),
+    );
+    if (!steps) return null;
     const checks = steps.checks.filter((check) => check.when === 'each-task');
-    const checksAlone = team !== null && checks.length > 0;
-    if (!steps.review && !checksAlone && !unattended) return null;
     return { ...steps, checks };
   }
 
@@ -330,11 +324,8 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     });
     log(workspace, from, 'review started');
     save();
-    const instructions = [LOOP_REVIEW_PROMPT, reviewer?.prompt.trim()]
-      .filter(Boolean)
-      .join('\n\n');
     const prompt = withBlockingCount(
-      withPrompt(instructions, config.prompts.code_review),
+      withPrompt(LOOP_REVIEW_PROMPT, config.prompts.code_review),
     );
     const sent = await host.send(review, prompt);
     if (sent.ok || !unchanged(workspace, 'reviewing', 1)) return;

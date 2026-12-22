@@ -630,6 +630,16 @@ export function createDemoConnection(): Connection {
         })),
       );
     },
+    async archiveMission(workspaceIds) {
+      for (const id of workspaceIds) await api.archiveWorkspace(id);
+      return ok();
+    },
+
+    async restoreMission(workspaceIds) {
+      for (const id of workspaceIds) await api.restoreWorkspace(id);
+      return ok();
+    },
+
     async archiveWorkspace(workspaceId) {
       setState(
         withWorkspace(state, workspaceId, (workspace) => ({
@@ -990,6 +1000,9 @@ export function createDemoConnection(): Connection {
         ),
       });
       events.emit('terminal-exit', { ref, exitCode: 0 });
+    },
+    async checkOutput() {
+      return null;
     },
     async scriptOutput(_workspaceId, kind) {
       return kind === 'setup' ? DEMO_SETUP_OUTPUT : null;

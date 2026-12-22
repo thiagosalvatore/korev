@@ -122,6 +122,7 @@ describe('StartBox', () => {
       ['web'],
       { text: 'Add a CSV import', agent: 'claude', model: 'opus' },
       { kind: 'new' },
+      'default',
     ]);
   });
 
@@ -163,7 +164,7 @@ describe('StartBox', () => {
     send('Clean up');
     await waitFor(() =>
       expect(argsOf('queueUnattended')).toMatchObject([
-        { repoId: 'web', prompt: 'Clean up' },
+        { repoId: 'web', prompt: 'Clean up', team: 'default' },
       ]),
     );
     await waitFor(() => expect(screen.queryByText('Works alone')).toBeNull());

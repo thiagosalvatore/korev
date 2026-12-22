@@ -19,8 +19,20 @@ const PACKAGE_RUNNERS: [lockfile: string, runner: string][] = [
   ['package-lock.json', 'npm'],
 ];
 const RUNNER = /^(npm|pnpm|yarn|bun)\b/;
+const OTHER_FOLDER = /\s(?:-C|-w|-F|--(?:workspaces?|prefix|filter|cwd|dir))\b/;
+const SIMPLE_CD = /^cd (?:"([^"$`\\]+)"|'([^']+)'|([\w./@%+-]+))$/;
+const ANY_CD = /^\(?\s*(?:cd|pushd|popd)\b/;
+const NAME_PATTERN = /^(?:npm:)?([^*]*[*].*)$/;
+const UNREADABLE_PATTERN = /\brun\s+\\?["']?\//;
+const KEEPS_RUNNING =
+  /--(?:watch(?:All)?|ui)(?![\w-]|=false)|\b(?:tsc|jest|vitest|mocha)\b[^&|;]*\s-w\b/;
+const FORMATTER =
+  /\b(?:gofmt|(?:go|cargo|deno|dprint|dart) fmt|(?:ruff|biome|dotnet|dart) format|prettier|oxfmt|black|isort|swiftformat|rustfmt)\b/;
+const ONLY_COMPARES =
+  /--(?:check(?:-only)?|diff|list-different|lint|verify[\w-]*|set-exit-if-changed)\b|\s-[cdl]\b/;
 const RUN_SCRIPT = /^(?:npm|pnpm|yarn|bun) (?:run )?([\w:./-]+)/;
 const MAKE_TARGETS = /^([\w][\w./-]*(?: +[\w][\w./-]*)*) *::?(?!=)(.*)$/;
+const CONTINUED_LINE = /\\\n\s*/g;
 const SHELL_SYNTAX = /[|;<>$`&]/;
 const RELEASE_BUILD = /--release\b/g;
 const SHELL_SAFE = /^[\w./@%+-]+$/;
@@ -145,21 +157,23 @@ async function packageScripts(
 }
 
 function makeTasks(text: string): Task[] {
-  const tasks: Task[] = [];
-  let current: Task[] = [];
-  for (const line of text.split('\n')) {
+  const bodies = new Map<string, string>();
+  const add = (names: string[], body: string) => {
+    for (const name of names)
+      bodies.set(name, `${bodies.get(name) ?? ''}${body.trim()}\n`);
+  };
+  let current: string[] = [];
+  for (const line of text.replace(CONTINUED_LINE, ' ').split('\n')) {
     if (line.startsWith('\t')) {
-      for (const task of current) task.body += `\n${line.trim()}`;
+      add(current, line);
       continue;
     }
     const target = MAKE_TARGETS.exec(line);
     if (!target) continue;
-    current = target[1]
-      .split(/ +/)
-      .map((name) => ({ name, body: target[2].trim() }));
-    tasks.push(...current);
+    current = target[1].split(/ +/);
+    add(current, target[2]);
   }
-  return tasks;
+  return [...bodies].map(([name, body]) => ({ name, body }));
 }
 
 async function makeTargets(
@@ -185,18 +199,30 @@ function workingDir(owner: unknown): string | undefined {
   return typeof dir === 'string' ? dir : undefined;
 }
 
+function cleanDir(dir: string): string | null {
+  if (dir.includes('$') || path.isAbsolute(dir)) return null;
+  const relative = path.relative(ROOT, dir) || ROOT;
+  return relative.split(path.sep)[0] === '..' ? null : relative;
+}
+
+function changedDir(from: string | null, command: string): string | null {
+  const [, ...names] = SIMPLE_CD.exec(command) ?? [];
+  const target = names.find(Boolean);
+  if (from === null || !target || path.isAbsolute(target)) return null;
+  return cleanDir(path.join(from, target));
+}
+
 function scriptCommands(script: string, startDir: string) {
-  let dir = startDir;
+  let dir = cleanDir(startDir);
   const commands: { dir: string; run: string }[] = [];
   const parts = script
-    .replace(/\\\n\s*/g, ' ')
-    .split(/\n|&&/)
+    .replace(CONTINUED_LINE, ' ')
+    .split(/\n|&&|;/)
     .map((part) => part.trim())
-    .filter((part) => part && !part.startsWith('#') && !part.includes('${{'));
+    .filter((part) => part && !part.startsWith('#'));
   for (const run of parts) {
-    const moved = /^cd (\S+)$/.exec(run);
-    if (moved) dir = path.join(dir, moved[1]);
-    else commands.push({ dir, run });
+    if (ANY_CD.test(run)) dir = changedDir(dir, run);
+    else if (dir !== null && !run.includes('${{')) commands.push({ dir, run });
   }
   return commands;
 }
@@ -210,16 +236,12 @@ function workflowCommands(file: string, text: string): CiCommand[] {
       const { run, 'working-directory': stepDir } = table(entry);
       if (typeof run !== 'string') return [];
       const dir = typeof stepDir === 'string' ? stepDir : jobDir;
-      return scriptCommands(run, path.normalize(dir)).map((command) => ({
+      return scriptCommands(run, dir).map((command) => ({
         ...command,
         file,
       }));
     });
   });
-}
-
-function isInRepo(dir: string): boolean {
-  return !path.isAbsolute(dir) && dir.split(path.sep)[0] !== '..';
 }
 
 async function ciCommands(root: string, files: Files): Promise<CiCommand[]> {
@@ -232,7 +254,7 @@ async function ciCommands(root: string, files: Files): Promise<CiCommand[]> {
     files.read.push(file);
     commands.push(...workflowCommands(file, text));
   }
-  return commands.filter(({ dir }) => isInRepo(dir));
+  return commands;
 }
 
 async function taskFilesIn(files: Files, dirs: string[]): Promise<TaskFile[]> {
@@ -257,19 +279,49 @@ function isHook(name: string, tasks: Task[]): boolean {
   return tasks.some((task) => task.name === hooked);
 }
 
+function matchesPattern(name: string, pattern: string): boolean {
+  const [start, ...parts] = pattern.split('*');
+  if (!name.startsWith(start)) return false;
+  let from = start.length;
+  for (const part of parts) {
+    const at = name.indexOf(part, from);
+    if (at < 0) return false;
+    from = at + part.length;
+  }
+  return true;
+}
+
+function namesCalled(body: string): (name: string) => boolean {
+  const called = new Set(body.split(/[\s'"`;()]+/));
+  const patterns = [...called].flatMap(
+    (word) => NAME_PATTERN.exec(word)?.[1] ?? [],
+  );
+  return (name) =>
+    called.has(name) ||
+    patterns.some((pattern) => matchesPattern(name, pattern));
+}
+
 function everythingItRuns(task: Task, tasks: Task[]): string {
   const seen = new Set<Task>();
   const queue = [task];
   for (const next of queue) {
     if (seen.has(next)) continue;
     seen.add(next);
-    const called = new Set(next.body.split(/[\s'"`;()]+/));
+    const isCalled = namesCalled(next.body);
     const hooks = [`pre${next.name}`, `post${next.name}`];
     queue.push(
-      ...tasks.filter(({ name }) => called.has(name) || hooks.includes(name)),
+      ...tasks.filter(({ name }) => isCalled(name) || hooks.includes(name)),
     );
   }
-  return [...seen].map(({ name, body }) => `${name} ${body}`).join('\n');
+  return [...seen].map(({ name, body }) => `${name}\n${body}`).join('\n');
+}
+
+function changesFiles(commands: string): boolean {
+  const rewrites = (command: string) =>
+    FORMATTER.test(command) && !ONLY_COMPARES.test(command);
+  return (
+    mentions(commands, WRITES) || commands.split(/\n|&&|\||;/).some(rewrites)
+  );
 }
 
 function timeFor(name: string, body: string): RepoCheckTime {
@@ -290,21 +342,32 @@ function named(dir: string, name: string): string {
 }
 
 function runsTask(file: TaskFile, name: string, ci: CiCommand): boolean {
-  if (ci.dir !== file.dir) return false;
+  const [command] = ci.run.split(' -- ');
+  if (ci.dir !== file.dir || OTHER_FOLDER.test(command)) return false;
   if (path.basename(file.file) === PACKAGE_FILE)
-    return RUN_SCRIPT.exec(ci.run)?.[1] === name;
-  return ci.run.startsWith('make ') && ci.run.split(/\s+/).includes(name);
+    return RUN_SCRIPT.exec(command)?.[1] === name;
+  return command.startsWith('make ') && command.split(/\s+/).includes(name);
 }
 
-function checksIn(file: TaskFile, ci: CiCommand[]): FoundCheck[] {
+function isLeftOut(task: Task, everyTask: Task[]): boolean {
+  const all = everythingItRuns(task, everyTask);
+  if (mentions(all, PUBLISHES) || UNREADABLE_PATTERN.test(all)) return true;
+  return mentions(task.name, CHECKS) && changesFiles(all);
+}
+
+function checksIn(
+  file: TaskFile,
+  everyTask: Task[],
+  ci: CiCommand[],
+): FoundCheck[] {
   return file.tasks
     .filter(
-      ({ name, body }) =>
-        mentions(name, CHECKS) &&
-        !mentions(name, RUNS_ON) &&
-        !/--(watch|ui)\b/.test(body) &&
-        !isHook(name, file.tasks) &&
-        !isLeftOut({ name, body }, file.tasks),
+      (task) =>
+        mentions(task.name, CHECKS) &&
+        !mentions(task.name, RUNS_ON) &&
+        !KEEPS_RUNNING.test(task.body) &&
+        !isHook(task.name, file.tasks) &&
+        !isLeftOut(task, everyTask),
     )
     .map(({ name, body }) => ({
       name: named(file.dir, name),
@@ -315,18 +378,10 @@ function checksIn(file: TaskFile, ci: CiCommand[]): FoundCheck[] {
     }));
 }
 
-function isLeftOut(task: Task, tasks: Task[]): boolean {
-  const all = everythingItRuns(task, tasks);
-  return (
-    mentions(all, PUBLISHES) ||
-    (mentions(task.name, CHECKS) && mentions(all, WRITES))
-  );
-}
-
-function leftOutOf(file: TaskFile): string[] {
+function leftOutOf(file: TaskFile, everyTask: Task[]): string[] {
   return file.tasks
     .filter(
-      (task) => !isHook(task.name, file.tasks) && isLeftOut(task, file.tasks),
+      (task) => !isHook(task.name, file.tasks) && isLeftOut(task, everyTask),
     )
     .map(({ name }) => inDir(file.dir, file.command(name)));
 }
@@ -337,8 +392,9 @@ function toolChecks(ci: CiCommand[]): FoundCheck[] {
     const isUnsafe =
       SHELL_SYNTAX.test(run) ||
       / install\b/.test(run) ||
+      KEEPS_RUNNING.test(run) ||
       mentions(run, PUBLISHES) ||
-      mentions(run, WRITES);
+      changesFiles(run);
     if (!tool || isUnsafe) return [];
     return [
       {
@@ -366,10 +422,13 @@ export async function findChecks(root: string): Promise<FoundChecks> {
   let taskFiles = await taskFilesIn(files, [...dirs]);
   if (!taskFiles.length)
     taskFiles = await taskFilesIn(files, await foldersOf(root));
-  const checks = taskFiles.flatMap((file) => checksIn(file, ci));
+  const everyTask = taskFiles.flatMap(({ tasks }) => tasks);
+  const checks = taskFiles.flatMap((file) => checksIn(file, everyTask, ci));
   return {
     read: [...taskFiles.map(({ file }) => file), ...files.read],
     checks: listedOnce([...checks, ...toolChecks(ci)]),
-    leftOut: [...new Set(taskFiles.flatMap(leftOutOf))],
+    leftOut: [
+      ...new Set(taskFiles.flatMap((file) => leftOutOf(file, everyTask))),
+    ],
   };
 }

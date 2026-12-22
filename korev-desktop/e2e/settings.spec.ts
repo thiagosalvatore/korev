@@ -63,9 +63,11 @@ test('changes settings in the new UI, small and large, light and dark', async ()
         await nav.getByRole('button', { name: 'Repositories' }).click();
         await window.getByRole('button', { name: 'acme-web' }).click();
         await expect(title('acme-web')).toBeVisible();
-        await expect(window.getByLabel('Setup script')).toBeVisible();
+        await expect(window.getByLabel('Setup command')).toBeVisible();
         expect(await fitsTheWindow(window)).toBe(true);
         await snap(window, `50-settings-repo-${theme}-${width}`);
+        await window.getByLabel('Clean-up command').scrollIntoViewIfNeeded();
+        await snap(window, `50-settings-repo-end-${theme}-${width}`);
       }
     }
 
@@ -86,6 +88,14 @@ test('changes settings in the new UI, small and large, light and dark', async ()
       'data-palette',
       'warm',
     );
+
+    await nav.getByRole('button', { name: 'Repositories' }).click();
+    await window.getByRole('button', { name: 'acme-web' }).click();
+    await window.getByLabel('Setup command').fill('echo ready');
+    await window.getByRole('button', { name: 'Save on this Mac' }).click();
+    await expect
+      .poll(async () => (await appState(window)).repos[0].scripts.setup)
+      .toBe('echo ready');
 
     await window.keyboard.press('Escape');
     await expect(nav).toHaveCount(0);

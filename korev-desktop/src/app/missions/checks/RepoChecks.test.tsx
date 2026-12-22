@@ -44,7 +44,7 @@ function serve(
     commentsInSettingsFile,
   } as RepoSettingsView;
   vi.mocked(window.korev.call).mockImplementation(async (method) => {
-    if (method === 'repoConfig') return view;
+    if (method === 'repoConfig') return { ...view };
     if (method === 'findChecks') return FOUND;
     return { ok: true, value: undefined };
   });
@@ -95,16 +95,41 @@ describe('the checks of a repository', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('saves a check that you add by hand once it has a command', async () => {
+  it('saves a check that you add by hand, and none that you cancel', async () => {
     serve([]);
     render(<RepoChecks repo={REPO} />);
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Add one by hand' }),
-    );
-    await type('Name', 'lint');
-    expect(saved()).toEqual([]);
+    const open = async () =>
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Add one by hand' }),
+      );
+    await open();
     await type('Command', 'npm run lint');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(saved()).toEqual([]);
+
+    await open();
+    await type('Name', 'lint');
+    await type('Command', 'npm run lint');
+    fireEvent.click(screen.getByRole('button', { name: 'Add check' }));
     expect(saved()).toEqual([['web', { checks: [LINT] }, 'app']]);
+  });
+
+  it('shows the saved checks again after a failure', async () => {
+    serve([TESTS]);
+    const answer = vi.mocked(window.korev.call).getMockImplementation()!;
+    vi.mocked(window.korev.call).mockImplementation(async (method, args) => {
+      if (method === 'saveRepoSettings') throw new Error('EACCES');
+      if (method === 'findChecks') throw new Error('ENOENT');
+      return answer(method, args);
+    });
+    render(<RepoChecks repo={REPO} />);
+    const name = 'Remove tests';
+    fireEvent.click(await screen.findByRole('button', { name }));
+    expect(screen.queryByRole('button', { name })).toBeNull();
+    expect(await screen.findByRole('button', { name })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find checks' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('ENOENT');
   });
 
   it('changes and removes checks in the file they come from', async () => {

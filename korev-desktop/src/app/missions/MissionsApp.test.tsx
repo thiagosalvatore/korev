@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, Workspace } from '../../shared/model';
+import { defaultSettings } from '../../shared/settings-registry';
 import {
   activateTab,
   archiveWorkspace,
@@ -18,7 +19,6 @@ import {
   selectWorkspace,
 } from '../actions';
 import { CommandPalette } from '../CommandPalette';
-import { defaultSettings } from '../../shared/settings-registry';
 import { runCommand, useCommands } from '../useCommands';
 import { getUi, resetUiForTests, setUi } from '../ui-store';
 import { MissionsApp } from './MissionsApp';
@@ -35,7 +35,7 @@ function workspace(id: string, extra: Partial<Workspace> = {}): Workspace {
     createdAt: '2026-01-01',
     groupId: null,
     archivedAt: null,
-    sessions: [{ id: `${id}-chat`, title: id }],
+    sessions: [{ id: `${id}-chat`, title: id, agent: 'claude' }],
     prs: [],
     prProblemsDismissed: [],
     ...extra,
@@ -62,8 +62,12 @@ const state = {
     'dark-mode': { status: 'working', prs: [] },
     billing: { status: 'waiting', prs: [] },
   },
-  agents: [],
+  runningTerminals: [],
+  planLimits: {},
+  spotlights: {},
+  claudeAccountModels: {},
   editors: [],
+  agents: [],
   dictation: { status: 'missing' },
   settings: defaultSettings('/home'),
 } as unknown as AppState;

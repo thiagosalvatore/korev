@@ -10,7 +10,7 @@ import type {
 } from '../../../shared/model';
 import type { RepoSettingsView } from '../../../shared/repo-settings';
 import { defaultSettings } from '../../../shared/settings-registry';
-import { autoTeam } from '../../../shared/teams';
+import { autoTeam, type Team } from '../../../shared/teams';
 import { MissionChecks } from './MissionChecks';
 
 const SETTINGS = defaultSettings('/home');
@@ -32,12 +32,13 @@ function show(
   checkRuns: unknown[],
   workflow: Partial<WorkflowState> | undefined,
   runningSessions: string[] = [],
+  teamCopy: Team = autoTeam(SETTINGS),
 ) {
   const workspace = {
     id: 'ws',
     repoId: 'web',
     createdAt: '2026-12-22',
-    teamCopy: autoTeam(SETTINGS),
+    teamCopy,
     sessions: [
       { id: 'builder', agent: 'claude', model: '' },
       { id: 'review', agent: 'codex', model: 'gpt-5.5' },
@@ -121,5 +122,15 @@ describe('the checks of a mission', () => {
         'gpt-5.5 read the change and found nothing that must be fixed.',
       ),
     ).toBeTruthy();
+  });
+
+  it('says so when the team does not run the checks', async () => {
+    const team = autoTeam(SETTINGS);
+    team.steps.checks = false;
+    show([], undefined, [], team);
+    expect(
+      await screen.findByText('The team of this mission does not run checks.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull();
   });
 });

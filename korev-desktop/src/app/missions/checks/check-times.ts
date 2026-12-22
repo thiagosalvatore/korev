@@ -1,3 +1,4 @@
+import type { Result } from '../../../shared/model';
 import type { TeamCheckTime } from '../../../shared/teams';
 
 export const CHECK_TIME_LABELS: Record<TeamCheckTime, string> = {
@@ -8,4 +9,11 @@ export const CHECK_TIME_LABELS: Record<TeamCheckTime, string> = {
 
 export function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+export function settled<T>(call: Promise<Result<T>>): Promise<Result<T>> {
+  return call.catch((error: unknown) => ({
+    ok: false,
+    message: error instanceof Error ? error.message : String(error),
+  }));
 }

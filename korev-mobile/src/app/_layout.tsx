@@ -72,6 +72,7 @@ function Screens() {
             options={{ ...TASK_SHEET, title: 'New automation' }}
           />
           <Stack.Screen name="ask/[id]" options={{ title: '' }} />
+          <Stack.Screen name="mission/[id]" options={{ title: 'Tasks' }} />
           <Stack.Screen
             name="changes/[id]/index"
             options={{ title: 'Changes' }}
