@@ -244,7 +244,7 @@ export interface RepoFolder {
 
 export interface WorkspaceFolder {
   id: string;
-  repoId: string;
+  repoId: string | null;
   name: string;
   forLanes?: boolean;
 }
@@ -662,6 +662,7 @@ export type UnattendedSource = 'cli' | 'automation' | 'new-workspace';
 export interface UnattendedTask {
   id: string;
   repoId: string;
+  folderId?: string | null;
   prompt: string;
   goal: boolean;
   source: UnattendedSource;
@@ -841,6 +842,7 @@ export interface AskChat {
   session: ChatSession;
   createdAt: string;
   lastMessageAt: string;
+  folderId?: string | null;
   automationRun?: AutomationRun;
   reviewOf?: string;
   archivedAt?: string;

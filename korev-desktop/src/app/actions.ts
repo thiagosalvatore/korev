@@ -28,7 +28,7 @@ import {
   workspaceLabel,
 } from '../shared/workspaces';
 import { api } from './bridge';
-import { saveDraft } from './chat/Composer';
+import { loadDraft, saveDraft } from './chat/Composer';
 import {
   focusedGridPane,
   freeTab,
@@ -95,6 +95,19 @@ function showChat(state: AppState, workspaceId: string, sessionId: string) {
   setUi({ missionPane: 'chat' });
 }
 
+export function openFoundChat(
+  state: AppState,
+  workspace: Workspace,
+  sessionId: string,
+) {
+  openMissionPage({
+    kind: 'mission',
+    id: workspace.id,
+    focus: workspace.archivedAt !== null,
+  });
+  showChat(state, workspace.id, sessionId);
+}
+
 export function toggleHandsFree() {
   setUi((ui) => ({ handsFree: !ui.handsFree }));
 }
@@ -113,9 +126,18 @@ export function openNewWorkspace(repoId: string | null, unattended = false) {
   void api.focusWorkspaces([]);
 }
 
+function addToDraft(text: string) {
+  const draft = loadDraft(NEW_WORKSPACE_DRAFT_KEY).trimEnd();
+  saveDraft(NEW_WORKSPACE_DRAFT_KEY, draft ? `${draft}\n\n${text}` : text);
+}
+
 let linksOpened = 0;
 
 export function openNewWorkspaceLink(state: AppState, link: NewWorkspaceLink) {
+  if (getUi().newUi) {
+    if (link.prompt) addToDraft(link.prompt);
+    return openNewWorkspace(linkRepoId(state.repos, link.repo));
+  }
   if (link.prompt) saveDraft(NEW_WORKSPACE_DRAFT_KEY, link.prompt);
   linksOpened += 1;
   setUi({
