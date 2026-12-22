@@ -3,6 +3,7 @@ import type {
   Announcement,
   AppCommand,
   AskChat,
+  AskFile,
   Automation,
   AutomationDraft,
   AppState,
@@ -162,6 +163,7 @@ export interface KorevApi {
   deleteAskChat(askChatId: string): Promise<void>;
   archiveAskChat(askChatId: string): Promise<void>;
   restoreAskChat(askChatId: string): Promise<void>;
+  readAskFile(askChatId: string, file: string): Promise<AskFile | null>;
   createAutomation(draft: AutomationDraft): Promise<Automation>;
   updateAutomation(
     automationId: string,

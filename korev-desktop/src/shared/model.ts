@@ -829,6 +829,13 @@ export interface AskChat {
   unread?: boolean;
   error?: string;
   korev?: boolean;
+  commits?: Record<string, string>;
+}
+
+export interface AskFile {
+  repoId: string;
+  path: string;
+  text: string;
 }
 
 export interface ReReview {

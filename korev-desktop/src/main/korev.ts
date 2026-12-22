@@ -16,6 +16,7 @@ import {
   type AgentModel,
   type AppState,
   type AskChat,
+  type AskFile,
   type ReReview,
   type ChatItem,
   type ChatSession,
@@ -413,6 +414,7 @@ function insideWorkspace(root: string, file: string): string | null {
 
 const HOME_PREFIX = `~${path.sep}`;
 const NUL_BYTE = 0;
+const NUL = '\0';
 
 async function readTextFile(file: string): Promise<FileContents> {
   try {
@@ -1854,6 +1856,34 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     ctx.emitState();
   }
 
+  async function readAskFile(
+    askChatId: string,
+    file: string,
+  ): Promise<AskFile | null> {
+    const { askChats, repos, settings } = store.state;
+    const ask = askChats.find((entry) => entry.id === askChatId);
+    const asked = repos.filter(({ id }) => ask?.repoIds.includes(id));
+    const named = asked.filter(({ name }) => file.startsWith(`${name}/`));
+    const places = [
+      ...named.map((repo) => ({
+        repo,
+        name: file.slice(repo.name.length + 1),
+      })),
+      ...asked.map((repo) => ({ repo, name: file })),
+    ];
+    for (const { repo, name } of places) {
+      const checkout = askWorktreePath(settings.workspacesRoot, repo);
+      const found = insideWorkspace(checkout, name);
+      if (!found) continue;
+      const inRepo = path.relative(checkout, found);
+      const commit = ask?.commits?.[repo.id] ?? 'HEAD';
+      const text = await git.tryRun(checkout, ['show', `${commit}:${inRepo}`]);
+      if (text === null || text.length > FILE_MAX_BYTES) continue;
+      if (!text.includes(NUL)) return { repoId: repo.id, path: inRepo, text };
+    }
+    return null;
+  }
+
   function restoreAskChat(askChatId: string) {
     const ask = store.state.askChats.find((entry) => entry.id === askChatId);
     if (!ask?.archivedAt) return;
@@ -2401,6 +2431,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       await api.stop(ask.session.id);
     },
     restoreAskChat: async (askChatId) => restoreAskChat(askChatId),
+    readAskFile,
     createAutomation: async (draft) => automations.create(draft),
     updateAutomation: async (automationId, patch) =>
       automations.update(automationId, patch),

@@ -62,6 +62,10 @@ case "$message" in
     printf '%s\n' '{"type":"control_request","request_id":"req-lanes","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","input":{"plan":"# Billing\n\n## Lanes\n### acme-web\nBuild the page.\n### acme-api\nAdd the endpoint."},"requires_user_interaction":true}}'
     IFS= read -r answer
     ;;
+  *name-the-readme*)
+    echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m0"}}}'
+    echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"The name is in `README.md:1`."}}}'
+    ;;
   *ask-two-questions*)
     printf '%s\n' '{"type":"control_request","request_id":"req-question","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"Which database?","header":"Database","options":[{"label":"Postgres","description":""},{"label":"SQLite","description":""}],"multiSelect":false},{"question":"Which tests?","header":"Tests","options":[{"label":"Unit","description":""},{"label":"E2E","description":""}],"multiSelect":true}]},"requires_user_interaction":true}}'
     IFS= read -r answer
