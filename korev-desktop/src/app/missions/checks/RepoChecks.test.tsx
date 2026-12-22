@@ -173,6 +173,17 @@ describe('the checks of a repository', () => {
     await vi.waitFor(() => expect(calls).toContain('tryCheck'));
   });
 
+  it('does not start a try that you stop while its command is saved', async () => {
+    const { calls, save } = serveSlowTry([TESTS]);
+    render(<RepoChecks repo={REPO} />);
+    await type('Command', 'npm run unit');
+    fireEvent.click(await button('Try tests on the main branch'));
+    fireEvent.click(await button('Stop tests'));
+    save();
+    await button('Try tests on the main branch');
+    expect(calls).not.toContain('tryCheck');
+  });
+
   it('saves a check that you add by hand, and none that you cancel', async () => {
     serve([]);
     render(<RepoChecks repo={REPO} />);

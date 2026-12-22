@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -94,6 +94,7 @@ function CheckRow({
   trying,
   tried,
   onTry,
+  onStop,
   onChange,
   onRemove,
 }: {
@@ -103,6 +104,7 @@ function CheckRow({
   trying: string | null;
   tried: TriedCheck | undefined;
   onTry: () => void;
+  onStop: () => void;
   onChange: (check: RepoCheck) => void;
   onRemove: () => void;
 }) {
@@ -140,7 +142,7 @@ function CheckRow({
                 icon="circle-stop"
                 size="sm"
                 label={`Stop ${check.name}`}
-                onClick={() => void api.stopTry(repo.id)}
+                onClick={onStop}
               />
             </>
           ) : (
@@ -319,17 +321,23 @@ function AddChecks({
 function useTries(repo: Repo, checks: RepoCheck[]) {
   const [trying, setTrying] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, TriedCheck | null>>({});
+  const isStopped = useRef(false);
+  const stop = useCallback(() => {
+    isStopped.current = true;
+    void api.stopTry(repo.id);
+  }, [repo.id]);
   const isShown = checks.some(({ run }) => run === trying);
   useEffect(() => {
-    if (!isShown) return;
-    return () => void api.stopTry(repo.id);
-  }, [isShown, repo.id]);
+    if (isShown) return stop;
+  }, [isShown, stop]);
 
   const tryCheck = async (check: RepoCheck, saved: Promise<unknown>) => {
     const { run } = check;
+    isStopped.current = false;
     setTrying(run);
     setResults((before) => ({ ...before, [run]: null }));
     await saved;
+    if (isStopped.current) return setTrying(null);
     const result = await api.tryCheck(repo.id, check).catch(
       (error): TriedCheck => ({
         state: 'not-finished',
@@ -339,7 +347,7 @@ function useTries(repo: Repo, checks: RepoCheck[]) {
     setTrying(null);
     setResults((before) => ({ ...before, [run]: result }));
   };
-  return { trying, results, tryCheck };
+  return { trying, results, tryCheck, stop };
 }
 
 function ChecksTable({
@@ -359,7 +367,7 @@ function ChecksTable({
   }
   const readOnly = isReadOnly(view);
   const layer = view.sources.checks;
-  const { trying, results, tryCheck } = useTries(repo, checks);
+  const { trying, results, tryCheck, stop } = useTries(repo, checks);
   const lastSave = useRef<Promise<unknown>>(Promise.resolve());
 
   const save = async (next: RepoCheck[]) => {
@@ -387,6 +395,7 @@ function ChecksTable({
               trying={trying}
               tried={results[check.run] ?? undefined}
               onTry={() => void tryCheck(check, lastSave.current)}
+              onStop={stop}
               onChange={(changed) => void save(checks.with(index, changed))}
               onRemove={() => void save(checks.toSpliced(index, 1))}
             />

@@ -161,11 +161,13 @@ describe('the checks of a mission', () => {
 
   it('shows the task that still runs when its workspace had others', async () => {
     show([], undefined, [], autoTeam(SETTINGS), [
+      { workspaceId: 'ws', status: 'interrupted', doneWhen: ['Stopped'] },
       { workspaceId: 'ws', status: 'dispatched', doneWhen: ['Open'] },
       { workspaceId: 'ws', status: 'completed', doneWhen: ['Old'] },
     ]);
     expect(await screen.findByText('Open')).toBeTruthy();
     expect(screen.queryByText('Old')).toBeNull();
+    expect(screen.queryByText('Stopped')).toBeNull();
   });
 
   it('says so when the team does not run the checks', async () => {

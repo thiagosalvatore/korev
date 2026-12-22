@@ -238,6 +238,7 @@ export interface Repo {
   previewUrls?: PreviewUrl[];
   autoRunAfterSetup?: boolean;
   git?: RepoGitSettings;
+  baseWorktreePort?: number;
   folderId?: string | null;
 }
 

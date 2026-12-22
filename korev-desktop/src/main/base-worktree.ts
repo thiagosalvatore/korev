@@ -109,8 +109,13 @@ async function removeOldTests(git: Git, worktree: string, newest: string) {
 }
 
 function basePort(ctx: Context, repo: Repo): number {
-  const index = ctx.store.state.repos.findIndex(({ id }) => id === repo.id);
-  return FIRST_PORT - PORTS_PER_WORKSPACE * (index + 1);
+  if (repo.baseWorktreePort) return repo.baseWorktreePort;
+  const used = ctx.store.state.repos.map(
+    ({ baseWorktreePort }) => baseWorktreePort ?? FIRST_PORT,
+  );
+  repo.baseWorktreePort = Math.min(FIRST_PORT, ...used) - PORTS_PER_WORKSPACE;
+  ctx.store.save();
+  return repo.baseWorktreePort;
 }
 
 function baseWorkspace(ctx: Context, repo: Repo, from: Workspace): Workspace {

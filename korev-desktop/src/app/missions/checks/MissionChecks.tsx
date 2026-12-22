@@ -15,7 +15,7 @@ import { modelLabel } from '../../../shared/format';
 import { missionTeam, type Mission } from '../../../shared/missions';
 import {
   MAX_REVIEW_ROUNDS,
-  taskIsFinished,
+  taskIsRunning,
   type AppState,
   type CheckRun,
   type CheckRunState,
@@ -392,7 +392,7 @@ function DoneWhenSection({
   const tasks = state.runs
     .flatMap((run) => run.tasks)
     .filter(({ workspaceId }) => workspaceId === workspace.id);
-  const task = tasks.find((one) => !taskIsFinished(one)) ?? tasks.at(-1);
+  const task = tasks.findLast(taskIsRunning) ?? tasks.at(-1);
   if (!task?.doneWhen?.length) return null;
   const isDone = task.status === 'completed';
   return (

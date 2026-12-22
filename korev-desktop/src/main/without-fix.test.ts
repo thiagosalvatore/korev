@@ -186,8 +186,8 @@ describe('a test without the fix', () => {
     });
   });
 
-  it('gives the main branch of each repository its own port', async () => {
-    const { checks, repo, other } = setup();
+  it('gives the main branch of each repository a port that stays', async () => {
+    const { checks, repo, other, ctx } = setup();
     const port = { name: 'port', run: 'echo $KOREV_PORT' } as RepoCheck;
     const [first, second] = await Promise.all([
       checks.tryOut(repo, port),
@@ -196,6 +196,8 @@ describe('a test without the fix', () => {
     expect(first).toMatchObject({ state: 'passed' });
     expect(second).toMatchObject({ state: 'passed' });
     expect(first!.output).not.toBe(second!.output);
+    ctx.store.state.repos.reverse();
+    expect(await checks.tryOut(repo, port)).toEqual(first);
   });
 
   it('tries nothing in a repository that is being removed', async () => {
