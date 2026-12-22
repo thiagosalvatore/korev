@@ -8,7 +8,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { planProblem } from '../../../../korev-desktop/src/shared/mission-plan';
+import {
+  hasMovedOn,
+  planProblem,
+} from '../../../../korev-desktop/src/shared/mission-plan';
 import type {
   AppState,
   MissionPlan,
@@ -53,9 +56,7 @@ function TaskCard({
   const included = !leftOut.has(task.id);
   const missing = task.after.filter((id) => leftOut.has(id));
   const details = [
-    task.after.length
-      ? `After ${taskNames(tasks, task.after)}`
-      : 'Starts right away',
+    task.after.length ? `After ${taskNames(tasks, task.after)}` : null,
     state.repos.find(({ id }) => id === task.repoId)?.name,
     task.role,
   ];
@@ -102,13 +103,6 @@ function TaskCard({
   );
 }
 
-function leadIsWorking(state: AppState, { runId }: MissionPlan): boolean {
-  const run = state.runs.find(({ id }) => id === runId);
-  return Boolean(
-    run && state.runningSessions.includes(run.coordinatorSessionId),
-  );
-}
-
 function startProblem(toStart: PlannedTask[], leadWorks: boolean) {
   if (leadWorks) return LEAD_WORKS;
   return toStart.length ? planProblem(toStart) : 'Choose a task';
@@ -129,7 +123,11 @@ function PlanForm({
   const [tasks, setTasks] = useState(plan.tasks);
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
   const { pending, run } = usePendingAction({ holdOnSuccess: true });
-  const leadWorks = leadIsWorking(state, plan);
+  const planRun = state.runs.find(({ id }) => id === plan.runId);
+  const leadWorks =
+    planRun !== undefined &&
+    state.runningSessions.includes(planRun.coordinatorSessionId);
+  const othersStarted = planRun?.tasks.some(hasMovedOn);
   const toStart = tasksToStart(tasks, leftOut);
   const problem = startProblem(toStart, leadWorks);
 
@@ -180,14 +178,16 @@ function PlanForm({
         disabled={problem !== null || pending !== null}
         onPress={() => approve('start', toStart)}
       />
-      <Button
-        large
-        variant="secondary"
-        label="Use one agent instead"
-        pending={pending === 'one-agent'}
-        disabled={leadWorks || pending !== null}
-        onPress={() => approve('one-agent', [])}
-      />
+      {othersStarted ? null : (
+        <Button
+          large
+          variant="secondary"
+          label="Use one agent instead"
+          pending={pending === 'one-agent'}
+          disabled={leadWorks || pending !== null}
+          onPress={() => approve('one-agent', [])}
+        />
+      )}
     </>
   );
 }

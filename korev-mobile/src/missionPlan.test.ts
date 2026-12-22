@@ -13,10 +13,13 @@ const task = (id: string, after: string[] = []): PlannedTask => ({
 });
 
 describe('tasksToStart', () => {
-  it('drops the tasks that you left out, also from what others wait for', () => {
+  it('drops a task that you left out, and keeps the order around it', () => {
     const tasks = [task('api'), task('web', ['api']), task('docs', ['web'])];
     expect(tasksToStart(tasks, new Set(['web']))).toEqual([
       task('api'),
+      task('docs', ['api']),
+    ]);
+    expect(tasksToStart(tasks, new Set(['api', 'web']))).toEqual([
       task('docs'),
     ]);
   });
