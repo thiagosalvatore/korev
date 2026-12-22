@@ -24,6 +24,7 @@ export interface TeamAgent {
   model: string;
   effort: string;
   prompt: string;
+  claudeAccount?: string | null;
 }
 
 export interface TeamRole extends TeamAgent {
@@ -90,8 +91,21 @@ export interface TeamEntry {
   name: string;
   team: Team | null;
   problem: TeamFileProblem | null;
+  text?: string;
+  prompts?: Record<string, string>;
 }
 
+export type SeenTeam = Pick<TeamEntry, 'text' | 'prompts'>;
+
+export interface TeamDraft {
+  id: string | null;
+  team: Team;
+  prompts: Record<string, string>;
+  seen: SeenTeam | null;
+  copiedFrom?: string;
+}
+
+export const REPO_TEAM_PREFIX = 'repo:';
 export const AUTO_TEAM_ID = 'auto';
 export const ONE_AGENT_TEAM_ID = 'one-agent';
 export const DEFAULT_TEAM_ID = 'default';
@@ -280,6 +294,79 @@ export function teamFromTable(values: Table): TeamReading {
   }
 }
 
+function partsOf(team: Team, prompts: Record<string, string>): string[] {
+  const { roles, checks, steps, limits, lead, ...rest } = team;
+  const named = { ...rest, ...lead, ...steps, ...limits, ...prompts };
+  return [
+    ...Object.entries(named).map((part) => JSON.stringify(part)),
+    ...roles.map((role) => JSON.stringify(role)),
+    ...checks.map((check) => JSON.stringify(check)),
+  ];
+}
+
+export function countChanges(
+  before: Pick<TeamEntry, 'team' | 'prompts'>,
+  after: Pick<TeamDraft, 'team' | 'prompts'>,
+): number {
+  if (!before.team) return 0;
+  const old = partsOf(before.team, before.prompts ?? {});
+  const now = partsOf(after.team, { ...before.prompts, ...after.prompts });
+  return Math.max(missingFrom(old, now).length, missingFrom(now, old).length);
+}
+
+function missingFrom(list: string[], parts: string[]): string[] {
+  const left = [...list];
+  return parts.filter((part) => {
+    const index = left.indexOf(part);
+    if (index >= 0) left.splice(index, 1);
+    return index < 0;
+  });
+}
+
+export function tidyTeam(team: Team): Team {
+  return {
+    ...team,
+    name: team.name.trim(),
+    roles: team.roles.map((role) => ({ ...role, id: role.id.trim() })),
+    checks: team.checks.map(({ name, run, when }) => ({
+      name: name.trim(),
+      run: run.trim(),
+      when,
+    })),
+  };
+}
+
+export function copyOfTeam(
+  team: Team,
+  name: string,
+  prompts: Record<string, string>,
+): Team {
+  const inline = <T extends TeamAgent>(agent: T): T => ({
+    ...agent,
+    prompt: Object.hasOwn(prompts, agent.prompt)
+      ? prompts[agent.prompt]
+      : agent.prompt,
+  });
+  return {
+    ...team,
+    name,
+    lead: inline(team.lead),
+    roles: team.roles.map(inline),
+  };
+}
+
+export function teamProblem({ name, roles, checks }: Team): string | null {
+  if (!name.trim()) return 'The team needs a name';
+  const ids = roles.map(({ id }) => id.trim());
+  if (ids.includes('')) return `Agent ${ids.indexOf('') + 1} needs a name`;
+  const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
+  if (repeated) return `Two agents have the name ${repeated}`;
+  const blank = checks.findIndex(
+    (check) => !check.name.trim() || !check.run.trim(),
+  );
+  return blank < 0 ? null : `Check ${blank + 1} needs a name and a command`;
+}
+
 const TABLE_HEADER = /^\s*\[\[?\s*(\w+)\s*\]/;
 const KEY_PATH = /^(?:(\w+)(?:\[(\d+)\])?\.)?(.+)$/;
 
@@ -307,17 +394,22 @@ export function lineOfKey(source: string, keyPath: string): number | null {
   return headerLine;
 }
 
+function filledIn(values: Table): Table {
+  return Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== ''),
+  );
+}
+
 export function teamToTable(team: Team): Table {
   const { cost, ...limits } = team.limits;
   return {
     name: team.name,
-    description: team.description,
+    ...filledIn({ description: team.description }),
     add_agents: team.addAgents,
-    lead: { ...team.lead },
-    roles: team.roles.map(({ canEdit, ...role }) => ({
-      ...role,
-      can_edit: canEdit,
-    })),
+    lead: filledIn({ ...team.lead }),
+    roles: team.roles.map(({ canEdit, ...role }) =>
+      filledIn({ ...role, can_edit: canEdit }),
+    ),
     checks: team.checks.map((check) => ({ ...check })),
     steps: { ...team.steps },
     limits: cost === null ? limits : { ...limits, cost },
@@ -325,13 +417,14 @@ export function teamToTable(team: Team): Table {
 }
 
 export function loadout(
-  { agent, model, effort }: TeamAgent,
+  { agent, model, effort, claudeAccount }: TeamAgent,
   { defaultModels, defaultEffort }: Settings,
-): Pick<TeamAgent, 'agent' | 'model' | 'effort'> {
+): ModelSetting {
   return {
     agent,
     model: model || defaultModels[agent],
     effort: effort || defaultEffort[agent],
+    ...(claudeAccount !== undefined && { claudeAccount }),
   };
 }
 
@@ -347,20 +440,24 @@ function defaultAgent(settings: Settings): TeamAgent {
 
 export function autoTeam(settings: Settings): Team {
   const lead = defaultAgent(settings);
-  const { agent, model, effort } = settings.reviewModel ?? lead;
+  const { addAgents, agents, cost, builder } = settings.autoTeam;
   return {
     name: 'Auto',
     description:
       'One agent starts. It asks to add others only when the work splits into separate parts.',
-    addAgents: 'ask',
+    addAgents,
     lead,
     roles: [
-      { ...lead, id: BUILDER_ROLE, joins: 'when-needed', canEdit: true },
       {
-        agent,
-        model,
-        effort,
-        prompt: '',
+        ...lead,
+        ...builder,
+        id: BUILDER_ROLE,
+        joins: 'when-needed',
+        canEdit: true,
+      },
+      {
+        ...lead,
+        ...settings.reviewModel,
         id: REVIEWER_ROLE,
         joins: 'each-task',
         canEdit: false,
@@ -374,9 +471,9 @@ export function autoTeam(settings: Settings): Team {
       attempts: MAX_CHECK_ROUNDS,
     },
     limits: {
-      agents: DEFAULT_AGENT_LIMIT,
+      agents,
       messages: MAX_WAKES_PER_RUN,
-      cost: null,
+      cost,
     },
   };
 }
@@ -390,7 +487,35 @@ export function soloTeam(settings: Settings): Team {
     addAgents: 'never',
     roles: [],
     steps: { ...auto.steps, review: false },
+    limits: { ...auto.limits, cost: null },
   };
+}
+
+export function teamsFor(
+  teams: TeamEntry[],
+  repoIds: string[] | null,
+): TeamEntry[] {
+  if (!repoIds) return teams;
+  const inRepos = teams.filter(
+    ({ repoId }) => repoId && repoIds.includes(repoId),
+  );
+  return teams.filter((entry) => {
+    if (entry.source === 'repo') return inRepos.includes(entry);
+    const isTaken = inRepos.some(({ name }) => name === entry.name);
+    return entry.source === 'built-in' || !isTaken;
+  });
+}
+
+export function teamFor(
+  teams: TeamEntry[],
+  id: string | null,
+  repoIds: string[] | null,
+): TeamEntry | null {
+  const chosen = teams.find((entry) => entry.id === id);
+  const usable = teamsFor(teams, repoIds);
+  if (!chosen || usable.includes(chosen)) return chosen ?? null;
+  if (chosen.source !== 'personal') return null;
+  return usable.find(({ name }) => name === chosen.name) ?? null;
 }
 
 export interface TeamSteps {

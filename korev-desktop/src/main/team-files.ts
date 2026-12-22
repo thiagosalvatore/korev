@@ -8,8 +8,10 @@ import {
   autoTeam,
   lineOfKey,
   ONE_AGENT_TEAM_ID,
+  REPO_TEAM_PREFIX,
   soloTeam,
   teamFromTable,
+  teamFor,
   type Team,
   type TeamAgent,
   type TeamEntry,
@@ -18,19 +20,20 @@ import {
 
 export const KOREV_DIR = '.korev';
 export const TEAMS_DIR = path.join(KOREV_DIR, 'teams');
-const TEAM_EXTENSION = '.toml';
+export const TEAM_EXTENSION = '.toml';
 const PERSONAL_PREFIX = 'personal:';
+const UNREADABLE = 'Korev cannot read this file';
 const PROMPT_FILE = /^(\S+|\.korev\/.+)\.md$/;
 
 type TeamOwner = Pick<TeamEntry, 'source' | 'repoId'>;
 const PERSONAL: TeamOwner = { source: 'personal', repoId: null };
 
-interface TeamPlace {
+export interface TeamPlace {
   root: string;
   owner: TeamOwner;
 }
 
-interface TeamPlaces {
+export interface TeamPlaces {
   home: string;
   repos: Repo[];
   settings: Settings;
@@ -42,11 +45,11 @@ export function isPersonalTeam(id: string): boolean {
 
 export function teamId(owner: TeamOwner, fileName: string): string {
   return owner.source === 'repo'
-    ? `repo:${owner.repoId}:${fileName}`
+    ? `${REPO_TEAM_PREFIX}${owner.repoId}:${fileName}`
     : `${PERSONAL_PREFIX}${fileName}`;
 }
 
-function isInside(dir: string, target: string): boolean {
+export function isInside(dir: string, target: string): boolean {
   return target.startsWith(dir + path.sep);
 }
 
@@ -56,7 +59,10 @@ async function readRegularFile(file: string): Promise<string> {
 }
 
 // A repository can bring links, and a link must not send another file of this Mac to an agent.
-async function readKorevFile(place: TeamPlace, file: string): Promise<string> {
+export async function readKorevFile(
+  place: TeamPlace,
+  file: string,
+): Promise<string> {
   const korevDir = path.join(place.root, KOREV_DIR);
   const target = path.resolve(place.root, file);
   if (!isInside(korevDir, target)) throw new Error(`${file} is outside`);
@@ -77,54 +83,75 @@ async function withPromptText<T extends TeamAgent>(
   return { ...agent, prompt: await readKorevFile(place, agent.prompt) };
 }
 
-async function promptProblem(
+export function promptFiles(team: Team): string[] {
+  const prompts = [team.lead, ...team.roles].map(({ prompt }) => prompt);
+  return [...new Set(prompts)].filter((prompt) => PROMPT_FILE.test(prompt));
+}
+
+async function readPrompts(
   place: TeamPlace,
+  team: Team,
+): Promise<Record<string, string>> {
+  const read = await Promise.all(
+    promptFiles(team).map(async (file) => {
+      const text = await readKorevFile(place, file).catch(() => null);
+      return text === null ? [] : [[file, text] as const];
+    }),
+  );
+  return Object.fromEntries(read.flat());
+}
+
+function promptProblem(
   source: string,
   team: Team,
-): Promise<TeamFileProblem | null> {
-  const agents = [team.lead, ...team.roles];
-  for (const [index, agent] of agents.entries()) {
-    const readable = await withPromptText(place, agent).then(
-      () => true,
-      () => false,
-    );
-    if (readable) continue;
-    const key = index ? `roles[${index}].prompt` : 'lead.prompt';
-    return {
-      message: `${key}: Korev cannot read ${agent.prompt} in ${KOREV_DIR}`,
-      line: lineOfKey(source, key),
-    };
-  }
-  return null;
+  prompts: Record<string, string>,
+): TeamFileProblem | null {
+  const [unreadable] = promptFiles(team).filter((file) => !(file in prompts));
+  if (!unreadable) return null;
+  const role = team.roles.findIndex(({ prompt }) => prompt === unreadable);
+  const key =
+    team.lead.prompt === unreadable
+      ? 'lead.prompt'
+      : `roles[${role + 1}].prompt`;
+  return {
+    message: `${key}: Korev cannot read ${unreadable} in ${KOREV_DIR}`,
+    line: lineOfKey(source, key),
+  };
 }
 
 function syntaxProblem(error: unknown): TeamFileProblem {
-  if (!(error instanceof TomlError))
-    return { message: 'Korev cannot read this file', line: null };
+  if (!(error instanceof TomlError)) return { message: UNREADABLE, line: null };
   const [message] = error.message.split('\n');
   return { message, line: error.line };
 }
 
-async function readTeam(
-  place: TeamPlace,
-  file: string,
-): Promise<Pick<TeamEntry, 'team' | 'problem'>> {
+type TeamContents = Pick<TeamEntry, 'team' | 'problem' | 'text' | 'prompts'>;
+
+function parseTeam(text: string): Pick<TeamEntry, 'team' | 'problem'> {
   try {
-    const source = await readKorevFile(place, file);
-    const reading = teamFromTable(parseToml(source) as Table);
-    if (!reading.ok)
-      return {
-        team: null,
-        problem: {
-          message: reading.message,
-          line: lineOfKey(source, reading.key),
-        },
-      };
-    const problem = await promptProblem(place, source, reading.value);
-    return { team: problem ? null : reading.value, problem };
+    const reading = teamFromTable(parseToml(text) as Table);
+    if (reading.ok) return { team: reading.value, problem: null };
+    const { message, key } = reading;
+    return { team: null, problem: { message, line: lineOfKey(text, key) } };
   } catch (error) {
     return { team: null, problem: syntaxProblem(error) };
   }
+}
+
+async function readTeam(place: TeamPlace, file: string): Promise<TeamContents> {
+  const text = await readKorevFile(place, file).catch(() => null);
+  if (text === null)
+    return { team: null, problem: { message: UNREADABLE, line: null } };
+  const { team, problem } = parseTeam(text);
+  if (!team) return { team, problem, text };
+  const prompts = await readPrompts(place, team);
+  const unreadable = promptProblem(text, team, prompts);
+  return {
+    team: unreadable ? null : team,
+    problem: unreadable,
+    text,
+    prompts,
+  };
 }
 
 async function teamsIn(place: TeamPlace): Promise<TeamEntry[]> {
@@ -137,17 +164,21 @@ async function teamsIn(place: TeamPlace): Promise<TeamEntry[]> {
       .sort()
       .map(async (name) => {
         const file = path.join(dir, name);
-        const { team, problem } = await readTeam(place, file);
+        const contents = await readTeam(place, file);
         return {
           ...owner,
           id: teamId(owner, name),
           file,
-          name: team?.name ?? path.basename(name, TEAM_EXTENSION),
-          team,
-          problem,
+          name: contents.team?.name ?? path.basename(name, TEAM_EXTENSION),
+          ...contents,
         };
       }),
   );
+}
+
+export function placeOf({ home, repos }: TeamPlaces, owner: TeamOwner) {
+  const repo = repos.find(({ id }) => id === owner.repoId);
+  return { root: repo?.path ?? home, owner };
 }
 
 function builtIn(id: string, team: Team): TeamEntry {
@@ -186,20 +217,20 @@ export async function teamForMission(
   places: TeamPlaces,
   id: string,
   repoIds: string[],
-): Promise<Result<Team | null>> {
-  const entry = (await listTeams(places)).find((team) => team.id === id);
-  const elsewhere = entry?.repoId && !repoIds.includes(entry.repoId);
-  if (!entry || elsewhere) return { ok: true, value: null };
+): Promise<Result<{ id: string; team: Team } | null>> {
+  const entry = teamFor(await listTeams(places), id, repoIds);
+  if (!entry) return { ok: true, value: null };
   if (!entry.team) return { ok: false, message: problemText(entry) };
-  const root =
-    places.repos.find((repo) => repo.id === entry.repoId)?.path ?? places.home;
-  const place = { root, owner: entry };
+  const place = placeOf(places, entry);
   const [lead, ...roles] = await Promise.all([
     withPromptText(place, entry.team.lead),
     ...entry.team.roles.map((role) => withPromptText(place, role)),
   ]);
   return {
     ok: true,
-    value: { ...entry.team, lead, roles: roles as Team['roles'] },
+    value: {
+      id: entry.id,
+      team: { ...entry.team, lead, roles: roles as Team['roles'] },
+    },
   };
 }

@@ -163,7 +163,14 @@ import { createAppCommands } from './app-commands';
 import { createSpotlight } from './spotlight';
 import { repoFavicon } from './repo-icon';
 import { ATTACHMENTS_DIR, attachmentsDir, openStore } from './store';
-import { leadTask, pickTeam, type MissionChoices } from './mission-team';
+import {
+  deleteYourTeam,
+  leadTask,
+  pickTeam,
+  saveTypedTeam,
+  teamPlaces,
+  type MissionChoices,
+} from './mission-team';
 import { listTeams } from './team-files';
 import { builderOf } from './team-workers';
 import { createTerminals, type SpawnPty } from './terminals';
@@ -2102,12 +2109,9 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     },
     answerCommands: async (repoId, commandIds, allow) =>
       answerCommands(ctx, repoId, commandIds, allow),
-    teams: () =>
-      listTeams({
-        home: deps.home,
-        repos: store.state.repos,
-        settings: store.state.settings,
-      }),
+    teams: () => listTeams(teamPlaces(ctx)),
+    saveTeam: (draft) => saveTypedTeam(ctx, draft),
+    deleteTeam: (id) => deleteYourTeam(ctx, id),
     convertKorevJson: (repoId) => convertKorevJson(ctx.repo(repoId).path),
     async openRepoSettingsFile(repoId, layer) {
       const file = repoSettingsFile(ctx.repo(repoId).path, layer);
@@ -2681,7 +2685,14 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         explainModel,
         autoTeam.builder,
       ].filter((task) => task?.claudeAccount === accountId);
-      for (const usesAccount of [...allSessions(), ...tasksOnAccount])
+      const teamAgents = store.state.workspaces.flatMap(({ teamCopy }) =>
+        teamCopy ? [teamCopy.lead, ...teamCopy.roles] : [],
+      );
+      for (const usesAccount of [
+        ...allSessions(),
+        ...tasksOnAccount,
+        ...teamAgents,
+      ])
         if (usesAccount?.claudeAccount === accountId)
           delete usesAccount.claudeAccount;
       delete claudeAccountModels[accountId];

@@ -75,16 +75,25 @@ export function approvePlannedTasks(
   const finalIds = new Map(
     approved.map(({ id }) => [id, shownIds.has(id) ? id : `t${next++}`]),
   );
+  const outsideDeps = (id: string): string[] =>
+    (before.get(id)?.deps ?? []).flatMap((dep) => {
+      if (!shownIds.has(dep)) return [dep];
+      return finalIds.has(dep) ? [] : outsideDeps(dep);
+    });
   const edited = approved.map((task): OrchestrationTask => {
     const id = finalIds.get(task.id)!;
     const current = before.get(id);
     if (current && hasMovedOn(current)) return current;
-    const otherDeps = current?.deps.filter((dep) => !shownIds.has(dep)) ?? [];
     return Object.assign(current ?? { ...NOT_STARTED }, {
       id,
       title: task.title.trim(),
       spec: task.spec.trim() || task.title.trim(),
-      deps: [...otherDeps, ...task.after.map((dep) => finalIds.get(dep)!)],
+      deps: [
+        ...new Set([
+          ...outsideDeps(id),
+          ...task.after.map((dep) => finalIds.get(dep)!),
+        ]),
+      ],
       repoId: task.repoId,
       role: task.role ?? undefined,
       doneWhen: task.doneWhen.map((item) => item.trim()).filter(Boolean),

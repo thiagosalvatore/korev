@@ -57,7 +57,7 @@ import type {
   RepoSettingsTarget,
   RepoSettingsView,
 } from './repo-settings';
-import type { TeamEntry } from './teams';
+import type { TeamDraft, TeamEntry } from './teams';
 
 export interface KorevApi {
   getState(): Promise<AppState>;
@@ -75,6 +75,8 @@ export interface KorevApi {
   ): Promise<Result>;
   convertKorevJson(repoId: string): Promise<Result>;
   teams(): Promise<TeamEntry[]>;
+  saveTeam(draft: TeamDraft): Promise<Result<string>>;
+  deleteTeam(id: string): Promise<Result>;
   approveMissionPlan(
     workspaceId: string,
     tasks: PlannedTask[],
