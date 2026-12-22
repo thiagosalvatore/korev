@@ -74,6 +74,10 @@
   --accent-text: var(--cobalt-400);
   --accent-subtle: rgba(74, 114, 255, 0.14);
   --accent-border: rgba(74, 114, 255, 0.45);
+  --accent-fill: var(--accent);
+  --fg-on-fill: var(--fg-on-accent);
+  --frame: var(--bg-app);
+  --running: var(--accent);
   /* Semantic — status */
   --success: var(--green-500);
   --success-text: var(--green-400);

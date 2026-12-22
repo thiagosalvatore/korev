@@ -18,7 +18,8 @@ How the Korev desktop app looks and behaves. The tokens live in
   Each mode has presets in `tokens.css` (`[data-theme='dark'][data-palette='graphite']`):
   they override surfaces, borders, text and, if they have their own, the accent. A custom
   accent from Settings sets the `--accent*` tokens inline on `<html>`, derived from one
-  colour. Every preset must pass `contrast.test.ts`. The accent swatches in
+  colour. Every preset must pass `contrast.test.ts`.
+  Links and buttons in a custom accent get darker or lighter until their contrast is 4.5. The accent swatches in
   `src/app/appearance.ts` are the other exception to "no hex in app code".
 - **Loading.** Use `LoadingRing` for inline work: a button that is busy, a running agent
   or a running check. The `loader-circle` icon name also renders it. Use `SkeletonRows`

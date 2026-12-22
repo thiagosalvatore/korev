@@ -88,6 +88,7 @@
   --color-amber-500: var(--amber-500);
   --color-amber-700: var(--amber-700);
 
+  --color-frame: var(--frame);
   --color-app: var(--bg-app);
   --color-surface: var(--bg-surface);
   --color-raised: var(--bg-raised);
@@ -103,12 +104,15 @@
   --color-fg-3: var(--fg-3);
   --color-fg-4: var(--fg-4);
   --color-fg-on-accent: var(--fg-on-accent);
+  --color-fg-on-fill: var(--fg-on-fill);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-press: var(--accent-press);
   --color-accent-text: var(--accent-text);
   --color-accent-subtle: var(--accent-subtle);
   --color-accent-border: var(--accent-border);
+  --color-accent-fill: var(--accent-fill);
+  --color-running: var(--running);
   --color-success: var(--success);
   --color-success-text: var(--success-text);
   --color-success-subtle: var(--success-subtle);
