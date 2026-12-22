@@ -324,6 +324,28 @@ describe('work of a mission', () => {
   });
 });
 
+describe('split between the chat and the work', () => {
+  const PAGE_WIDTH = 1000;
+
+  it('moves with the arrow keys, keeps room for both panes, and resets', () => {
+    selectWorkspace('alone');
+    render(<MissionsApp state={stateWith([workspace('alone')])} />);
+    const handle = screen.getByRole('separator', { name: 'Resize the panes' });
+    const split = handle.parentElement?.parentElement as HTMLElement;
+    split.getBoundingClientRect = () => new DOMRect(0, 0, PAGE_WIDTH, 0);
+
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(getUi().chatShare).toBeCloseTo(4 / 9 + 0.02);
+
+    for (let press = 0; press < 20; press += 1)
+      fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(getUi().chatShare).toBeCloseTo(0.68);
+
+    fireEvent.doubleClick(handle);
+    expect(getUi().chatShare).toBeNull();
+  });
+});
+
 describe('commands on a mission', () => {
   it('act on the workspace that is on the screen', () => {
     selectWorkspace('worker');
