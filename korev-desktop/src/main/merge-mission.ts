@@ -78,6 +78,11 @@ function sameList(shown: MergingPr[], current: MergingPr[]): boolean {
 const notReady = (pr: PrStatus) =>
   `#${pr.number} is not ready: ${PR_STEPS[nextPrStep(pr)].label}.`;
 
+const autoMergeNote = (pr: PrStatus) =>
+  pr.mergeQueued
+    ? ' GitHub still merges it by itself when that is solved, because auto-merge is on.'
+    : '';
+
 const isMerged = (pr: PrStatus | undefined) => pr?.state === 'MERGED';
 
 export function createMissionMerges(host: MergeHost): MissionMerges {
@@ -200,7 +205,7 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
       const blocked = prs.find(
         (pr) => pr && CANNOT_MERGE_ANY_MORE.has(nextPrStep(pr)),
       );
-      if (blocked) return notReady(blocked);
+      if (blocked) return notReady(blocked) + autoMergeNote(blocked);
       const queued = prs.some((pr) => pr?.mergeQueued);
       const cannotSee = prs.includes(undefined) && top.state === 'queued';
       if (queued && top.state !== 'queued')
@@ -228,7 +233,10 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
     const refused =
       isMerged(top) || top.mergeQueued
         ? null
-        : await host.merge(workspaceOf(unit.at(-1)!), top).catch(errorMessage);
+        : await host
+            .merge(workspaceOf(unit.at(-1)!), top)
+            // Only GitHub knows if a merge whose command died went through.
+            .catch(() => null);
     return untilMerged(record, unit, refused);
   }
 
@@ -271,10 +279,13 @@ export function createMissionMerges(host: MergeHost): MissionMerges {
     }
     delete holder.merge;
     host.save();
-    await host.finished(
-      mission.workspaces.map(({ id }) => id),
-      record.prs,
-    );
+    await host
+      .finished(
+        mission.workspaces.map(({ id }) => id),
+        record.prs,
+      )
+      // The next poll refreshes what this one could not.
+      .catch(() => undefined);
   }
 
   return {

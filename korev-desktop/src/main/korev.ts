@@ -795,18 +795,18 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
   ): Promise<Result<PrStatus | null>> {
     const repo = await repoSlug(workspace);
     if (!repo) return fail('Korev could not find this repository on GitHub.');
-    const { prs, branchPrs, error } = await fetchPrs(
+    const { prs, branchPrs } = await fetchPrs(
       deps.run,
       deps.env,
       repoPath(workspace),
       { urls: [], branches: [{ repo, branch }] },
     );
     const [url] = branchPrs.values();
-    if (error || (url && !prs.has(url)))
+    if (url === undefined || (url && !prs.has(url)))
       return fail(
-        `Korev could not read the pull request of ${branch} from GitHub. ${error ?? ''}`.trim(),
+        `Korev could not read the pull request of ${branch} from GitHub.`,
       );
-    return ok(prs.get(url) ?? null);
+    return ok(url ? (prs.get(url) ?? null) : null);
   }
 
   const mergeTarget = createMergeTarget({ state: snapshot, latestPrOf });
@@ -897,9 +897,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     const moved = await prAfterMove(cwd, pr.url, target.value);
     if (!moved)
       return `#${pr.number} now goes into ${target.value}, but GitHub has not checked it yet. Merge it again in a moment.`;
+    if (moved.headRefOid !== pr.headRefOid)
+      return `#${pr.number} has new commits. Look at them before you merge.`;
     const step = nextPrStep(moved);
     return MERGE_STEPS.has(step)
-      ? mergePr(deps.run, deps.env, cwd, moved)
+      ? mergePr(deps.run, deps.env, cwd, moved, pr.headRefOid)
       : `#${pr.number} now goes into ${target.value}, and is not ready: ${PR_STEPS[step].label}.`;
   }
 

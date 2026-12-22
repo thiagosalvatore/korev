@@ -1315,6 +1315,10 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
   it('does not merge commits away that are only on this Mac', async () => {
     const workspace = await workspaceWithUnlinkedStack('CLOSED');
     const url = 'https://github.com/acme/web/pull/8';
+    const rewrittenByGithub = git(repoPath, 'rev-parse', 'HEAD');
+    git(repoPath, 'checkout', '-q', 'dev/upper');
+    git(repoPath, 'commit', '-q', '--allow-empty', '-m', 'only here');
+    git(repoPath, 'checkout', '-q', '-');
     Object.assign(prsByUrl[url], {
       baseRefName: 'main',
       headRefOid: 'f'.repeat(40),
@@ -1329,7 +1333,9 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect((await merge()).merge?.error).toContain('does not have the last');
     expect(ghMerges).toEqual([]);
 
-    git(repoPath, 'update-ref', 'refs/remotes/origin/dev/upper', 'dev/upper');
+    const remoteBranch = 'refs/remotes/origin/dev/upper';
+    git(repoPath, 'update-ref', remoteBranch, 'dev/upper');
+    git(repoPath, 'update-ref', remoteBranch, rewrittenByGithub);
     await korev.api.mergeMission(workspace.id, ready);
     await waitFor(async () => ghMerges.length === 1);
     expect(await korev.api.removeRepo(workspace.repoId)).toMatchObject({

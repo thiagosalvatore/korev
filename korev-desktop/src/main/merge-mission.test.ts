@@ -287,10 +287,10 @@ describe('merging a mission', () => {
 
   it('believes GitHub when the merge command dies but the merge went through', async () => {
     onMerge = (url) => {
-      accept(url);
       if (url === API) throw new Error('gh did not finish in time');
-      return null;
+      return accept(url);
     };
+    onWait = () => void accept(API);
     await merge();
     expect(merged).toEqual([API, WEB]);
     expect(record()).toBeUndefined();
@@ -302,7 +302,9 @@ describe('merging a mission', () => {
       github[API] = { ...github[API], mergeable: 'CONFLICTING' };
     };
     await merge();
-    expect(record()?.error).toBe('#214 is not ready: Resolve conflicts.');
+    expect(record()?.error).toContain(
+      '#214 is not ready: Resolve conflicts. GitHub still merges it',
+    );
   });
 
   it('merges nothing more once Korev closes', async () => {

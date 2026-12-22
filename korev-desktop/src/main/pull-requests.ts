@@ -427,7 +427,7 @@ export interface PrLookup {
 
 export interface PrLookupResult {
   prs: Map<string, PrStatus>;
-  branchPrs: Map<BranchRef, string>;
+  branchPrs: Map<BranchRef, string | null>;
   error: string | null;
 }
 
@@ -444,16 +444,15 @@ export async function fetchPrs(
   ]);
   const found = new Map<string, JsonRecord>();
   addPrs(found, unique, first.nodes);
-  const branchPrs = new Map<BranchRef, string>();
+  const branchPrs = new Map<BranchRef, string | null>();
   branches.forEach((ref, index) => {
     const pulls = first.nodes[unique.length + index]?.pullRequests as
       | { nodes?: JsonRecord[] }
       | undefined;
-    const url = str(pulls?.nodes?.[0]?.url);
-    if (url) branchPrs.set(ref, url);
+    if (pulls?.nodes) branchPrs.set(ref, str(pulls.nodes[0]?.url) || null);
   });
   const discovered = [...new Set(branchPrs.values())].filter(
-    (url) => !found.has(url),
+    (url): url is string => url !== null && !found.has(url),
   );
   const second = await queryBatch(run, env, cwd, discovered.map(prQuery));
   addPrs(found, discovered, second.nodes);

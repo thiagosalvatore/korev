@@ -129,16 +129,18 @@ function MergeDialog({
   state,
   mission,
   onClose,
+  onRefused,
 }: {
   state: AppState;
   mission: Mission;
   onClose: () => void;
+  onRefused: () => void;
 }) {
   const merge = missionMergeHolder(mission)?.merge ?? null;
   const running = Boolean(merge && !merge.stoppedAt);
   const stopped = Boolean(merge?.stoppedAt);
   // Frozen while the dialog is open: what you read is what you confirm.
-  const [plan, setPlan] = useState(() => mergePlan(state, mission));
+  const [plan] = useState(() => mergePlan(state, mission));
   const merged = merge?.prs.filter((pr) => pr.state === 'merged') ?? [];
   const shown = running ? merge!.prs : [...merged, ...plan.ready];
   const left = plan.ready.length;
@@ -146,7 +148,7 @@ function MergeDialog({
   const confirm = async () => {
     const started = await api.mergeMission(mission.id, plan.ready);
     if (reportFailure(started)) return onClose();
-    setPlan(mergePlan(state, mission));
+    onRefused();
   };
   const leaveTheRest = async () => {
     await api.stopMissionMerge(mission.id);
@@ -225,6 +227,7 @@ export function OpenMergeDialog({
   missions: Mission[];
 }) {
   const missionId = useUi((ui) => ui.mergeDialog);
+  const [refusals, setRefusals] = useState(0);
   const mission = missionId ? findMission(missions, missionId) : undefined;
   const canMerge = mission !== undefined && canMergeMission(mission);
   useEffect(() => {
@@ -234,10 +237,11 @@ export function OpenMergeDialog({
   const merge = missionMergeHolder(mission)?.merge;
   return (
     <MergeDialog
-      key={merge ? (merge.stoppedAt ?? 'running') : 'new'}
+      key={`${refusals}:${merge ? (merge.stoppedAt ?? 'running') : 'new'}`}
       state={state}
       mission={mission}
       onClose={closeMergeDialog}
+      onRefused={() => setRefusals((count) => count + 1)}
     />
   );
 }

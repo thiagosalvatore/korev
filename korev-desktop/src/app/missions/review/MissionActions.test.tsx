@@ -17,10 +17,9 @@ import { resetUiForTests } from '../../ui-store';
 import { OpenMergeDialog } from './MergeDialog';
 import { MissionActions } from './MissionActions';
 
-const call = vi.fn(
-  async (method: string): Promise<unknown> =>
-    method === 'repoIcon' ? null : { ok: true, value: undefined },
-);
+const answer = async (method: string): Promise<unknown> =>
+  method === 'repoIcon' ? null : { ok: true, value: undefined };
+const call = vi.fn(answer);
 
 function pr(number: number, head: string, extra: Partial<PrStatus> = {}) {
   return {
@@ -96,7 +95,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  call.mockClear();
+  call.mockReset().mockImplementation(answer);
   resetUiForTests();
 });
 
@@ -139,18 +138,26 @@ describe('MissionActions', () => {
     const { rerender } = render(actions(app([pr(214, 'endpoint')])));
     click('Merge');
     rerender(actions(app([pr(214, 'endpoint', { headRefOid: 'new' })])));
-    call.mockResolvedValueOnce({ ok: false, message: 'Changed' });
+    let refuse = (_result: unknown) => {};
+    call.mockImplementation(async (method) =>
+      method === 'mergeMission'
+        ? new Promise((resolve) => (refuse = resolve))
+        : null,
+    );
     const confirm = () =>
       fireEvent.click(screen.getAllByRole('button', { name: 'Merge' })[1]);
     confirm();
-    await waitFor(() => expect(call).toHaveBeenCalled());
-    await waitFor(() => {
-      confirm();
-      expect(call).toHaveBeenLastCalledWith('mergeMission', [
-        'lane-0',
-        [expect.objectContaining({ headRefOid: 'new' })],
-      ]);
-    });
+    const newer = pr(214, 'endpoint', { headRefOid: 'newer', title: 'Newer' });
+    rerender(actions(app([newer])));
+    expect(screen.queryByText('Newer')).toBeNull();
+    refuse({ ok: false, message: 'Changed' });
+
+    await screen.findByText('Newer');
+    confirm();
+    expect(call).toHaveBeenLastCalledWith('mergeMission', [
+      'lane-0',
+      [expect.objectContaining({ headRefOid: 'newer' })],
+    ]);
   });
 
   it('does not come back when the mission is ready again later', () => {
