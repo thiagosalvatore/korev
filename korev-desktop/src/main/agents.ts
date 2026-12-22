@@ -74,7 +74,7 @@ export interface AgentDefinition {
   binary: string;
   input: AgentInput;
   hasOwnReadOnlySandbox?: boolean;
-  reportedCost: 'chat-total' | 'turn' | 'none';
+  reportsChatTotal?: boolean;
   args(request: TurnRequest): string[];
   prompt(request: TurnRequest, text: string): string;
   parser(cwd: string): TurnParser;
@@ -337,7 +337,7 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
   claude: {
     binary: 'claude',
     input: 'stream-json',
-    reportedCost: 'chat-total',
+    reportsChatTotal: true,
     args: claudeArgs,
     prompt: (_, text) => claudeUserMessage(text),
     parser: createClaudeParser,
@@ -351,7 +351,6 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
   codex: {
     binary: 'codex',
     input: 'prompt',
-    reportedCost: 'none',
     hasOwnReadOnlySandbox: true,
     args: codexArgs,
     prompt: contextPrompt,
@@ -371,7 +370,6 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
   opencode: {
     binary: 'opencode',
     input: 'prompt',
-    reportedCost: 'turn',
     args: opencodeArgs,
     prompt: contextPrompt,
     parser: createOpencodeParser,
@@ -393,7 +391,6 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
   antigravity: {
     binary: ANTIGRAVITY_BINARY,
     input: 'prompt',
-    reportedCost: 'none',
     args: antigravityArgs,
     prompt: (request, text) =>
       antigravityUserMessage(contextPrompt(request, text)),

@@ -115,6 +115,13 @@ function restoredSession(session: ChatSession): ChatSession {
   return explainerAfterRestart(sessionWithoutLegacyCodexDefault(session));
 }
 
+function hasUncountedTurns({ costUsd, sessions }: Workspace): boolean {
+  return (
+    costUsd === undefined &&
+    sessions.some(({ agentSessionId }) => Boolean(agentSessionId))
+  );
+}
+
 function sanitize(raw: unknown, home: string): PersistedState {
   const value = (raw ?? {}) as Partial<PersistedState>;
   const defaults = defaultSettings(home);
@@ -168,6 +175,7 @@ function sanitize(raw: unknown, home: string): PersistedState {
         groupId: workspace.groupId ?? null,
         folderId: workspace.folderId ?? null,
         prs: workspace.prs ?? [],
+        costIsPartial: workspace.costIsPartial ?? hasUncountedTurns(workspace),
         sessions: workspace.sessions.map((session) => ({
           ...restoredSession(session),
           effort: session.effort ?? defaults.defaultEffort[session.agent],

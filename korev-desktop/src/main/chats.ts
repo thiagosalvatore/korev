@@ -301,7 +301,7 @@ interface ActiveTurn {
   permissions: Map<string, ControlRequest>;
   start: Checkpoint | null;
   startedAt: string;
-  resumed: boolean;
+  resumedId: string | null;
 }
 
 export interface TurnOutcome {
@@ -620,9 +620,9 @@ export function createChats(
     touch(owner);
     if (owner.kind === 'workspace')
       addTurnCost(owner.workspace, items, {
-        agent: session.agent,
+        session,
         result: turnResult(items, turn),
-        resumed: turn.resumed,
+        resumedId: turn.resumedId,
       });
     if (owner.kind === 'workspace')
       finishWorkspaceTurn(owner.workspace, session, items, turn);
@@ -1107,7 +1107,7 @@ export function createChats(
       permissions: new Map(),
       start,
       startedAt: ctx.deps.now().toISOString(),
-      resumed: session.agentSessionId !== null,
+      resumedId: session.agentSessionId,
     };
     turns.set(sessionId, turn);
     ctx.runningSessions.add(sessionId);

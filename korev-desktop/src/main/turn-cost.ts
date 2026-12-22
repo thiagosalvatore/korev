@@ -1,15 +1,15 @@
-import type { AgentKind, ChatItem, Workspace } from '../shared/model';
+import type { ChatItem, ChatSession, Workspace } from '../shared/model';
 import { AGENTS } from './agents';
 
 type ResultItem = Extract<ChatItem, { kind: 'result' }>;
 
 export interface EndedTurn {
-  agent: AgentKind;
+  session: ChatSession;
   result: ResultItem | null;
-  resumed: boolean;
+  resumedId: string | null;
 }
 
-function totalBefore(items: ChatItem[], result: ResultItem): number {
+function totalInTranscript(items: ChatItem[], result: ResultItem): number {
   const earlier = items.findLast(
     (item) =>
       item.kind === 'result' && item.id !== result.id && item.costUsd !== null,
@@ -17,11 +17,15 @@ function totalBefore(items: ChatItem[], result: ResultItem): number {
   return earlier?.kind === 'result' ? (earlier.costUsd ?? 0) : 0;
 }
 
-function costOf(items: ChatItem[], { agent, result, resumed }: EndedTurn) {
-  if (!result?.costUsd) return 0;
-  const reportsTotal = AGENTS[agent].reportedCost === 'chat-total';
-  const before = reportsTotal && resumed ? totalBefore(items, result) : 0;
-  return before > result.costUsd ? result.costUsd : result.costUsd - before;
+function totalBefore(
+  items: ChatItem[],
+  { session, resumedId }: EndedTurn,
+  result: ResultItem,
+): number {
+  if (!AGENTS[session.agent].reportsChatTotal || !resumedId) return 0;
+  const { reportedCost } = session;
+  if (!reportedCost) return totalInTranscript(items, result);
+  return reportedCost.agentSessionId === resumedId ? reportedCost.total : 0;
 }
 
 export function addTurnCost(
@@ -29,7 +33,15 @@ export function addTurnCost(
   items: ChatItem[],
   turn: EndedTurn,
 ) {
-  workspace.costUsd = (workspace.costUsd ?? 0) + costOf(items, turn);
-  if (AGENTS[turn.agent].reportedCost === 'none')
+  const { session, result } = turn;
+  workspace.costUsd ??= 0;
+  if (!result || result.costUsd === null) {
     workspace.costIsPartial = true;
+    return;
+  }
+  const total = result.costUsd;
+  const before = totalBefore(items, turn, result);
+  workspace.costUsd += before > total ? total : total - before;
+  if (session.agentSessionId)
+    session.reportedCost = { agentSessionId: session.agentSessionId, total };
 }

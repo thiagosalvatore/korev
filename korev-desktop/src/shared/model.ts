@@ -544,6 +544,7 @@ export interface ChatSession {
   pendingPlan?: PendingPlan;
   explainer?: ExplainerRef;
   role?: string;
+  reportedCost?: { agentSessionId: string; total: number };
 }
 
 export interface PendingPlan {
