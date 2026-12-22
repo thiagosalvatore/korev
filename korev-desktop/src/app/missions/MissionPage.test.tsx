@@ -167,6 +167,38 @@ describe('mission page', () => {
     expect(call).not.toHaveBeenCalledWith('transcript', ['lead-chat']);
   });
 
+  it('picks the only open answer with a number key, but not while you type', async () => {
+    replies.resolveGate = OK;
+    replies.transcript = [{ id: 'u', kind: 'user', text: 'Go', at: '' }];
+    const gate = {
+      id: 'g1',
+      taskId: 'docs',
+      question: 'Drop the old table?',
+      options: ['yes', 'no'],
+      resolution: null,
+    };
+    const [run] = ledByRun.runs;
+    const withGates = (...gates: unknown[]) =>
+      ({ ...ledByRun, runs: [{ ...run, gates }] }) as AppState;
+    document.elementFromPoint = () =>
+      screen.queryByRole('button', { name: 'no' });
+    selectWorkspace('lead');
+    const { rerender } = render(<MissionsApp state={withGates(gate)} />);
+    const chatPane = screen.getByRole('region', { name: 'Chat' });
+    await within(chatPane).findByText('Drop the old table?');
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message' }), {
+      key: '2',
+    });
+    rerender(<MissionsApp state={withGates(gate, { ...gate, id: 'g2' })} />);
+    fireEvent.keyDown(document.body, { key: '2' });
+    expect(call).not.toHaveBeenCalledWith('resolveGate', expect.anything());
+
+    rerender(<MissionsApp state={withGates(gate)} />);
+    fireEvent.keyDown(document.body, { key: '2' });
+    expect(call).toHaveBeenCalledWith('resolveGate', ['run', 'g1', 'no']);
+  });
+
   it('reopens an archived mission from its page', () => {
     const archived = workspace('old', { archivedAt: '2026-01-05' });
     selectWorkspace('old');

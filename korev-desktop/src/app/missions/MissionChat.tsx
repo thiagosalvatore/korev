@@ -41,11 +41,13 @@ export function MissionChat({
   state,
   workspace,
   placeholder,
+  answersByKey,
   closed,
 }: {
   state: AppState;
   workspace: Workspace;
   placeholder: string;
+  answersByKey?: boolean;
   closed?: ReactNode;
 }) {
   const sessionId = useUi(() => activeSessionId(workspace));
@@ -65,6 +67,7 @@ export function MissionChat({
         workspace={workspace}
         session={session}
         placeholder={placeholder}
+        answersByKey={answersByKey}
         closed={closed}
       />
     </>

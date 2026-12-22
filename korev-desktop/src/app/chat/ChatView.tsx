@@ -5,6 +5,7 @@ import {
   PLAN_FEEDBACK_PLACEHOLDER,
   QUESTION_REPLY_PLACEHOLDER,
   chatClaudeAccount,
+  pendingDecisions,
   planLimitsKey,
   STOP_BEFORE_SWITCHING,
   supportsClaudeShip,
@@ -14,6 +15,7 @@ import {
   type ChatSession,
   type ContextUsage,
   type ModelChoice,
+  type OrchestrationRun,
   type Workspace,
 } from '../../shared/model';
 import {
@@ -69,6 +71,7 @@ export interface ChatViewProps {
   placeholder?: string;
   repoId?: string | null;
   autoFocus?: boolean;
+  answersByKey?: boolean;
   linkedExplainer?: AskChat;
   closed?: ReactNode;
 }
@@ -166,6 +169,13 @@ function EmptyChat({
   );
 }
 
+function hasOneChoice(run?: OrchestrationRun): boolean {
+  if (!run) return false;
+  const { gates, questions } = pendingDecisions(run);
+  const open = [...gates, ...questions];
+  return open.length === 1 && open[0].options.length > 0;
+}
+
 export function ChatView({
   state,
   workspace,
@@ -174,6 +184,7 @@ export function ChatView({
   placeholder,
   repoId,
   autoFocus = true,
+  answersByKey = false,
   linkedExplainer,
   closed,
 }: ChatViewProps) {
@@ -251,6 +262,9 @@ export function ChatView({
   const coordinatedRun = state.runs.findLast(
     (run) => run.coordinatorSessionId === session.id,
   );
+  const hasAnswerKeys =
+    answersByKey && !question && hasOneChoice(coordinatedRun);
+  const [startsInComposer] = useState(autoFocus && !hasAnswerKeys);
 
   function composerPlaceholder() {
     if (explaining) return EXPLAINER_PLACEHOLDER;
@@ -360,7 +374,9 @@ export function ChatView({
                   onHandoff={pending.handoff}
                 />
               ) : null}
-              {coordinatedRun ? <RunDecisions run={coordinatedRun} /> : null}
+              {coordinatedRun ? (
+                <RunDecisions run={coordinatedRun} hasKeys={hasAnswerKeys} />
+              ) : null}
             </>
           }
         />
@@ -434,7 +450,7 @@ export function ChatView({
               placeholder={composerPlaceholder()}
               sendHint={composerSendHint()}
               sendReady={pending.answerReady}
-              autoFocus={autoFocus && !explaining}
+              autoFocus={(startsInComposer || draftVersion > 0) && !explaining}
               usage={{
                 context: latestContext(items),
                 limits:

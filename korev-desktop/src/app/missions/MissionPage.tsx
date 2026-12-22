@@ -217,6 +217,7 @@ function StartedMission({
             state={state}
             workspace={archived ? (focused ?? lead) : lead}
             placeholder={leadPlaceholder(mission)}
+            answersByKey={!archived && focused === null}
             closed={
               archived ? (
                 <InHistory
