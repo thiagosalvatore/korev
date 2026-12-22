@@ -254,8 +254,15 @@ export type WorkspaceSource =
   | { kind: 'new'; baseBranch: string | null }
   | { kind: 'branch'; branch: string }
   | { kind: 'worktree'; path: string; branch: string; baseBranch: string }
-  | { kind: 'pr'; number: number; branch: string; baseBranch: string }
+  | PullRequestSource
   | { kind: 'issue'; number: number; title: string };
+
+export interface PullRequestSource {
+  kind: 'pr';
+  number: number;
+  branch: string;
+  baseBranch: string;
+}
 
 export interface PullRequestSummary {
   number: number;
@@ -708,6 +715,7 @@ export interface UnattendedTask {
   source: UnattendedSource;
   options?: Omit<SendOptions, 'text' | 'planMode'>;
   baseBranch?: string | null;
+  pullRequest?: PullRequestSource & { url: string };
   team?: string;
   problem?: string;
 }
@@ -943,6 +951,7 @@ export interface AutomationRun {
   workspaceIds: string[];
   notes: string[];
   queued?: number;
+  stage?: 'working' | 'opening';
 }
 
 export interface Settings {

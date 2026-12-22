@@ -6,13 +6,18 @@ import type {
   AutomationRun,
   ChatSession,
   NewUnattendedTask,
+  PullRequestSource,
   Repo,
   Result,
   SendOptions,
   Workspace,
   WorkspaceSource,
 } from '../shared/model';
-import { describeSchedule, nextRunAt, scheduleError } from '../shared/schedule';
+import {
+  describeSchedule,
+  nextAutomationRun,
+  scheduleError,
+} from '../shared/schedule';
 import type { TurnOutcome } from './chats';
 import type { MissionChoices } from './mission-team';
 import { errorMessage, NotFoundError, type Context } from './context';
@@ -103,6 +108,10 @@ function parseAutomationReply(reply: string): Result<RequestedWorkspace[]> {
   }
 }
 
+function pushTo({ number }: PullRequestSource): string {
+  return `This branch belongs to pull request #${number}. When you finish, push your commits to it. Do not open another pull request.`;
+}
+
 function openedMessage(count: number): string {
   return count === 1 ? 'Opened 1 workspace.' : `Opened ${count} workspaces.`;
 }
@@ -159,11 +168,7 @@ export function createAutomations(
 
   function isDue(automation: Automation): boolean {
     if (!automation.enabled) return false;
-    const next = nextRunAt(
-      automation.schedule,
-      automation.lastRunAt ? new Date(automation.lastRunAt) : null,
-      new Date(automation.createdAt),
-    );
+    const next = nextAutomationRun(automation);
     return next !== null && next <= ctx.deps.now();
   }
 
@@ -216,6 +221,7 @@ export function createAutomations(
       automationId: automation.id,
       workspaceIds: [],
       notes: [],
+      stage: 'working',
     };
     automation.lastRunAt = ctx.deps.now().toISOString();
     saveAndEmit();
@@ -224,7 +230,9 @@ export function createAutomations(
       session.id,
       automationTask(runPrompt(automation), false),
     );
-    return sent.ok ? { ok: true, value: ask.id } : sent;
+    if (sent.ok) return { ok: true, value: ask.id };
+    endRun(ask.automationRun, sent.message);
+    return sent;
   }
 
   function record(run: AutomationRun, note: string) {
@@ -232,11 +240,16 @@ export function createAutomations(
     saveAndEmit();
   }
 
+  function endRun(run: AutomationRun, note: string) {
+    delete run.stage;
+    record(run, note);
+  }
+
   async function pullRequestSource(
     repo: Repo,
     key: string,
     number: number,
-  ): Promise<Result<WorkspaceSource>> {
+  ): Promise<Result<PullRequestSource & { url: string }>> {
     const pr = await fetchPrByNumber(
       ctx.deps.run,
       ctx.deps.env,
@@ -257,6 +270,7 @@ export function createAutomations(
       ok: true,
       value: {
         kind: 'pr',
+        url: pr.url,
         number,
         branch: pr.headRefName,
         baseBranch: pr.baseRefName || repo.defaultBranch,
@@ -279,22 +293,25 @@ export function createAutomations(
     const repo = allowedRepo(automation, entry.repo);
     if (!repo)
       return `Skipped ${entry.key}: ${entry.repo} is not one of this automation's repositories.`;
-    if (automation.unattended && !entry.pr) {
+    const source = entry.pr
+      ? await pullRequestSource(repo, entry.key, entry.pr)
+      : null;
+    if (source && !source.ok) return source.message;
+    if (automation.unattended) {
       host.queueUnattended({
         repoId: repo.id,
-        prompt: entry.prompt,
+        prompt: source
+          ? `${entry.prompt}\n\n${pushTo(source.value)}`
+          : entry.prompt,
         goal: false,
         source: 'automation',
+        pullRequest: source?.value,
         team: automation.team,
       });
       useKey(automation, entry.key);
       run.queued = (run.queued ?? 0) + 1;
       return null;
     }
-    const source = entry.pr
-      ? await pullRequestSource(repo, entry.key, entry.pr)
-      : null;
-    if (source && !source.ok) return source.message;
     const created = await host.createWorkspaces(
       [repo.id],
       automationTask(entry.prompt, ctx.store.state.settings.defaultPlanMode),
@@ -317,6 +334,7 @@ export function createAutomations(
       const note = await openWorkspace(automation, run, entry);
       if (note) record(run, note);
     }
+    delete run.stage;
     saveAndEmit();
     if (!run.workspaceIds.length) return;
     ctx.deps.notify({
@@ -335,9 +353,10 @@ export function createAutomations(
       (entry) => entry.id === run.automationId,
     );
     if (!automation) return;
-    if (outcome.stopped) return record(run, STOPPED);
+    if (outcome.stopped) return endRun(run, STOPPED);
     const parsed = parseAutomationReply(outcome.reply);
-    if (!parsed.ok) return record(run, parsed.message);
+    if (!parsed.ok) return endRun(run, parsed.message);
+    run.stage = 'opening';
     ctx.background(openWorkspaces(automation, run, parsed.value));
   }
 

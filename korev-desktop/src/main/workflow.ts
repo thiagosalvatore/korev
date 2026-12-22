@@ -57,6 +57,7 @@ const AGENT_SENT = 'another agent sent a message';
 const AGENT_WORKS = 'The agent is still working';
 const SETTING_OFF = 'setting turned off';
 const BUILDER_CHAT_CLOSED = 'builder chat closed';
+const WORKED_ON_PR = 'Finished its work on the pull request';
 const REVIEW_CHAT_CLOSED = 'review chat closed';
 const WORKSPACE_STOPPED = 'its agents were stopped';
 const YOU_PAUSED = 'you paused it';
@@ -253,6 +254,14 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     );
   }
 
+  // A mission that works alone keeps its place in the queue until it has a reason to end.
+  function endsOnItsPr(workspace: Workspace, outcome: TurnOutcome): boolean {
+    return (
+      Boolean(workspace.unattended && !workspace.workflow?.reason) &&
+      (outcome.prUrls.length > 0 || hasOpenPr(workspace))
+    );
+  }
+
   function tasksIn(workspace: Workspace): OrchestrationTask[] {
     return ctx.store.state.runs
       .flatMap((run) => run.tasks)
@@ -422,11 +431,21 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
       return;
     }
     const team = teamOf(workspace);
-    if (!outcome.files.length && !goal && !workflow.unchecked) return;
+    const nothingToReview =
+      !outcome.files.length && !goal && !workflow.unchecked;
+    const endsHere =
+      (nothingToReview || !team) && endsOnItsPr(workspace, outcome);
+    if (nothingToReview && !endsHere) return;
     if (team && anyChatRuns(workspace, session.id)) return;
     if (session.planMode && !workspace.unattended) return;
-    if (!team && (outcome.prUrls.length || hasOpenPr(workspace))) return;
+    if (!team && !endsHere && (outcome.prUrls.length || hasOpenPr(workspace)))
+      return;
     if (workspace.coordinatesLanes || inActiveRun(workspace)) return;
+    if (endsHere) {
+      if (await host.hasQueued(session.id)) return;
+      if (workflow.stage !== 'idle' || anyChatRuns(workspace)) return;
+      return finish(workspace, 'clean', WORKED_ON_PR);
+    }
     const config = await host.config(workspace);
     if (!stepsOf(workspace, config)) return;
     if (await host.hasQueued(session.id)) return;

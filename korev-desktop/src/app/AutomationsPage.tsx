@@ -13,7 +13,7 @@ import {
   ALL_DAYS,
   describeSchedule,
   formatNextRun,
-  nextRunAt,
+  nextAutomationRun,
   scheduleError,
 } from '../shared/schedule';
 import {
@@ -29,7 +29,7 @@ import { ScheduleField } from './ScheduleField';
 import { reportFailure } from './ui/toast';
 import { useUi } from './ui-store';
 
-const DEFAULT_SCHEDULE: AutomationSchedule = {
+export const DEFAULT_SCHEDULE: AutomationSchedule = {
   kind: 'interval',
   minutes: 10,
   days: ALL_DAYS,
@@ -43,7 +43,7 @@ const NEW_DRAFT: AutomationDraft = {
   enabled: true,
 };
 const RUNS_SHOWN = 5;
-const PROMPT_TEXTAREA_CLASS =
+export const PROMPT_TEXTAREA_CLASS =
   'resize-y rounded-sm border border-border-2 bg-inset px-2.5 py-2 text-sm text-fg-1 outline-none focus:border-accent-border';
 
 interface Editing {
@@ -68,7 +68,7 @@ function runSummary(run: AutomationRun, running: boolean): string {
   return 'Nothing to open';
 }
 
-function repoNames(state: AppState, automation: Automation): string {
+export function repoNames(state: AppState, automation: Automation): string {
   const names = state.repos
     .filter((repo) => automation.repoIds.includes(repo.id))
     .map((repo) => repo.name);
@@ -210,11 +210,7 @@ function RunRow({ state, ask }: { state: AppState; ask: AskChat }) {
 
 function nextRun(automation: Automation): string {
   if (!automation.enabled) return ' · Off';
-  const next = nextRunAt(
-    automation.schedule,
-    automation.lastRunAt ? new Date(automation.lastRunAt) : null,
-    new Date(automation.createdAt),
-  );
+  const next = nextAutomationRun(automation);
   return next ? ` · Next run ${formatNextRun(next, new Date())}` : '';
 }
 

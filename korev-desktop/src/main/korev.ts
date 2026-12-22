@@ -569,6 +569,11 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
 
   const unattendedQueue = createUnattendedQueue(ctx, {
     createWorkspaces: startMission,
+    pullRequestState: async (repoId, number) => {
+      const { path: cwd } = ctx.repo(repoId);
+      const pr = await fetchPrByNumber(gh.run, deps.env, cwd, number);
+      return pr?.state ?? null;
+    },
   });
   const chats = createChats(
     ctx,

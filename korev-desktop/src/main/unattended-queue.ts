@@ -2,6 +2,8 @@ import { missionPause } from '../shared/missions';
 import { holdsUnattendedSlot } from '../shared/workspaces';
 import type {
   NewUnattendedTask,
+  PrStatus,
+  PullRequestSource,
   Result,
   SendOptions,
   UnattendedTask,
@@ -23,6 +25,10 @@ export interface UnattendedQueueHost {
     source: WorkspaceSource,
     choices: MissionChoices,
   ): Promise<Result<Workspace[]>>;
+  pullRequestState(
+    repoId: string,
+    number: number,
+  ): Promise<PrStatus['state'] | null>;
 }
 
 export interface UnattendedQueue {
@@ -62,13 +68,41 @@ export function createUnattendedQueue(
     );
   }
 
-  function keepWaiting(task: UnattendedTask, index: number, problem: string) {
-    state().unattendedQueue.splice(index, 0, task);
+  function tryLater(task: UnattendedTask, problem: string) {
     failedAt.set(task.id, ctx.deps.now().getTime());
     if (task.problem === problem) return;
     task.problem = problem;
     ctx.deps.notify({ title: COULD_NOT_START_TITLE, body: problem });
     saveAndEmit();
+  }
+
+  function keepWaiting(task: UnattendedTask, index: number, problem: string) {
+    state().unattendedQueue.splice(index, 0, task);
+    tryLater(task, problem);
+  }
+
+  // The task stays in the queue meanwhile, so that you can remove it and a restart keeps it.
+  async function canStartOnPr(
+    task: UnattendedTask,
+    { number }: PullRequestSource,
+  ): Promise<boolean> {
+    const prState = await host
+      .pullRequestState(task.repoId, number)
+      .catch(() => null);
+    if (!state().unattendedQueue.includes(task)) return false;
+    if (prState === 'OPEN') return freeSlots() > 0;
+    if (!prState) {
+      tryLater(task, `Korev could not read pull request #${number}.`);
+      return false;
+    }
+    take(task);
+    failedAt.delete(task.id);
+    ctx.deps.notify({
+      title: COULD_NOT_START_TITLE,
+      body: `Pull request #${number} is ${prState.toLowerCase()}.`,
+    });
+    saveAndEmit();
+    return false;
   }
 
   function take(task: UnattendedTask): number {
@@ -78,14 +112,21 @@ export function createUnattendedQueue(
   }
 
   async function start(task: UnattendedTask) {
+    const repoExists = state().repos.some((repo) => repo.id === task.repoId);
+    if (
+      repoExists &&
+      task.pullRequest &&
+      !(await canStartOnPr(task, task.pullRequest))
+    )
+      return;
     const index = take(task);
-    if (!state().repos.some((repo) => repo.id === task.repoId)) return;
+    if (!repoExists) return;
     const created = await host.createWorkspaces(
       [task.repoId],
       task.options
         ? { ...task.options, text: task.prompt, planMode: false }
         : defaultTask(ctx, task.prompt, false),
-      { kind: 'new', baseBranch: task.baseBranch ?? null },
+      task.pullRequest ?? { kind: 'new', baseBranch: task.baseBranch ?? null },
       {
         team: task.team,
         picksModel: Boolean(task.options),
@@ -98,6 +139,8 @@ export function createUnattendedQueue(
       workspace.unattended = true;
       workspace.folderId = task.folderId ?? null;
       workspace.goal = task.goal;
+      if (task.pullRequest)
+        workspace.prs = [{ url: task.pullRequest.url, sessionId: null }];
       armWorkflow(workspace, workspace.sessions[0]?.id ?? null);
     }
     saveAndEmit();

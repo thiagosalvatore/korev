@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type {
+  PrStatus,
   SendOptions,
   UnattendedTask,
   Workspace,
@@ -35,7 +36,11 @@ function setup(maxUnattended: number) {
   } as unknown as Context;
   const started: SendOptions[] = [];
   const sources: WorkspaceSource[] = [];
+  const pullRequest = {
+    read: async (): Promise<PrStatus['state'] | null> => 'OPEN',
+  };
   const queue = createUnattendedQueue(ctx, {
+    pullRequestState: () => pullRequest.read(),
     createWorkspaces: async (_repoIds, task, source) => {
       if (failure.message) return { ok: false, message: failure.message };
       started.push(task);
@@ -70,6 +75,7 @@ function setup(maxUnattended: number) {
     clock,
     notices,
     failure,
+    pullRequest,
   };
 }
 
@@ -137,6 +143,69 @@ describe('unattended queue', () => {
     expect(started).toEqual([{ ...options, text: 'Fix it', planMode: false }]);
     expect(sources).toEqual([{ kind: 'new', baseBranch: 'release' }]);
     expect(state.workspaces[0].folderId).toBe('launch');
+  });
+
+  const pullRequest = {
+    kind: 'pr' as const,
+    url: 'https://pr/7',
+    number: 7,
+    branch: 'feature/login',
+    baseBranch: 'main',
+  };
+  const onPullRequest = {
+    repoId: 'repo',
+    prompt: 'fix the build',
+    goal: false,
+    source: 'automation' as const,
+    pullRequest,
+  };
+
+  it('drops a task when its pull request merged while it waited', async () => {
+    const t = setup(1);
+    t.pullRequest.read = async () => 'MERGED';
+    t.queue.add([onPullRequest]);
+    await t.settle();
+    expect(t.started).toEqual([]);
+    expect(t.state.unattendedQueue).toEqual([]);
+    expect(t.notices).toEqual(['Pull request #7 is merged.']);
+  });
+
+  it('keeps a task in the queue while it reads the pull request, so that you can remove it', async () => {
+    const t = setup(1);
+    let answer = (_state: PrStatus['state']) => {};
+    t.pullRequest.read = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const [task] = t.queue.add([onPullRequest]);
+    await t.settle();
+    expect(t.state.unattendedQueue).toEqual([task]);
+    t.queue.remove(task.id);
+    answer('OPEN');
+    await t.settle();
+    expect(t.started).toEqual([]);
+    expect(t.state.unattendedQueue).toEqual([]);
+  });
+
+  it('keeps a task when it cannot read the pull request', async () => {
+    const t = setup(1);
+    t.pullRequest.read = async () => {
+      throw new Error('gh is gone');
+    };
+    t.queue.add([onPullRequest]);
+    await t.settle();
+    expect(t.started).toEqual([]);
+    expect(t.state.unattendedQueue).toMatchObject([
+      { problem: 'Korev could not read pull request #7.' },
+    ]);
+  });
+
+  it('starts a task on the pull request it was queued with', async () => {
+    const t = setup(1);
+    t.queue.add([onPullRequest]);
+    await t.settle();
+    expect(t.sources).toEqual([pullRequest]);
+    expect(t.state.workspaces[0].prs).toMatchObject([{ url: 'https://pr/7' }]);
   });
 
   it('keeps a task that cannot start, says why once, and tries again later', async () => {
