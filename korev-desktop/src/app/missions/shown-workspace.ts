@@ -37,6 +37,10 @@ export function shownWorkspaces(
   return { lead, focused: opened };
 }
 
+export function hasOpenPlan({ plan }: Workspace): boolean {
+  return plan?.approvedAt === null;
+}
+
 export function showsTasks(mission: Mission, focused: Workspace | null) {
   return !focused && mission.tasks.length > 0;
 }

@@ -21,6 +21,7 @@ import { succeeded } from '../../haptics';
 import { useAppState, useMarkRead, usePendingAction } from '../../hooks';
 import { Loading } from '../../Offline';
 import { useConnection } from '../../korev';
+import { FolderCapsule, useMoveMissionItems } from '../../MissionFolder';
 import { archiveMission, reopenQuestion } from '../../missionActions';
 import {
   archiveAskProbe,
@@ -46,6 +47,7 @@ function useAskActions(state: AppState, ask: AskChat) {
   const { pending, run } = usePendingAction();
   const starting = usePendingAction({ holdOnSuccess: true });
   const question = findMission(missions(state), ask.id);
+  const moveItems = useMoveMissionItems(state, question);
   const busy = pending !== null || starting.pending !== null;
   const answering = [...state.runningSessions, ...state.waitingSessions];
   const finished = !answering.includes(ask.session.id);
@@ -94,6 +96,7 @@ function useAskActions(state: AppState, ask: AskChat) {
           },
         ]
       : []),
+    ...moveItems,
     ...(canArchive && question && !ask.archivedAt
       ? [
           {
@@ -118,6 +121,7 @@ function useAskActions(state: AppState, ask: AskChat) {
   if (ask.archivedAt)
     return {
       menu,
+      question,
       floatingAction: buttonFor(
         'Reopen',
         () => void run('reopen', () => reopenQuestion(api, ask.id)),
@@ -126,12 +130,13 @@ function useAskActions(state: AppState, ask: AskChat) {
   const canStartNow = canStart && question && finished;
   return {
     menu,
+    question,
     floatingAction: canStartNow ? buttonFor(START_LABEL, startBuilding) : null,
   };
 }
 
 function AskChatView({ state, ask }: { state: AppState; ask: AskChat }) {
-  const { menu, floatingAction } = useAskActions(state, ask);
+  const { menu, floatingAction, question } = useAskActions(state, ask);
   const repos = repoNames(state, ask);
   return (
     <Chat
@@ -142,9 +147,12 @@ function AskChatView({ state, ask }: { state: AppState; ask: AskChat }) {
       menu={menu}
       floatingAction={floatingAction}
       accessory={
-        repos ? (
+        repos || question?.folderId ? (
           <ChatAccessory>
-            <Capsule label={repos} />
+            {question ? (
+              <FolderCapsule state={state} mission={question} />
+            ) : null}
+            {repos ? <Capsule label={repos} /> : null}
           </ChatAccessory>
         ) : null
       }

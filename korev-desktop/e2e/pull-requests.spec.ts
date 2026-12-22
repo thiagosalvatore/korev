@@ -1,0 +1,118 @@
+import { expect, test } from '@playwright/test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fakeGithub, type FakePr } from './fake-gh';
+import { appState, createRepo, git, launch, openNewUi } from './helpers';
+import {
+  CALL_TIMEOUT_MS,
+  snapEverySize,
+  startMissionInTwoRepos,
+} from './two-repo-mission';
+
+test.setTimeout(120_000);
+
+function pullRequest(repo: string, number: number, title: string): FakePr {
+  return {
+    number,
+    url: `https://github.com/acme/${repo}/pull/${number}`,
+    title,
+    body: 'Every response says **how many calls are left**.',
+    author: { login: 'jordan' },
+    state: 'OPEN',
+    isDraft: false,
+    mergeable: 'MERGEABLE',
+    additions: 3,
+    deletions: 1,
+    headRefName: `feature-${number}`,
+    headRefOid: 'abc123',
+    baseRefName: 'main',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    repository: { url: `https://github.com/acme/${repo}` },
+    commits: {
+      nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }],
+    },
+  };
+}
+
+const DIFF = `diff --git a/src/limits.ts b/src/limits.ts
+--- a/src/limits.ts
++++ b/src/limits.ts
+@@ -1,3 +1,5 @@
+ export function headers(calls: number) {
+-  return {};
++  const left = Math.max(LIMIT - calls, 0);
++  return { 'X-RateLimit-Remaining': String(left) };
+ }
+diff --git a/src/limits.test.ts b/src/limits.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/limits.test.ts
+@@ -0,0 +1 @@
++it('counts down to zero', () => expect(headers(10)).toBeTruthy());
+`;
+
+// Korev finds a repository by its origin, and must not reach the real GitHub.
+function setOrigin(repo: string) {
+  git(repo, 'config', 'protocol.https.allow', 'never');
+  git(
+    repo,
+    'remote',
+    'add',
+    'origin',
+    `https://github.com/acme/${path.basename(repo)}`,
+  );
+}
+
+test('lists pull requests, and shows the change of a teammate without a workspace', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const api = await createRepo(home, 'acme-api');
+  const web = await createRepo(home, 'acme-web');
+  const theirs = pullRequest('acme-api', 231, 'Return rate limit headers');
+  const github = await fakeGithub(home, [theirs]);
+  await github.change((fake) => {
+    fake.inbox = {
+      review: [theirs],
+      mine: [
+        pullRequest('acme-api', 214, 'Export endpoint'),
+        pullRequest('acme-web', 92, 'Export menu'),
+      ],
+    };
+    fake.diffs[theirs.url] = DIFF;
+  });
+  const { app, window } = await launch(home, api, [github.bin]);
+  try {
+    await startMissionInTwoRepos(app, window, web);
+    for (const repo of [api, web]) setOrigin(repo);
+    await openNewUi(window);
+    await window.getByRole('button', { name: 'Pull requests' }).click();
+
+    const teammates = window.getByRole('region', {
+      name: 'From your teammates',
+    });
+    const row = teammates.getByRole('button', {
+      name: '#231 Return rate limit headers',
+    });
+    await expect(row).toBeVisible({ timeout: CALL_TIMEOUT_MS });
+    await expect(window.getByText('Export menu')).toBeVisible();
+    await snapEverySize(window, '65-pull-requests');
+
+    const before = (await appState(window)).workspaces.length;
+    await row.click();
+    await expect(
+      window.getByRole('region', { name: 'src/limits.ts' }),
+    ).toContainText('X-RateLimit-Remaining');
+    await snapEverySize(window, '66-pull-request');
+    await window.getByRole('button', { name: 'src/limits.test.ts' }).click();
+    await expect(
+      window.getByRole('region', { name: 'src/limits.test.ts' }),
+    ).toContainText('counts down to zero');
+    await window.getByRole('button', { name: 'Description' }).click();
+    await expect(window.getByText('how many calls are left')).toBeVisible();
+    expect((await appState(window)).workspaces).toHaveLength(before);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

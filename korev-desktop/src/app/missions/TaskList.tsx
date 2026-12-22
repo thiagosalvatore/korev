@@ -245,6 +245,29 @@ function AddTaskDialog({
   );
 }
 
+export function TaskRows({
+  state,
+  mission,
+  tasks,
+}: {
+  state: AppState;
+  mission: Mission;
+  tasks: MissionTask[];
+}) {
+  return (
+    <ul aria-label="Tasks" className="m-0 list-none p-0">
+      {tasksInOrder(tasks).map((placed) => (
+        <TaskRow
+          key={placed.task.id}
+          state={state}
+          mission={mission}
+          placed={placed}
+        />
+      ))}
+    </ul>
+  );
+}
+
 export function TaskList({
   state,
   mission,
@@ -284,19 +307,9 @@ export function TaskList({
           </Button>
         ) : null}
       </div>
-      <ul
-        aria-label="Tasks"
-        className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0"
-      >
-        {tasksInOrder(mission.tasks).map((placed) => (
-          <TaskRow
-            key={placed.task.id}
-            state={state}
-            mission={mission}
-            placed={placed}
-          />
-        ))}
-      </ul>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <TaskRows state={state} mission={mission} tasks={mission.tasks} />
+      </div>
       {adding && session ? (
         <AddTaskDialog
           session={session}

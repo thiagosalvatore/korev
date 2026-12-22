@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileRow, Spinner } from '../../../design-system';
+import { Spinner } from '../../../design-system';
 import { tasksFirst } from '../../../shared/merge-order';
 import type { Mission } from '../../../shared/missions';
 import {
@@ -14,8 +14,8 @@ import { usePrThreads } from '../../comments/PrComments';
 import { FileDiff } from '../../diff/FileDiff';
 import { usePolling } from '../../hooks';
 import { useUi } from '../../ui-store';
-import { useWorkspaceUi } from './pending-comments';
-import { ReviewLayout } from './ReviewLayout';
+import { SendComments, useWorkspaceUi } from './pending-comments';
+import { FileButton, ReviewLayout } from './ReviewLayout';
 
 const REFRESH_MS = 4_000;
 
@@ -88,20 +88,13 @@ function WorkspaceFiles({
         </h2>
       ) : null}
       {changes.map((change) => (
-        <button
+        <FileButton
           key={change.path}
-          type="button"
-          aria-label={change.path}
-          aria-current={change === shown ? 'true' : undefined}
-          className="block w-full border-0 bg-transparent p-0 text-left"
+          change={change}
+          active={change === shown}
+          reviewed={Boolean(viewed?.[change.path])}
           onClick={() => onSelect(change)}
-        >
-          <FileRow
-            {...change}
-            active={change === shown}
-            reviewed={Boolean(viewed?.[change.path])}
-          />
-        </button>
+        />
       ))}
     </section>
   );
@@ -189,8 +182,7 @@ export function ReviewByFile({
   };
   return (
     <ReviewLayout
-      state={state}
-      mission={mission}
+      footer={<SendComments state={state} mission={mission} />}
       label="Changed files"
       shown={`${entry.workspace.id}:${change.path}`}
       list={

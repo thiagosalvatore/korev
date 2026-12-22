@@ -1,5 +1,8 @@
 import type { Href } from 'expo-router';
-import { MISSION_GROUPS } from '../../korev-desktop/src/shared/mission-labels';
+import {
+  missionGroups,
+  type MissionGroup,
+} from '../../korev-desktop/src/shared/mission-labels';
 import {
   missions,
   type Mission,
@@ -9,12 +12,6 @@ import {
   asksNewestFirst,
   workspaceLabel,
 } from '../../korev-desktop/src/shared/workspaces';
-
-export interface HomeSection {
-  label: string;
-  status: Mission['status'];
-  missions: Mission[];
-}
 
 function searchText(state: AppState, mission: Mission): string {
   const repos = state.repos.filter((repo) => mission.repoIds.includes(repo.id));
@@ -35,15 +32,13 @@ function searchText(state: AppState, mission: Mission): string {
     .toLowerCase();
 }
 
-export function homeSections(state: AppState, query = ''): HomeSection[] {
+export function homeSections(state: AppState, query = ''): MissionGroup[] {
   const needle = query.trim().toLowerCase();
-  const found = missions(state).filter((mission) =>
-    searchText(state, mission).includes(needle),
+  return missionGroups(
+    missions(state).filter((mission) =>
+      searchText(state, mission).includes(needle),
+    ),
   );
-  return MISSION_GROUPS.map((group) => ({
-    ...group,
-    missions: found.filter((mission) => mission.status === group.status),
-  })).filter((section) => section.missions.length > 0);
 }
 
 function needsYouCount(state: AppState): number {

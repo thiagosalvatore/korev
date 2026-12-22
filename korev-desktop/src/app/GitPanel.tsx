@@ -15,6 +15,7 @@ import {
   type FileChange,
   type GitWorktree,
   primaryPr,
+  type PrCheck,
   type PrStatus,
   type ReviewDecision,
   type Workspace,
@@ -361,6 +362,106 @@ function Changes({
   );
 }
 
+function countChecks(pr: PrStatus, state: CheckState): number {
+  return pr.checks.filter((check) => check.state === state).length;
+}
+
+export function PrState({ pr }: { pr: PrStatus }) {
+  const failing = countChecks(pr, 'failure');
+  const pending = countChecks(pr, 'pending');
+  return (
+    <div className="flex flex-wrap gap-1.5 text-xs">
+      <span className="rounded-sm bg-active px-1.5 py-0.5 text-fg-2">
+        {pr.isDraft ? 'Draft' : pr.state.toLowerCase()}
+      </span>
+      {pr.mergeable === 'CONFLICTING' ? (
+        <span className="rounded-sm bg-warning-subtle px-1.5 py-0.5 text-warning-text">
+          Merge conflicts
+        </span>
+      ) : null}
+      {failing ? (
+        <span className="rounded-sm bg-danger-subtle px-1.5 py-0.5 text-danger-text">
+          {failing} failing
+        </span>
+      ) : null}
+      {pending ? (
+        <span className="rounded-sm bg-warning-subtle px-1.5 py-0.5 text-warning-text">
+          {pending} running
+        </span>
+      ) : null}
+      {pr.reviewDecision ? (
+        <span
+          className={cn(
+            'rounded-sm px-1.5 py-0.5',
+            REVIEW_PILLS[pr.reviewDecision].className,
+          )}
+        >
+          {REVIEW_PILLS[pr.reviewDecision].label}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function PrActions({
+  state,
+  workspace,
+  pr,
+}: {
+  state: AppState;
+  workspace: Workspace;
+  pr: PrStatus;
+}) {
+  if (pr.state !== 'OPEN') return null;
+  const failing = countChecks(pr, 'failure');
+  return (
+    <div className="flex gap-1.5">
+      {pr.mergeable === 'CONFLICTING' ? (
+        <Button
+          size="sm"
+          variant="danger"
+          icon="git-compare-arrows"
+          onClick={() => resolveConflicts(workspace, pr)}
+        >
+          Resolve conflicts
+        </Button>
+      ) : null}
+      {failing ? (
+        <Button
+          size="sm"
+          variant="danger"
+          icon="wrench"
+          onClick={() => fixErrors(workspace, pr)}
+        >
+          Fix errors
+        </Button>
+      ) : null}
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="book-open-text"
+        onClick={() =>
+          pr.headRefName === workspace.branch
+            ? explainWorkspace(state, workspace)
+            : explainPullRequest(state, workspace.repoId, pr.number)
+        }
+      >
+        Explain
+      </Button>
+      {pr.headRefName !== workspace.branch ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="square-arrow-out-up-right"
+          onClick={() => openPrAsWorkspace(workspace, pr)}
+        >
+          Open as workspace
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function PrCard({
   state,
   workspace,
@@ -372,8 +473,6 @@ function PrCard({
   pr: PrStatus;
   worktree: GitWorktree | null;
 }) {
-  const failing = pr.checks.filter((check) => check.state === 'failure').length;
-  const pending = pr.checks.filter((check) => check.state === 'pending').length;
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border-1 bg-surface p-3">
       <button
@@ -387,36 +486,7 @@ function PrCard({
         </span>
         <Icon name="external-link" size={12} className="mt-1 text-fg-4" />
       </button>
-      <div className="flex flex-wrap gap-1.5 text-xs">
-        <span className="rounded-sm bg-active px-1.5 py-0.5 text-fg-2">
-          {pr.isDraft ? 'Draft' : pr.state.toLowerCase()}
-        </span>
-        {pr.mergeable === 'CONFLICTING' ? (
-          <span className="rounded-sm bg-warning-subtle px-1.5 py-0.5 text-warning-text">
-            Merge conflicts
-          </span>
-        ) : null}
-        {failing ? (
-          <span className="rounded-sm bg-danger-subtle px-1.5 py-0.5 text-danger-text">
-            {failing} failing
-          </span>
-        ) : null}
-        {pending ? (
-          <span className="rounded-sm bg-warning-subtle px-1.5 py-0.5 text-warning-text">
-            {pending} running
-          </span>
-        ) : null}
-        {pr.reviewDecision ? (
-          <span
-            className={cn(
-              'rounded-sm px-1.5 py-0.5',
-              REVIEW_PILLS[pr.reviewDecision].className,
-            )}
-          >
-            {REVIEW_PILLS[pr.reviewDecision].label}
-          </span>
-        ) : null}
-      </div>
+      <PrState pr={pr} />
       {worktree ? (
         <div
           className="flex items-center gap-1.5 truncate font-mono text-xs text-fg-3"
@@ -426,52 +496,7 @@ function PrCard({
           {worktree.path}
         </div>
       ) : null}
-      {pr.state === 'OPEN' ? (
-        <div className="flex gap-1.5">
-          {pr.mergeable === 'CONFLICTING' ? (
-            <Button
-              size="sm"
-              variant="danger"
-              icon="git-compare-arrows"
-              onClick={() => resolveConflicts(workspace, pr)}
-            >
-              Resolve conflicts
-            </Button>
-          ) : null}
-          {failing ? (
-            <Button
-              size="sm"
-              variant="danger"
-              icon="wrench"
-              onClick={() => fixErrors(workspace, pr)}
-            >
-              Fix errors
-            </Button>
-          ) : null}
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="book-open-text"
-            onClick={() =>
-              pr.headRefName === workspace.branch
-                ? explainWorkspace(state, workspace)
-                : explainPullRequest(state, workspace.repoId, pr.number)
-            }
-          >
-            Explain
-          </Button>
-          {pr.headRefName !== workspace.branch ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="square-arrow-out-up-right"
-              onClick={() => openPrAsWorkspace(workspace, pr)}
-            >
-              Open as workspace
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <PrActions state={state} workspace={workspace} pr={pr} />
     </div>
   );
 }
@@ -536,6 +561,40 @@ function openFirst(prs: PrStatus[]): PrStatus[] {
     .sort((a, b) => Number(b.state === 'OPEN') - Number(a.state === 'OPEN'));
 }
 
+export function CheckList({ checks }: { checks: PrCheck[] }) {
+  return (
+    <div>
+      {checks.length ? (
+        checks
+          .slice()
+          .sort(
+            (a, b) =>
+              ['failure', 'pending', 'success', 'skipped'].indexOf(a.state) -
+              ['failure', 'pending', 'success', 'skipped'].indexOf(b.state),
+          )
+          .map((check) => (
+            <button
+              key={`${check.name}-${check.url}`}
+              type="button"
+              disabled={!check.url}
+              className="flex h-7 w-full cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent px-1.5 text-left text-xs text-fg-2 hover:bg-hover disabled:cursor-default"
+              onClick={() => check.url && void api.openExternal(check.url)}
+            >
+              <Icon
+                name={CHECK_ICONS[check.state].icon}
+                size={13}
+                className={CHECK_ICONS[check.state].className}
+              />
+              <span className="truncate">{check.name}</span>
+            </button>
+          ))
+      ) : (
+        <p className="m-0 text-xs text-fg-3">No checks reported.</p>
+      )}
+    </div>
+  );
+}
+
 function PrSection({
   state,
   workspace,
@@ -552,33 +611,7 @@ function PrSection({
       <PrCard state={state} workspace={workspace} pr={pr} worktree={worktree} />
       <div>
         <div className="mb-1 type-overline text-fg-4">Checks</div>
-        {pr.checks.length ? (
-          pr.checks
-            .slice()
-            .sort(
-              (a, b) =>
-                ['failure', 'pending', 'success', 'skipped'].indexOf(a.state) -
-                ['failure', 'pending', 'success', 'skipped'].indexOf(b.state),
-            )
-            .map((check) => (
-              <button
-                key={`${check.name}-${check.url}`}
-                type="button"
-                disabled={!check.url}
-                className="flex h-7 w-full cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent px-1.5 text-left text-xs text-fg-2 hover:bg-hover disabled:cursor-default"
-                onClick={() => check.url && void api.openExternal(check.url)}
-              >
-                <Icon
-                  name={CHECK_ICONS[check.state].icon}
-                  size={13}
-                  className={CHECK_ICONS[check.state].className}
-                />
-                <span className="truncate">{check.name}</span>
-              </button>
-            ))
-        ) : (
-          <p className="m-0 text-xs text-fg-3">No checks reported.</p>
-        )}
+        <CheckList checks={pr.checks} />
       </div>
     </div>
   );

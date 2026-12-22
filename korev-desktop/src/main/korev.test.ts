@@ -5287,6 +5287,28 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     ).rejects.toThrow('A workspace can only go in a folder of its repository');
   });
 
+  it('adds up what the turns of a workspace cost', async () => {
+    const workspace = await createWorkspace(task('total-cost-2.5'));
+    const sessionId = workspace.sessions[0].id;
+    const costAfterTheTurn = async () => {
+      await waitFor(
+        async () => (await korev.api.getState()).runningSessions.length === 0,
+      );
+      const now = (await workspaceState(workspace.id)).workspace;
+      return { spent: now.costUsd, isPartial: now.costIsPartial };
+    };
+    expect(await costAfterTheTurn()).toEqual({ spent: 2.5 });
+
+    await sendAndWait(sessionId, 'total-cost-4');
+    expect(await costAfterTheTurn()).toEqual({ spent: 4 });
+
+    await korev.api.send(sessionId, { ...task('Go on'), agent: 'codex' });
+    expect(await costAfterTheTurn()).toEqual({ spent: 4, isPartial: true });
+
+    await sendAndWait(sessionId, 'total-cost-9');
+    expect(await costAfterTheTurn()).toEqual({ spent: 13, isPartial: true });
+  });
+
   it('moves a whole mission into a folder of no repository, and out when the folder goes', async () => {
     const repos = await addRepos('api');
     const created = await korev.api.createWorkspaces(

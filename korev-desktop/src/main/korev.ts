@@ -68,7 +68,12 @@ import { askScratchPath, askWorktreePath } from './ask-worktrees';
 import { removeBaseWorktree } from './base-worktree';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
 import { missionTeam } from '../shared/missions';
-import { loadout, REVIEWER_ROLE, type TeamAgent } from '../shared/teams';
+import {
+  builderOf,
+  loadout,
+  REVIEWER_ROLE,
+  type TeamAgent,
+} from '../shared/teams';
 import { createCheckRuns } from './check-runs';
 import {
   coordinatesLanes,
@@ -159,6 +164,7 @@ import {
   withPrompt,
 } from './repo-config';
 import { commandNames, listSkills, pluginCommands } from './skills';
+import { readPullRequest } from './pull-request-details';
 import { listInbox, listIssues, listPullRequests } from './sources';
 import { rangeFileDiff, rangeFiles, searchFiles } from './git-review';
 import { findLocalUrl } from './workspace-setup';
@@ -178,7 +184,6 @@ import {
   type MissionChoices,
 } from './mission-team';
 import { listTeams } from './team-files';
-import { builderOf } from './team-workers';
 import { createTerminals, type SpawnPty } from './terminals';
 import { isNewer, type Release } from './updates';
 import {
@@ -2349,6 +2354,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     listIssues: (repoId, query) =>
       listIssues(deps.run, deps.env, ctx.repo(repoId).path, query),
     pullRequestInbox,
+    pullRequest: (repoId, prNumber) => readPullRequest(ctx, repoId, prNumber),
     reviewPullRequest,
     async setBaseBranch(workspaceId, branch) {
       const workspace = ctx.workspace(workspaceId);
