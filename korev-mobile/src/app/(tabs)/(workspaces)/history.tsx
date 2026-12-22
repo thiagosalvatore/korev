@@ -9,6 +9,10 @@ import {
   View,
 } from 'react-native';
 import { timeAgo } from '../../../../../korev-desktop/src/shared/format';
+import {
+  findMission,
+  missions,
+} from '../../../../../korev-desktop/src/shared/missions';
 import type { AppState } from '../../../../../korev-desktop/src/shared/model';
 import { chooseOption } from '../../../chooseOption';
 import { confirm } from '../../../confirm';
@@ -16,6 +20,7 @@ import { useAppState, usePendingAction } from '../../../hooks';
 import { useConnection } from '../../../korev';
 import { Loading } from '../../../Offline';
 import { history, type HistoryEntry } from '../../../history';
+import { openTarget } from '../../../home';
 import { deleteForever, reopen } from '../../../missionActions';
 import { TYPE, useTheme, type Theme } from '../../../theme';
 import { MIN_TOUCH_TARGET } from '../../../ui';
@@ -62,12 +67,9 @@ export default function HistoryScreen() {
 
   async function restore(entry: HistoryEntry) {
     if (!(await reopen(api, entry))) return;
-    const { ask, workspaces } = entry;
-    router.push(
-      ask
-        ? { pathname: '/ask/[id]', params: { id: ask.id } }
-        : { pathname: '/workspace/[id]', params: { id: workspaces[0].id } },
-    );
+    const mission = findMission(missions(await api.getState()), entry.id);
+    const target = mission && openTarget(mission);
+    if (target) router.push(target);
   }
 
   async function remove(entry: HistoryEntry) {

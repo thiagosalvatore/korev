@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { KorevApi } from '../../korev-desktop/src/shared/api';
-import { UnsupportedMethodError } from './connection';
+import { RefusedByMacError, UnsupportedMethodError } from './connection';
 import { useConnection } from './korev';
 
 type Probe = (api: KorevApi) => Promise<unknown>;
@@ -20,7 +20,11 @@ export function macAnswers(api: KorevApi, probe: Probe): Promise<boolean> {
   if (cached) return cached;
   const answer = probe(api).then(
     () => true,
-    (error: unknown) => !(error instanceof UnsupportedMethodError),
+    (error: unknown) => {
+      if (error instanceof UnsupportedMethodError) return false;
+      if (!(error instanceof RefusedByMacError)) known.delete(probe);
+      return true;
+    },
   );
   known.set(probe, answer);
   return answer;
