@@ -28,11 +28,14 @@ test('opens a second chat in a mission, archives it and reopens it', async () =>
     await message.fill('Add a note');
     await message.press('Enter');
     await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
+    const chats = window.getByRole('tablist', { name: 'Chats' });
+    await expect(
+      chats.getByRole('tab', { name: 'Agent review' }),
+    ).toBeVisible();
     await waitForAgentsToFinish(window);
 
     await pick('New chat in this mission');
-    const chats = window.getByRole('tablist', { name: 'Chats' });
-    await expect(chats.getByRole('tab')).toHaveCount(2);
+    await expect(chats.getByRole('tab')).toHaveCount(3);
     await snap(window, '60-mission-chats');
 
     await pick(/^Archive/);
@@ -44,7 +47,7 @@ test('opens a second chat in a mission, archives it and reopens it', async () =>
     await expect
       .poll(async () => (await appState(window)).workspaces[0].archivedAt)
       .toBeNull();
-    await expect(chats.getByRole('tab')).toHaveCount(2);
+    await expect(chats.getByRole('tab')).toHaveCount(3);
     await expect(message).toBeVisible();
   } finally {
     await app.close();
