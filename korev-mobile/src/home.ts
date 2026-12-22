@@ -4,9 +4,9 @@ import {
   missions,
   type Mission,
 } from '../../korev-desktop/src/shared/missions';
-import type { AppState } from '../../korev-desktop/src/shared/model';
+import type { AppState, AskChat } from '../../korev-desktop/src/shared/model';
 import {
-  asksWaitingForYou,
+  asksNewestFirst,
   workspaceLabel,
 } from '../../korev-desktop/src/shared/workspaces';
 
@@ -46,20 +46,35 @@ export function homeSections(state: AppState, query = ''): HomeSection[] {
   })).filter((section) => section.missions.length > 0);
 }
 
-export function needsYouCount(state: AppState): number {
+function needsYouCount(state: AppState): number {
   return missions(state).filter((mission) => mission.status === 'needs-you')
     .length;
 }
 
-export function reviewsWaiting(state: AppState): number {
-  return asksWaitingForYou(state).filter((ask) => ask.reviewOf).length;
+function isWaiting(state: AppState, ask: AskChat): boolean {
+  return state.waitingSessions.includes(ask.session.id);
 }
 
-export function otherChatsWaiting(state: AppState): number {
-  const questions = new Set(missions(state).map(({ id }) => id));
-  return asksWaitingForYou(state).filter(
-    (ask) => !ask.reviewOf && !questions.has(ask.id),
+export function reviewsWaiting(state: AppState): number {
+  return state.askChats.filter(
+    (ask) => ask.reviewOf && !ask.archivedAt && isWaiting(state, ask),
   ).length;
+}
+
+export function otherChats(state: AppState): AskChat[] {
+  const questions = new Set(missions(state).map(({ id }) => id));
+  return asksNewestFirst(state).filter((ask) => !questions.has(ask.id));
+}
+
+export function otherChatWaits(state: AppState): boolean {
+  return otherChats(state).some((ask) => isWaiting(state, ask));
+}
+
+export function homeBadgeCount(state: AppState): number {
+  const waitingChats = otherChats(state).filter(
+    (ask) => !ask.reviewOf && isWaiting(state, ask),
+  );
+  return needsYouCount(state) + waitingChats.length;
 }
 
 function workspaceToOpen(mission: Mission): string | undefined {

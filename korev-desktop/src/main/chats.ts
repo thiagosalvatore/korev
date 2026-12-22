@@ -450,7 +450,9 @@ export function createChats(
   }
 
   function persist(sessionId: string, items: ChatItem[]) {
-    void ctx.store.saveTranscript(sessionId, items).catch(() => undefined);
+    ctx.background(
+      ctx.store.saveTranscript(sessionId, items).catch(() => undefined),
+    );
   }
 
   function refreshStatus(owner: Owner) {
@@ -542,6 +544,10 @@ export function createChats(
     const loopTurn = loop.isLoopTurn(session.id);
     const runtime = ctx.runtime(workspace.id);
     if (!isWatching(workspace) && !loopTurn) runtime.unread = true;
+    runtime.lastTurn = {
+      sessionId: session.id,
+      error: turn.stopRequested ? null : turnError(items, turn),
+    };
     ctx.background(refreshStats(ctx, workspace));
     const textPlan = finishedTextPlan(session, items, false);
     if (textPlan) keepPlan(workspace, textPlan.plan);

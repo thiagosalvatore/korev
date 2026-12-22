@@ -537,9 +537,11 @@ export function createDemoConnection(): Connection {
     },
     cloneRepo: async () => NO_CLONING,
     async createWorkspaces(repoIds, task) {
-      const created = repoIds.map((repoId) =>
-        createWorkspace(repoId, task?.text ?? ''),
-      );
+      const groupId = repoIds.length > 1 ? newId('group') : null;
+      const created = repoIds.map((repoId) => ({
+        ...createWorkspace(repoId, task?.text ?? ''),
+        groupId,
+      }));
       setState({
         ...state,
         workspaces: [...state.workspaces, ...created],
@@ -550,9 +552,7 @@ export function createDemoConnection(): Connection {
           ),
         },
       });
-      if (task)
-        for (const workspace of created)
-          await api.send(workspace.sessions[0].id, task);
+      if (task && created[0]) await api.send(created[0].sessions[0].id, task);
       return ok(created);
     },
     async openPrAsWorkspace(workspaceId, prNumber) {
@@ -814,7 +814,7 @@ export function createDemoConnection(): Connection {
       if (!ask) return failed('Ask chat not found');
       if (state.runningSessions.includes(ask.session.id))
         return failed('Wait for the answer to finish');
-      const created = await api.createWorkspaces(ask.repoIds, {
+      return api.createWorkspaces(ask.repoIds, {
         text: ask.session.title,
         agent: ask.session.agent,
         model: ask.session.model,
@@ -822,16 +822,6 @@ export function createDemoConnection(): Connection {
         planMode: false,
         fast: ask.session.fast,
       });
-      if (!created.ok || created.value.length < 2) return created;
-      const groupId = newId('group');
-      const ids = new Set(created.value.map((workspace) => workspace.id));
-      setState({
-        ...state,
-        workspaces: state.workspaces.map((workspace) =>
-          ids.has(workspace.id) ? { ...workspace, groupId } : workspace,
-        ),
-      });
-      return ok(created.value.map((workspace) => ({ ...workspace, groupId })));
     },
     async createAskChat(repoIds) {
       const ask = {
@@ -990,6 +980,7 @@ export function createDemoConnection(): Connection {
       return ok();
     },
     answerCommands: async () => undefined,
+    teams: async () => [],
     async stopScript(workspaceId, kind) {
       const ref = `${workspaceId}:${kind}`;
       setState({
