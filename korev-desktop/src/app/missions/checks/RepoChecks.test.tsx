@@ -6,7 +6,12 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FoundChecks, Repo, RepoCheck } from '../../../shared/model';
+import type {
+  FoundChecks,
+  Repo,
+  RepoCheck,
+  TriedCheck,
+} from '../../../shared/model';
 import type { RepoSettingsView } from '../../../shared/repo-settings';
 import { RepoChecks } from './RepoChecks';
 
@@ -93,6 +98,90 @@ describe('the checks of a repository', () => {
 
     expect(saved()).toEqual([['web', { checks: [TESTS, FORMAT] }, 'app']]);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('tries a command, shows its output, and forgets it when the command changes', async () => {
+    const tried: TriedCheck = {
+      state: 'failed',
+      output: '1 failed, 38 passed',
+    };
+    window.korev.call = vi.fn(async (method: string) => {
+      if (method === 'tryCheck') return tried;
+      return { checks: [TESTS], sources: { checks: 'app' } };
+    });
+    render(<RepoChecks repo={REPO} />);
+    const name = 'Try tests on the main branch';
+    fireEvent.click(await screen.findByRole('button', { name }));
+    expect(await screen.findByText(/fails on the main branch/)).toBeTruthy();
+    expect(screen.getByText('1 failed, 38 passed')).toBeTruthy();
+    expect(window.korev.call).toHaveBeenCalledWith('tryCheck', ['web', TESTS]);
+
+    await type('Command', 'npm run unit');
+    expect(screen.queryByText('1 failed, 38 passed')).toBeNull();
+  });
+
+  function serveSlowTry(checks: RepoCheck[]) {
+    serve(checks);
+    const answer = vi.mocked(window.korev.call).getMockImplementation()!;
+    const finish = Promise.withResolvers<TriedCheck | null>();
+    const save = Promise.withResolvers<void>();
+    const calls: string[] = [];
+    vi.mocked(window.korev.call).mockImplementation(async (method, args) => {
+      calls.push(method);
+      if (method === 'tryCheck') return finish.promise;
+      if (method === 'saveRepoSettings') await save.promise;
+      return answer(method, args);
+    });
+    return { finish: finish.resolve, save: save.resolve, calls };
+  }
+
+  const button = (name: string) =>
+    screen.findByRole('button', { name }) as Promise<HTMLButtonElement>;
+
+  it('tries one check at a time, and keeps the result with its check', async () => {
+    const { finish, save } = serveSlowTry([TESTS, LINT, E2E]);
+    save();
+    render(<RepoChecks repo={REPO} />);
+    fireEvent.click(await button('Try lint on the main branch'));
+    expect((await button('Try e2e on the main branch')).disabled).toBe(true);
+
+    fireEvent.click(await button('Remove tests'));
+    finish({ state: 'failed', output: 'lint is wrong' });
+    const output = await screen.findByText('lint is wrong');
+    const row = output.closest('li')!;
+    expect(within(row).getByDisplayValue('npm run lint')).toBeTruthy();
+  });
+
+  it('stops a try when you leave the page', async () => {
+    const { calls } = serveSlowTry([TESTS]);
+    const { unmount } = render(<RepoChecks repo={REPO} />);
+    fireEvent.click(await button('Try tests on the main branch'));
+    await screen.findByRole('button', { name: 'Stop tests' });
+    expect(calls).not.toContain('stopTry');
+    unmount();
+    expect(calls).toContain('stopTry');
+  });
+
+  it('saves a changed command before it tries it', async () => {
+    const { calls, save } = serveSlowTry([TESTS]);
+    render(<RepoChecks repo={REPO} />);
+    await type('Command', 'npm run unit');
+    fireEvent.click(await button('Try tests on the main branch'));
+    await screen.findByRole('button', { name: 'Stop tests' });
+    expect(calls).not.toContain('tryCheck');
+    save();
+    await vi.waitFor(() => expect(calls).toContain('tryCheck'));
+  });
+
+  it('does not start a try that you stop while its command is saved', async () => {
+    const { calls, save } = serveSlowTry([TESTS]);
+    render(<RepoChecks repo={REPO} />);
+    await type('Command', 'npm run unit');
+    fireEvent.click(await button('Try tests on the main branch'));
+    fireEvent.click(await button('Stop tests'));
+    save();
+    await button('Try tests on the main branch');
+    expect(calls).not.toContain('tryCheck');
   });
 
   it('saves a check that you add by hand, and none that you cancel', async () => {

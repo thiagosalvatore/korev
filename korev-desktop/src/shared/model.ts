@@ -184,6 +184,11 @@ export interface RepoCheck {
   when: RepoCheckTime;
 }
 
+export interface TriedCheck {
+  state: 'passed' | 'failed' | 'not-finished';
+  output: string;
+}
+
 export interface FoundCheck extends RepoCheck {
   file: string;
   inCi: boolean;
@@ -233,6 +238,7 @@ export interface Repo {
   previewUrls?: PreviewUrl[];
   autoRunAfterSetup?: boolean;
   git?: RepoGitSettings;
+  baseWorktreePort?: number;
   folderId?: string | null;
 }
 

@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FAILS_WITHOUT_FIX, PASSES_WITHOUT_FIX } from '../shared/bug-fix';
-import type { Workspace } from '../shared/model';
+import type { Repo, RepoCheck, Workspace } from '../shared/model';
 import { defaultSettings } from '../shared/settings-registry';
+import { removeBaseWorktree } from './base-worktree';
 import { createCheckRuns } from './check-runs';
 import { runProcess } from './command-runner';
 import type { Context } from './context';
@@ -75,7 +76,10 @@ describe('a test without the fix', () => {
       name: 'acme',
       path: repoPath,
       scripts: { run: [] },
-    };
+      defaultBranch: 'main',
+    } as unknown as Repo;
+    const other = { ...repo, id: 'other' };
+    const repos = [repo, other];
     const ctx = {
       deps: {
         run: runProcess,
@@ -86,12 +90,15 @@ describe('a test without the fix', () => {
         now: () => new Date(0),
       },
       git: createGit(runProcess, process.env),
-      store: { state: { settings }, save: () => undefined },
+      store: {
+        state: { settings, workspaces: [workspace], repos },
+        save: () => undefined,
+      },
       emitState: () => undefined,
-      repo: () => repo,
+      repo: (id: string) => repos.find((one) => one.id === id),
       workspace: () => workspace,
     } as unknown as Context;
-    return { workspace, checks: createCheckRuns(ctx) };
+    return { workspace, checks: createCheckRuns(ctx), repo, other, ctx };
   }
 
   it('is confirmed when only the fix makes it pass, and leaves the agent alone', async () => {
@@ -149,6 +156,59 @@ describe('a test without the fix', () => {
     const run = 'test "$(ls tests | wc -l)" -eq 1';
     await checks.runWithoutFix(workspace, [{ ...TESTS, run }]);
     expect(workspace.checkRuns).toMatchObject([{ state: 'warned' }]);
+  });
+
+  it('tries a command on the main branch, not on the work of an agent', async () => {
+    const { workspace, checks, repo } = setup();
+    await write(workspace.path, 'price', '1200');
+    const check = { name: 'price', run: 'cat price; exit 1' } as RepoCheck;
+    expect(await checks.tryOut(repo, check)).toEqual({
+      state: 'failed',
+      output: '12',
+    });
+    const watch = checks.tryOut(repo, { ...check, run: 'sleep 60' });
+    checks.cancel(repo.id);
+    expect(await watch).toBeNull();
+  });
+
+  it('says why a try stopped when a mission needs the main branch', async () => {
+    const { workspace, checks, repo } = setup();
+    const waiting = { name: 'watch', run: 'sleep 60' } as RepoCheck;
+    const watch = checks.tryOut(repo, waiting);
+    await checks.runWithoutFix(workspace, [TESTS]);
+    await write(workspace.path, 'price', '1200');
+    await write(workspace.path, 'tests/yen.sh', 'grep -q 1200 price');
+    await checks.runWithoutFix(workspace, [TESTS]);
+    expect(workspace.checkRuns).toMatchObject([{ state: 'passed' }]);
+    expect(await watch).toMatchObject({
+      state: 'not-finished',
+      output: expect.stringContaining('the check of a mission'),
+    });
+  });
+
+  it('gives the main branch of each repository a port that stays', async () => {
+    const { checks, repo, other, ctx } = setup();
+    const port = { name: 'port', run: 'echo $KOREV_PORT' } as RepoCheck;
+    const [first, second] = await Promise.all([
+      checks.tryOut(repo, port),
+      checks.tryOut(other, port),
+    ]);
+    expect(first).toMatchObject({ state: 'passed' });
+    expect(second).toMatchObject({ state: 'passed' });
+    expect(first!.output).not.toBe(second!.output);
+    ctx.store.state.repos.reverse();
+    expect(await checks.tryOut(repo, port)).toEqual(first);
+  });
+
+  it('tries nothing in a repository that is being removed', async () => {
+    const { checks, repo, ctx } = setup();
+    const check = { name: 'price', run: 'cat price' } as RepoCheck;
+    await checks.tryOut(repo, check);
+    const removal = removeBaseWorktree(ctx, repo);
+    const late = checks.tryOut(repo, check);
+    await removal;
+    expect(await late).toMatchObject({ state: 'not-finished' });
+    expect(git(repoPath, 'worktree', 'list')).not.toContain('.base-repo');
   });
 
   it('does not run the hooks of the repository', async () => {

@@ -26,6 +26,9 @@ case "$message" in
     echo "$message" > .context/coordinator-woken
     [ -f .context/chain ] && korev worker start --task t2 > .context/t2-start 2>&1
     ;;
+  *"The user approved the plan"*)
+    korev worker start --task t1 > .context/t1-start 2>&1
+    ;;
   *'type=\"decision\"'*)
     echo "$message" > .context/coordinator-decided
     ;;
@@ -66,7 +69,7 @@ case "$message" in
       *) spec="korev-worker-task: write notes" ;;
     esac
     korev run create --objective "Write notes"
-    korev task create --title notes --spec "$spec"
+    korev task create --title notes --spec "$spec" --done-when "The note is written"
     korev task create --title publish --spec "publish the notes" --deps t1
     korev worker start --task t2 > .context/t2-start 2>&1
     korev worker start --task t1 > .context/t1-start 2>&1

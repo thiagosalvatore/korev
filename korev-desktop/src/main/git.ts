@@ -144,7 +144,7 @@ async function hasRemoteBranch(git: Git, repo: string, branch: string) {
   return (await git.tryRun(repo, ['rev-parse', '--verify', ref])) !== null;
 }
 
-async function isEmptyRepo(git: Git, repo: string): Promise<boolean> {
+export async function isEmptyRepo(git: Git, repo: string): Promise<boolean> {
   return (
     (await git.stdout(repo, ['rev-list', '-n', '1', '--all'])).trim() === ''
   );

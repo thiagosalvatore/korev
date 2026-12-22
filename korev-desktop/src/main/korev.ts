@@ -2177,6 +2177,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         await deleteWithCheckOutput(workspace.id);
       }
       await removeRepoFromAskChats(ctx.repo(repoId));
+      checkRuns.cancel(repoId);
       await removeBaseWorktree(ctx, ctx.repo(repoId));
       state.repos = state.repos.filter((repo) => repo.id !== repoId);
       forgetApprovals(ctx, repoId);
@@ -2423,6 +2424,15 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
       return workflow.sendFailedChecks(workspaceId);
     },
     findChecks: (repoId) => findChecks(ctx.repo(repoId).path),
+    tryCheck(repoId, check) {
+      askAgain(ctx, repoId);
+      const tried = checkRuns.tryOut(ctx.repo(repoId), check);
+      ctx.background(tried);
+      return tried;
+    },
+    async stopTry(repoId) {
+      checkRuns.cancel(repoId);
+    },
     async queueUnattended(task) {
       ctx.repo(task.repoId);
       unattendedQueue.add([task]);

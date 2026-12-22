@@ -10,14 +10,19 @@ import {
   addDetachedWorktree,
   checkoutDetached,
   CONTEXT_DIR,
+  isEmptyRepo,
   removeWorktree,
   slugify,
+  startPoint,
   type Git,
 } from './git';
+import { FIRST_PORT, PORTS_PER_WORKSPACE } from './workspace-setup';
 import { copyLocalFiles, repoConfig, scriptEnv } from './workspaces';
 
 const BASE_WORKTREE_DIR = '.base';
 const SETUP_RECORD = 'setup-done.json';
+const REPO_REMOVED = 'This repository was removed.';
+const NO_COMMITS = 'The main branch has no commits yet.';
 const STATUS_CODE_CHARS = 3;
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null'];
 
@@ -43,12 +48,14 @@ export function baseWorktreePath(workspacesRoot: string, repo: Repo): string {
 }
 
 const lastUse = new Map<string, Promise<unknown>>();
+const removed = new Set<string>();
 
-function inTurn<T>(
+async function inTurn<T>(
   worktree: string,
   signal: AbortSignal,
   use: () => Promise<T>,
 ): Promise<T> {
+  signal.throwIfAborted();
   const previous = lastUse.get(worktree) ?? Promise.resolve();
   const aborted = new Promise<void>((resolve) =>
     signal.addEventListener('abort', () => resolve(), { once: true }),
@@ -101,11 +108,21 @@ async function removeOldTests(git: Git, worktree: string, newest: string) {
       await rm(path.join(worktree, file), { force: true });
 }
 
+function basePort(ctx: Context, repo: Repo): number {
+  if (repo.baseWorktreePort) return repo.baseWorktreePort;
+  const used = ctx.store.state.repos.map(
+    ({ baseWorktreePort }) => baseWorktreePort ?? FIRST_PORT,
+  );
+  repo.baseWorktreePort = Math.min(FIRST_PORT, ...used) - PORTS_PER_WORKSPACE;
+  ctx.store.save();
+  return repo.baseWorktreePort;
+}
+
 function baseWorkspace(ctx: Context, repo: Repo, from: Workspace): Workspace {
   const { workspacesRoot } = ctx.store.state.settings;
   const worktree = baseWorktreePath(workspacesRoot, repo);
   const name = `${path.basename(path.dirname(worktree))}-base`;
-  return { ...from, name, path: worktree };
+  return { ...from, name, port: basePort(ctx, repo), path: worktree };
 }
 
 async function baseEnv(
@@ -175,6 +192,7 @@ export function withBaseWorktree<T>(
   const base = baseWorkspace(ctx, repo, workspace);
   return inTurn(base.path, signal, async () => {
     signal.throwIfAborted();
+    if (removed.has(base.path)) throw new Error(REPO_REMOVED);
     await checkOut(ctx.git, repo, base.path, commit);
     const env = await baseEnv(ctx, repo, base, signal);
     const run = async (command: string) => {
@@ -218,16 +236,33 @@ async function undoSetup(ctx: Context, repo: Repo, base: Workspace) {
   await runCheckCommand(ctx, base.path, archive, { env });
 }
 
-export async function removeBaseWorktree(ctx: Context, repo: Repo) {
-  const base = baseWorkspace(ctx, repo, {
-    id: `${repo.id}-base`,
-    repoId: repo.id,
-    baseBranch: repo.defaultBranch,
-    port: 0,
-  } as Workspace);
-  if (!existsSync(base.path)) return;
-  await undoSetup(ctx, repo, base).catch((error) =>
-    console.warn(`[checks] ${repo.name}: ${error}`),
+function withoutMission(repo: Repo): Workspace {
+  return { repoId: repo.id, baseBranch: repo.defaultBranch } as Workspace;
+}
+
+export async function tryOnMainBranch(
+  ctx: Context,
+  repo: Repo,
+  command: string,
+  signal: AbortSignal,
+): Promise<CommandOutcome> {
+  if (await isEmptyRepo(ctx.git, repo.path)) throw new Error(NO_COMMITS);
+  const from = await startPoint(ctx.git, repo.path, repo.defaultBranch);
+  const commit = (await ctx.git.run(repo.path, ['rev-parse', from])).trim();
+  return withBaseWorktree(ctx, withoutMission(repo), commit, signal, (base) =>
+    base.run(command),
   );
-  await removeWorktree(ctx.git, repo.path, base.path);
+}
+
+export async function removeBaseWorktree(ctx: Context, repo: Repo) {
+  const base = baseWorkspace(ctx, repo, withoutMission(repo));
+  await inTurn(base.path, new AbortController().signal, async () => {
+    if (existsSync(base.path)) {
+      await undoSetup(ctx, repo, base).catch((error) =>
+        console.warn(`[checks] ${repo.name}: ${error}`),
+      );
+      await removeWorktree(ctx.git, repo.path, base.path);
+    }
+    removed.add(base.path);
+  });
 }

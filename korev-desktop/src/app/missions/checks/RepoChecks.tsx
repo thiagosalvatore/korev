@@ -1,9 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   Badge,
   Button,
+  cn,
   IconButton,
   Input,
+  LoadingRing,
   Select,
 } from '../../../design-system';
 import {
@@ -11,6 +13,7 @@ import {
   type Repo,
   type RepoCheck,
   type RepoCheckTime,
+  type TriedCheck,
 } from '../../../shared/model';
 import {
   FILE_LAYERS,
@@ -20,8 +23,9 @@ import {
 import { api } from '../../bridge';
 import { useRepoSettingsView } from '../../settings/useRepoSettingsView';
 import { reportFailure, toast } from '../../ui/toast';
-import { CHECK_TIME_LABELS, counted, settled } from './check-times';
+import { CHECK_TIME_LABELS, counted, errorText, settled } from './check-times';
 import { FindChecks } from './FindChecks';
+import { OutputBox } from './OutputBox';
 
 export interface RepoChecksProps {
   repo: Repo;
@@ -35,7 +39,7 @@ const TIME_OPTIONS = REPO_CHECK_TIMES.map((value) => ({
 }));
 const ACTIONS = 'flex flex-wrap items-center gap-1.5 p-3';
 const ROW =
-  'grid grid-cols-[minmax(80px,140px)_minmax(0,1fr)_150px_28px] items-center gap-3 border-b border-border-1 px-3 py-2.5';
+  'grid grid-cols-[minmax(80px,140px)_minmax(0,1fr)_150px_60px] items-center gap-3 px-3 py-2.5';
 
 function isReadOnly(view: RepoSettingsView): boolean {
   const layer = view.sources.checks;
@@ -57,7 +61,11 @@ function CheckField({
   onSave: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [shownValue, setShownValue] = useState(value);
+  if (value !== shownValue) {
+    setShownValue(value);
+    setDraft(value);
+  }
   const save = () => {
     const text = draft.trim();
     if (!text) return setDraft(value);
@@ -80,47 +88,102 @@ function CheckField({
 }
 
 function CheckRow({
+  repo,
   check,
   readOnly,
+  trying,
+  tried,
+  onTry,
+  onStop,
   onChange,
   onRemove,
 }: {
+  repo: Repo;
   check: RepoCheck;
   readOnly: boolean;
+  trying: string | null;
+  tried: TriedCheck | undefined;
+  onTry: () => void;
+  onStop: () => void;
   onChange: (check: RepoCheck) => void;
   onRemove: () => void;
 }) {
+  const isTrying = trying === check.run;
   return (
-    <li className={ROW}>
-      <CheckField
-        label="Name"
-        value={check.name}
-        readOnly={readOnly}
-        onSave={(name) => onChange({ ...check, name })}
-      />
-      <CheckField
-        label="Command"
-        mono
-        value={check.run}
-        readOnly={readOnly}
-        onSave={(run) => onChange({ ...check, run })}
-      />
-      <Select
-        ariaLabel="When"
-        options={TIME_OPTIONS}
-        value={check.when}
-        disabled={readOnly}
-        onChange={(when) => onChange({ ...check, when: when as RepoCheckTime })}
-      />
-      {readOnly ? null : (
-        <IconButton
-          icon="x"
-          size="sm"
-          label={`Remove ${check.name}`}
-          onClick={onRemove}
+    <li className="border-b border-border-1">
+      <div className={ROW}>
+        <CheckField
+          label="Name"
+          value={check.name}
+          readOnly={readOnly}
+          onSave={(name) => onChange({ ...check, name })}
         />
-      )}
+        <CheckField
+          label="Command"
+          mono
+          value={check.run}
+          readOnly={readOnly}
+          onSave={(run) => onChange({ ...check, run })}
+        />
+        <Select
+          ariaLabel="When"
+          options={TIME_OPTIONS}
+          value={check.when}
+          disabled={readOnly}
+          onChange={(when) =>
+            onChange({ ...check, when: when as RepoCheckTime })
+          }
+        />
+        <span className="flex items-center justify-end">
+          {isTrying ? (
+            <>
+              <LoadingRing size={14} className="mx-1.5 text-accent-text" />
+              <IconButton
+                icon="circle-stop"
+                size="sm"
+                label={`Stop ${check.name}`}
+                onClick={onStop}
+              />
+            </>
+          ) : (
+            <IconButton
+              icon="play"
+              size="sm"
+              label={`Try ${check.name} on the main branch`}
+              disabled={trying !== null}
+              onClick={onTry}
+            />
+          )}
+          {readOnly || isTrying ? null : (
+            <IconButton
+              icon="x"
+              size="sm"
+              label={`Remove ${check.name}`}
+              onClick={onRemove}
+            />
+          )}
+        </span>
+      </div>
+      {tried ? <TryResult name={check.name} tried={tried} /> : null}
     </li>
+  );
+}
+
+const TRY_RESULTS: Record<TriedCheck['state'], [string, string]> = {
+  passed: ['This command passes on the main branch.', 'text-success-text'],
+  failed: ['This command fails on the main branch.', 'text-danger-text'],
+  'not-finished': ['Korev could not finish this command.', 'text-warning-text'],
+};
+
+function TryResult({ name, tried }: { name: string; tried: TriedCheck }) {
+  const [text, color] = TRY_RESULTS[tried.state];
+  return (
+    <div className="px-3 pb-3" role="status">
+      <p className={cn('m-0 text-xs', color)}>{text}</p>
+      {tried.state === 'passed' || !tried.output ? null : (
+        <OutputBox name={name} output={tried.output} />
+      )}
+    </div>
   );
 }
 
@@ -255,6 +318,38 @@ function AddChecks({
   );
 }
 
+function useTries(repo: Repo, checks: RepoCheck[]) {
+  const [trying, setTrying] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, TriedCheck | null>>({});
+  const isStopped = useRef(false);
+  const stop = useCallback(() => {
+    isStopped.current = true;
+    void api.stopTry(repo.id);
+  }, [repo.id]);
+  const isShown = checks.some(({ run }) => run === trying);
+  useEffect(() => {
+    if (isShown) return stop;
+  }, [isShown, stop]);
+
+  const tryCheck = async (check: RepoCheck, saved: Promise<unknown>) => {
+    const { run } = check;
+    isStopped.current = false;
+    setTrying(run);
+    setResults((before) => ({ ...before, [run]: null }));
+    await saved;
+    if (isStopped.current) return setTrying(null);
+    const result = await api.tryCheck(repo.id, check).catch(
+      (error): TriedCheck => ({
+        state: 'not-finished',
+        output: errorText(error),
+      }),
+    );
+    setTrying(null);
+    setResults((before) => ({ ...before, [run]: result }));
+  };
+  return { trying, results, tryCheck, stop };
+}
+
 function ChecksTable({
   repo,
   view,
@@ -272,13 +367,17 @@ function ChecksTable({
   }
   const readOnly = isReadOnly(view);
   const layer = view.sources.checks;
+  const { trying, results, tryCheck, stop } = useTries(repo, checks);
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
 
   const save = async (next: RepoCheck[]) => {
     setChecks(next);
     const target = layer === SHARED_LAYER ? 'file' : 'app';
-    const result = await settled(
+    const saving = settled(
       api.saveRepoSettings(repo.id, { checks: next }, target),
     );
+    lastSave.current = saving;
+    const result = await saving;
     reload();
     return reportFailure(result);
   };
@@ -290,8 +389,13 @@ function ChecksTable({
           {checks.map((check, index) => (
             <CheckRow
               key={index}
+              repo={repo}
               check={check}
               readOnly={readOnly}
+              trying={trying}
+              tried={results[check.run] ?? undefined}
+              onTry={() => void tryCheck(check, lastSave.current)}
+              onStop={stop}
               onChange={(changed) => void save(checks.with(index, changed))}
               onRemove={() => void save(checks.toSpliced(index, 1))}
             />

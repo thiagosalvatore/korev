@@ -12,6 +12,8 @@ import {
   waitForAgentsToFinish,
 } from './helpers';
 
+test.setTimeout(120_000);
+
 const SIZES = [
   [960, 600],
   [1440, 900],
@@ -96,6 +98,11 @@ test('finds the checks of a repository, small and large, light and dark', async 
       { name: 'e2e', run: 'npm run e2e', when: 'before-pr' },
     ]);
 
+    const tryTest = { name: 'Try test on the main branch' };
+    await checks.getByRole('button', tryTest).click();
+    await expect(
+      checks.getByText('This command fails on the main branch.'),
+    ).toBeVisible();
     await inEachLook(window, async (look) => {
       await expect(checks.getByLabel('Command')).toHaveCount(3);
       await snap(window, `60-checks-repo-${look}`);
@@ -150,6 +157,50 @@ test('warns about a test that passes without the fix, and asks for a better one'
     await expect(tab.getByText('confirmed')).toBeVisible();
     await waitForAgentsToFinish(window);
     await snap(window, '62-checks-better-test');
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('completes a task only after its agent fixed the check that failed', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    const [{ id }] = (await appState(window)).repos;
+    const run = 'grep fixed agent-note.txt || { cat agent-note.txt; exit 1; }';
+    const checks = [{ name: 'note', run, when: 'each-task' }];
+    await callKorev(window, 'saveRepoSettings', [id, { checks }, 'app']);
+
+    const message = window.getByRole('textbox', { name: 'Message' });
+    await message.fill('orchestrate-checked');
+    await message.press('Enter');
+    await window.getByRole('checkbox', { name: 'Include publish' }).uncheck();
+    await waitForAgentsToFinish(window);
+    await window.getByRole('button', { name: 'Start 1 agent' }).click();
+
+    const tasks = window.getByRole('list', { name: 'Tasks' });
+    await tasks.getByRole('button', { name: /notes/ }).click();
+    await window.getByRole('tab', { name: 'Checks' }).click();
+    const done = window.getByRole('region', { name: '3. Done when' });
+    await expect(done.getByText(/the task is completed/)).toBeVisible();
+    const ran = window.getByRole('region', { name: '1. Checks' });
+    await expect(ran.getByText('passed')).toBeVisible();
+    await waitForAgentsToFinish(window);
+    await inEachLook(window, async (look) => {
+      const work = window.getByRole('button', { name: 'Work', exact: true });
+      if (await work.isVisible()) await work.click();
+      await expect(done.getByText('The note is written')).toBeVisible();
+      await snap(window, `65-checks-done-when-${look}`);
+    });
+
+    await window.getByRole('tab', { name: 'Agent chat' }).click();
+    await expect(
+      window.getByText(/Korev ran the repository check/).first(),
+    ).toBeVisible();
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });

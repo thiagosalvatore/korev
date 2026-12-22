@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   Button,
   cn,
@@ -15,6 +15,7 @@ import { modelLabel } from '../../../shared/format';
 import { missionTeam, type Mission } from '../../../shared/missions';
 import {
   MAX_REVIEW_ROUNDS,
+  taskIsRunning,
   type AppState,
   type CheckRun,
   type CheckRunState,
@@ -35,6 +36,7 @@ import { api } from '../../bridge';
 import { useRepoSettingsView } from '../../settings/useRepoSettingsView';
 import { reportFailure } from '../../ui/toast';
 import { settled } from './check-times';
+import { OutputBox } from './OutputBox';
 
 export interface MissionChecksProps {
   state: AppState;
@@ -51,6 +53,8 @@ const MARKS: Record<Exclude<Mark, 'running'>, [IconName, string]> = {
   cancelled: ['circle-stop', 'text-fg-3'],
   waiting: ['circle-dot', 'text-fg-3'],
 };
+
+const TASK_COMPLETED = 'the task is completed, but Korev does not check this';
 
 const RUN_DETAILS: Record<CheckRunState, string> = {
   running: 'running',
@@ -140,7 +144,6 @@ function CheckOutput({
   run: CheckRun;
 }) {
   const [output, setOutput] = useState<string | null>(null);
-  const box = useRef<HTMLPreElement>(null);
   useEffect(() => {
     let closed = false;
     void api.checkOutput(workspaceId, run.id).then((text) => {
@@ -150,20 +153,7 @@ function CheckOutput({
       closed = true;
     };
   }, [workspaceId, run.id]);
-  useEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [output]);
-  if (!output) return null;
-  return (
-    <pre
-      ref={box}
-      tabIndex={0}
-      aria-label={`Output of ${run.name}`}
-      className="my-2 max-h-64 overflow-auto rounded-md border border-border-1 bg-inset p-3 font-mono text-xs whitespace-pre-wrap text-fg-1"
-    >
-      {output}
-    </pre>
-  );
+  return output ? <OutputBox name={run.name} output={output} /> : null;
 }
 
 function couldNotTell({ name, state }: CheckRun): boolean {
@@ -392,6 +382,34 @@ function ReviewSection({
   );
 }
 
+function DoneWhenSection({
+  state,
+  workspace,
+}: {
+  state: AppState;
+  workspace: Workspace;
+}) {
+  const tasks = state.runs
+    .flatMap((run) => run.tasks)
+    .filter(({ workspaceId }) => workspaceId === workspace.id);
+  const task = tasks.findLast(taskIsRunning) ?? tasks.at(-1);
+  if (!task?.doneWhen?.length) return null;
+  const isDone = task.status === 'completed';
+  return (
+    <Section title="3. Done when" note="from the plan">
+      {task.doneWhen.map((item) => (
+        <Row
+          key={item}
+          mark={isDone ? 'passed' : 'waiting'}
+          detail={isDone ? TASK_COMPLETED : undefined}
+        >
+          {item}
+        </Row>
+      ))}
+    </Section>
+  );
+}
+
 function WorkspaceChecks({
   state,
   workspace,
@@ -419,6 +437,7 @@ function WorkspaceChecks({
       {steps?.review ? (
         <ReviewSection state={state} workspace={workspace} />
       ) : null}
+      <DoneWhenSection state={state} workspace={workspace} />
     </div>
   );
 }
