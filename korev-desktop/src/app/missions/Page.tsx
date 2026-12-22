@@ -41,7 +41,11 @@ export function Page({
         ) : null}
         {beside}
         <span className="flex-1" />
-        {actions}
+        {actions ? (
+          <div className={cn('flex flex-none items-center gap-2', NO_DRAG)}>
+            {actions}
+          </div>
+        ) : null}
       </header>
       {children}
     </>
