@@ -274,7 +274,7 @@ export const SETTING_DEFINITIONS = {
     row: {
       label: 'Delete branch on archive',
       description:
-        'Remove the local branch when a workspace is archived. A repository can override this in .korev/settings.toml.',
+        'Remove the local branch when a workspace is archived and its work is merged. A repository can override this in .korev/settings.toml.',
       control: 'switch',
     },
   },

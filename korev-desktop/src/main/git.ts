@@ -575,6 +575,16 @@ export async function deleteBranch(git: Git, repo: string, branch: string) {
   await git.tryRun(repo, ['branch', '-D', branch]);
 }
 
+export async function branchIsIn(
+  git: Git,
+  repo: string,
+  branch: string,
+  commit: string,
+): Promise<boolean> {
+  const args = ['merge-base', '--is-ancestor', `refs/heads/${branch}`, commit];
+  return (await git.tryRun(repo, args)) !== null;
+}
+
 export async function hasUpstream(git: Git, worktree: string) {
   return (
     (await git.tryRun(worktree, [
