@@ -1237,6 +1237,20 @@ export function supportsClaudeShip(agents: AgentAvailability[]): boolean {
   );
 }
 
+export interface CommandToApprove {
+  id: string;
+  name: string;
+  value: string;
+  changed: boolean;
+}
+
+export interface CommandApproval {
+  id: string;
+  repoId: string;
+  commands: CommandToApprove[];
+  workspaceIds: string[];
+}
+
 export interface AppState {
   repos: Repo[];
   folders: RepoFolder[];
@@ -1251,6 +1265,7 @@ export interface AppState {
   runtime: Record<string, WorkspaceRuntime>;
   runningSessions: string[];
   waitingSessions: string[];
+  commandApprovals?: CommandApproval[];
   runningTerminals: string[];
   planLimits: PlanLimits;
   spotlights: Record<string, string>;

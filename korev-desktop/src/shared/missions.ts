@@ -37,6 +37,7 @@ export type MissionTaskStatus =
   | 'stopped';
 
 export type MissionNeedKind =
+  | 'approval'
   | 'decision'
   | 'answer'
   | 'failed'
@@ -94,6 +95,7 @@ export type MissionState = Pick<
   | 'settings'
   | 'runningSessions'
   | 'waitingSessions'
+  | 'commandApprovals'
 >;
 
 interface WorkspaceGroup {
@@ -102,6 +104,7 @@ interface WorkspaceGroup {
 }
 
 const NEED_ORDER: MissionNeedKind[] = [
+  'approval',
   'decision',
   'answer',
   'failed',
@@ -158,6 +161,14 @@ function isWorking(state: MissionState, workspace: Workspace): boolean {
   return Boolean(workspace.workflow && workspace.workflow.stage !== 'idle');
 }
 
+function waitsForApproval(state: MissionState, workspaceId: string): boolean {
+  return Boolean(
+    state.commandApprovals?.some(({ workspaceIds }) =>
+      workspaceIds.includes(workspaceId),
+    ),
+  );
+}
+
 function workspaceNeed(
   state: MissionState,
   workspace: Workspace,
@@ -168,6 +179,8 @@ function workspaceNeed(
     workspaceId: workspace.id,
     text,
   });
+  if (waitsForApproval(state, workspace.id))
+    return need('approval', 'Commands to allow');
   if (runtime?.status === 'waiting')
     return {
       ...need('answer', 'Waits for your answer'),

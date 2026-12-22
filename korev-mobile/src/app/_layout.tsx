@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { CommandApprovals } from '../CommandApprovals';
 import { KorevProvider, useKorev } from '../korev';
 import { ConnectionAnnouncer, withOfflineStrip } from '../Offline';
 import { HeaderTextButton } from '../TabStack';
@@ -113,6 +114,7 @@ function Screens() {
         </Stack.Protected>
       </Stack>
       {connection ? <ConnectionAnnouncer /> : null}
+      {connection ? <CommandApprovals /> : null}
     </View>
   );
 }
