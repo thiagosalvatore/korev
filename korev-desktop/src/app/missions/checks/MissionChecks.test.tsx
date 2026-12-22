@@ -1,5 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ASK_FOR_BETTER_TEST,
+  FAILS_WITHOUT_FIX,
+  PASSES_WITHOUT_FIX,
+} from '../../../shared/bug-fix';
 import type { Mission } from '../../../shared/missions';
 import type {
   AppState,
@@ -122,6 +127,23 @@ describe('the checks of a mission', () => {
         'gpt-5.5 read the change and found nothing that must be fixed.',
       ),
     ).toBeTruthy();
+  });
+
+  it('only warns about a test that passes without the fix, and asks for a better one', async () => {
+    show([run(PASSES_WITHOUT_FIX, 'npm test', 'warned')], undefined);
+    expect(await screen.findByText(/you can still merge/)).toBeTruthy();
+    expect(screen.queryByText('Send back to the agent')).toBeNull();
+    fireEvent.click(screen.getByText('Ask for a better test'));
+    expect(window.korev.call).toHaveBeenCalledWith('send', [
+      'builder',
+      expect.objectContaining({ text: ASK_FOR_BETTER_TEST, agent: 'claude' }),
+    ]);
+  });
+
+  it('says why it could not tell if the test finds the bug', async () => {
+    show([run(FAILS_WITHOUT_FIX, 'npm test', 'cancelled')], undefined);
+    expect(await screen.findByText('1 failed, 38 passed')).toBeTruthy();
+    expect(row(FAILS_WITHOUT_FIX)).toBe(`${FAILS_WITHOUT_FIX}could not tell`);
   });
 
   it('says so when the team does not run the checks', async () => {

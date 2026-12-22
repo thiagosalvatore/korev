@@ -1,9 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { KorevBridge } from '../src/shared/api';
-import { appState, createRepo, launch, openNewUi, snap } from './helpers';
+import {
+  appState,
+  createRepo,
+  git,
+  launch,
+  openNewUi,
+  snap,
+  waitForAgentsToFinish,
+} from './helpers';
 
 const SIZES = [
   [960, 600],
@@ -25,6 +32,31 @@ const WORKFLOW = `jobs:
       - run: npm run typecheck
       - run: npm test && npm run e2e
 `;
+
+function callKorev(window: Page, method: string, args: unknown[]) {
+  return window.evaluate(
+    ([name, values]) =>
+      (
+        globalThis as unknown as {
+          korev: { call(method: string, args: unknown[]): Promise<unknown> };
+        }
+      ).korev.call(name, values),
+    [method, args] as const,
+  );
+}
+
+async function inEachLook(window: Page, look: (name: string) => Promise<void>) {
+  for (const theme of ['dark', 'light']) {
+    await callKorev(window, 'updateSettings', [{ theme }]);
+    await expect(window.locator('html')).toHaveAttribute('data-theme', theme);
+    for (const [width, height] of SIZES) {
+      await window.setViewportSize({ width, height });
+      await look(`${theme}-${width}`);
+      const fits = () => document.documentElement.scrollWidth <= innerWidth;
+      expect(await window.evaluate(fits)).toBe(true);
+    }
+  }
+}
 
 test('finds the checks of a repository, small and large, light and dark', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
@@ -64,32 +96,60 @@ test('finds the checks of a repository, small and large, light and dark', async 
       { name: 'e2e', run: 'npm run e2e', when: 'before-pr' },
     ]);
 
-    for (const theme of ['dark', 'light'] as const) {
-      await window.evaluate(
-        (picked) =>
-          (globalThis as unknown as { korev: KorevBridge }).korev.call(
-            'updateSettings',
-            [{ theme: picked }],
-          ),
-        theme,
-      );
-      await expect(window.locator('html')).toHaveAttribute('data-theme', theme);
-      for (const [width, height] of SIZES) {
-        await window.setViewportSize({ width, height });
-        await expect(checks.getByLabel('Command')).toHaveCount(3);
-        await snap(window, `60-checks-repo-${theme}-${width}`);
-        await checks.getByRole('button', { name: 'Find checks' }).click();
-        const add = dialog.getByRole('button', { name: 'Nothing picked' });
-        await expect(add).toBeInViewport();
-        await snap(window, `60-checks-find-${theme}-${width}`);
-        await dialog.getByRole('button', { name: 'Cancel' }).click();
-        expect(
-          await window.evaluate(
-            () => document.documentElement.scrollWidth <= innerWidth,
-          ),
-        ).toBe(true);
-      }
-    }
+    await inEachLook(window, async (look) => {
+      await expect(checks.getByLabel('Command')).toHaveCount(3);
+      await snap(window, `60-checks-repo-${look}`);
+      await checks.getByRole('button', { name: 'Find checks' }).click();
+      const add = dialog.getByRole('button', { name: 'Nothing picked' });
+      await expect(add).toBeInViewport();
+      await snap(window, `60-checks-find-${look}`);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+    });
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('warns about a test that passes without the fix, and asks for a better one', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  await mkdir(path.join(repo, 'tests'));
+  await writeFile(path.join(repo, 'tests/readme.sh'), 'test -f README.md\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'test');
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    const [{ id }] = (await appState(window)).repos;
+    const run = 'for t in tests/*.sh; do sh "$t" || exit 1; done';
+    const checks = [{ name: 'tests', run, when: 'each-task' }];
+    await callKorev(window, 'saveRepoSettings', [id, { checks }, 'app']);
+
+    const message = window.getByRole('textbox', { name: 'Message' });
+    await message.fill('Fix the yen amounts, weak-test');
+    await message.press('Enter');
+    await window
+      .getByRole('tablist', { name: 'Work' })
+      .getByRole('tab', { name: 'Checks' })
+      .click();
+    const tab = window.getByRole('region', { name: '1. Checks' });
+    await expect(
+      tab.getByText('The new test also passes without the fix'),
+    ).toBeVisible();
+    await waitForAgentsToFinish(window);
+    await inEachLook(window, async (look) => {
+      const work = window.getByRole('button', { name: 'Work', exact: true });
+      if (await work.isVisible()) await work.click();
+      await expect(tab.getByText(/you can still merge/)).toBeVisible();
+      await snap(window, `62-checks-weak-test-${look}`);
+    });
+
+    await tab.getByRole('button', { name: 'Ask for a better test' }).click();
+    await expect(tab.getByText('confirmed')).toBeVisible();
+    await waitForAgentsToFinish(window);
+    await snap(window, '62-checks-better-test');
   } finally {
     await app.close();
     await rm(home, { recursive: true, force: true });

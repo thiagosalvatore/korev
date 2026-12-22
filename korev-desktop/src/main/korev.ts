@@ -58,12 +58,14 @@ import {
   type MovedOrder,
   folderTakes,
 } from '../shared/workspaces';
+import { describesBug } from '../shared/bug-fix';
 import { findMission, isQuestion, missions } from '../shared/missions';
 import { startAgentServer, USER_CLI_SESSION } from './agent-server';
 import { claudeModels, detectAgents, reconcileDefaultModels } from './agents';
 import type { Dictation } from './dictation';
 import type { RemoteAccess } from './remote-access';
 import { askScratchPath, askWorktreePath } from './ask-worktrees';
+import { removeBaseWorktree } from './base-worktree';
 import { AUTOMATION_TICK_MS, createAutomations } from './automations';
 import { missionTeam } from '../shared/missions';
 import {
@@ -1588,6 +1590,17 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
     };
   }
 
+  async function fixesBug(workspace: Workspace): Promise<boolean> {
+    const task = store.state.runs
+      .flatMap((run) => run.tasks)
+      .findLast((entry) => entry.workspaceId === workspace.id);
+    if (task) return describesBug(task.title);
+    const [firstChat] = workspace.sessions;
+    const items = firstChat ? await chats.transcript(firstChat.id) : [];
+    const request = items.find((item) => item.kind === 'user');
+    return describesBug(request?.text ?? '');
+  }
+
   const checkRuns = createCheckRuns(ctx);
   const workflow = createWorkflow(ctx, {
     config: (workspace) => workspaceConfig(ctx, workspace),
@@ -1613,6 +1626,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         (files) => files.length > 0,
         () => true,
       ),
+    fixesBug,
     whyOtherCode: (workspace, pr) => whyOtherCode(git, workspace.path, pr),
     taskChecked: (workspace, problem) =>
       orchestration.taskChecked(workspace.id, problem),
@@ -2136,6 +2150,7 @@ export async function createKorev(deps: KorevDeps): Promise<Korev> {
         await deleteWithCheckOutput(workspace.id);
       }
       await removeRepoFromAskChats(ctx.repo(repoId));
+      await removeBaseWorktree(ctx, ctx.repo(repoId));
       state.repos = state.repos.filter((repo) => repo.id !== repoId);
       forgetApprovals(ctx, repoId);
       state.workspaceFolders = state.workspaceFolders.filter(

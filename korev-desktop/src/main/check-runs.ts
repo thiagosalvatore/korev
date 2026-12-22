@@ -1,14 +1,22 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import type { CheckRun, CheckRunState, Workspace } from '../shared/model';
 import type { TeamCheck } from '../shared/teams';
+import {
+  FAILS_WITHOUT_FIX,
+  PASSES_WITHOUT_FIX,
+  testChecks,
+} from '../shared/bug-fix';
+import { runCheckCommand } from './check-command';
 import { requireApproved } from './command-approval';
 import { errorMessage, type Context } from './context';
-import { DEFAULT_SHELL } from './login-path';
+import {
+  newTestsOfFix,
+  testWithoutFix,
+  type TestWithoutFix,
+} from './without-fix';
 import { scriptEnv } from './workspaces';
 
-const CHECK_TIMEOUT_MS = 20 * 60_000;
 const SAVED_OUTPUT_CHARS = 200_000;
 const OUTPUT_DIR = 'check-output';
 
@@ -25,15 +33,11 @@ export type ChecksResult =
 
 export interface CheckRuns {
   run(workspace: Workspace, checks: TeamCheck[]): Promise<ChecksResult>;
+  runWithoutFix(workspace: Workspace, checks: TeamCheck[]): Promise<void>;
   cancel(workspaceId: string): void;
   cancelAll(): void;
   output(workspaceId: string, runId: string): Promise<string | null>;
   forget(workspaceId: string): Promise<void>;
-}
-
-interface CommandOutcome {
-  passed: boolean;
-  output: string;
 }
 
 export function createCheckRuns(ctx: Context): CheckRuns {
@@ -65,35 +69,6 @@ export function createCheckRuns(ctx: Context): CheckRuns {
       if (!approved.ok) return approved.message;
     }
     return null;
-  }
-
-  async function runCommand(
-    workspace: Workspace,
-    command: string,
-    env: NodeJS.ProcessEnv,
-    signal: AbortSignal,
-  ): Promise<CommandOutcome> {
-    try {
-      const result = await ctx.deps.run(
-        ctx.deps.shell || DEFAULT_SHELL,
-        ['-lc', command],
-        {
-          cwd: workspace.path,
-          env,
-          timeoutMs: CHECK_TIMEOUT_MS,
-          signal,
-          ownProcessGroup: true,
-        },
-      );
-      return {
-        passed: result.exitCode === 0,
-        output: stripVTControlCharacters(
-          `${result.stdout}\n${result.stderr}`,
-        ).trim(),
-      };
-    } catch (error) {
-      return { passed: false, output: errorMessage(error) };
-    }
   }
 
   async function headCommit(workspace: Workspace): Promise<string | null> {
@@ -165,11 +140,11 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     for (const check of checks) {
       if (signal.aborted) return { kind: 'cancelled' };
       const started = startRun(workspace, check, commit);
-      const { passed, output } = await runCommand(
-        workspace,
+      const { passed, output } = await runCheckCommand(
+        ctx,
+        workspace.path,
         check.run,
-        env,
-        signal,
+        { env, signal },
       );
       if (signal.aborted) {
         endRun(started, 'cancelled');
@@ -182,22 +157,93 @@ export function createCheckRuns(ctx: Context): CheckRuns {
     return failures.length ? { kind: 'failed', failures } : { kind: 'passed' };
   }
 
+  async function saveTestWithoutFix(
+    workspace: Workspace,
+    run: CheckRun,
+    result: TestWithoutFix,
+  ) {
+    switch (result.kind) {
+      case 'fails':
+        return endRun(run, 'passed');
+      case 'passes':
+        run.name = PASSES_WITHOUT_FIX;
+        return endRun(run, 'warned');
+      case 'unknown':
+        await saveOutput(workspace.id, run.id, result.reason).catch(
+          () => undefined,
+        );
+        return endRun(run, 'cancelled');
+    }
+  }
+
+  async function runWithoutFix(
+    workspace: Workspace,
+    checks: TeamCheck[],
+    signal: AbortSignal,
+  ) {
+    const tests = await newTestsOfFix(ctx, workspace);
+    if (!tests.length || signal.aborted) return;
+    const commands = checks.map((check) => check.run);
+    const started = startRun(
+      workspace,
+      {
+        name: FAILS_WITHOUT_FIX,
+        run: commands.join(' && '),
+        when: 'each-task',
+      },
+      await headCommit(workspace),
+    );
+    const result = await testWithoutFix(
+      ctx,
+      workspace,
+      tests,
+      commands,
+      signal,
+    ).catch(
+      (error): TestWithoutFix => ({
+        kind: 'unknown',
+        reason: errorMessage(error),
+      }),
+    );
+    if (signal.aborted) return endRun(started, 'cancelled');
+    await saveTestWithoutFix(workspace, started, result);
+  }
+
+  async function alone<T>(
+    workspaceId: string,
+    task: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    active.get(workspaceId)?.abort();
+    const controller = new AbortController();
+    active.set(workspaceId, controller);
+    try {
+      return await task(controller.signal);
+    } finally {
+      if (active.get(workspaceId) === controller) active.delete(workspaceId);
+    }
+  }
+
   return {
     async run(workspace, checks) {
       if (!checks.length) return { kind: 'passed' };
-      active.get(workspace.id)?.abort();
-      const controller = new AbortController();
-      active.set(workspace.id, controller);
-      try {
-        const result = await runAll(workspace, checks, controller.signal);
-        return controller.signal.aborted ? { kind: 'cancelled' } : result;
-      } catch (error) {
-        if (controller.signal.aborted) return { kind: 'cancelled' };
-        return { kind: 'blocked', message: errorMessage(error) };
-      } finally {
-        if (active.get(workspace.id) === controller)
-          active.delete(workspace.id);
-      }
+      return alone(workspace.id, async (signal) => {
+        const result = await runAll(workspace, checks, signal).catch(
+          (error): ChecksResult => ({
+            kind: 'blocked',
+            message: errorMessage(error),
+          }),
+        );
+        return signal.aborted ? { kind: 'cancelled' } : result;
+      });
+    },
+    async runWithoutFix(workspace, checks) {
+      const commands = testChecks(checks);
+      if (!commands.length) return;
+      await alone(workspace.id, (signal) =>
+        runWithoutFix(workspace, commands, signal),
+      ).catch((error) =>
+        console.warn(`[checks] ${workspace.id}: ${errorMessage(error)}`),
+      );
     },
     cancel(workspaceId) {
       active.get(workspaceId)?.abort();

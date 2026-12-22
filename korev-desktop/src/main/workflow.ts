@@ -102,7 +102,8 @@ export interface WorkflowHost {
     body: string,
     attention: Attention,
   ): void;
-  checks: Pick<CheckRuns, 'run' | 'cancel' | 'output'>;
+  checks: Pick<CheckRuns, 'run' | 'runWithoutFix' | 'cancel' | 'output'>;
+  fixesBug(workspace: Workspace): Promise<boolean>;
   hasChanges(workspace: Workspace): Promise<boolean>;
   whyOtherCode(workspace: Workspace, pr: PrHead): Promise<string | null>;
   taskChecked(workspace: Workspace, problem: string | null): Promise<void>;
@@ -524,8 +525,16 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     log(workspace, from, 'checks started');
     save();
     const result = await host.checks.run(workspace, steps.checks);
+    const needsProof =
+      result.kind === 'passed' && (await isTeamBugFix(workspace));
+    if (!unchanged(workspace, 'checking', round)) return;
+    if (needsProof) await host.checks.runWithoutFix(workspace, steps.checks);
     if (!unchanged(workspace, 'checking', round)) return;
     return checksEnded(workspace, config, steps, result);
+  }
+
+  async function isTeamBugFix(workspace: Workspace): Promise<boolean> {
+    return teamOf(workspace) !== null && host.fixesBug(workspace);
   }
 
   async function checksEnded(
