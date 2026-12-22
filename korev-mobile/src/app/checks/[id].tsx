@@ -1,7 +1,17 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Check, CircleDashed, Minus, X } from 'lucide-react-native';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CircleDashed,
+  Minus,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Linking,
   Pressable,
   ScrollView,
@@ -11,6 +21,8 @@ import {
 } from 'react-native';
 import {
   primaryPr,
+  type CheckRun,
+  type CheckRunState,
   type CheckState,
   type PrCheck,
   type PrStatus,
@@ -20,7 +32,8 @@ import { UnsupportedMethodError } from '../../connection';
 import { useAppState } from '../../hooks';
 import { useConnection } from '../../korev';
 import { Loading } from '../../Offline';
-import { TYPE, useTheme, type Theme } from '../../theme';
+import { plainTerminalText } from '../../terminalText';
+import { MONO_FONT, TYPE, useTheme, type Theme } from '../../theme';
 import { MIN_TOUCH_TARGET } from '../../ui';
 
 const ICON_SIZE = 16;
@@ -86,6 +99,99 @@ function usePrChecks(
   return fetched === 'unsupported' ? pr.checks : fetched;
 }
 
+const RUN_ICONS: Record<
+  Exclude<CheckRunState, 'running'>,
+  { Icon: LucideIcon; color: keyof Theme }
+> = {
+  passed: { Icon: Check, color: 'successText' },
+  warned: { Icon: TriangleAlert, color: 'warningText' },
+  failed: { Icon: X, color: 'dangerText' },
+  cancelled: { Icon: Minus, color: 'fg4' },
+};
+
+function RunIcon({ state }: { state: CheckRunState }) {
+  const theme = useTheme();
+  if (state === 'running')
+    return <ActivityIndicator size="small" color={theme.accentText} />;
+  const { Icon, color } = RUN_ICONS[state];
+  return <Icon size={ICON_SIZE} color={theme[color]} />;
+}
+
+function CheckOutput({
+  workspaceId,
+  run,
+}: {
+  workspaceId: string;
+  run: CheckRun;
+}) {
+  const { api } = useConnection();
+  const styles = makeStyles(useTheme());
+  const [output, setOutput] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    void api
+      .checkOutput(workspaceId, run.id)
+      .catch(() => null)
+      .then((text) => current && setOutput(plainTerminalText(text ?? '')));
+    return () => {
+      current = false;
+    };
+  }, [api, workspaceId, run.id, run.state]);
+  if (output === null) return <Loading />;
+  return (
+    <Text selectable style={styles.output}>
+      {output || 'This check has no output.'}
+    </Text>
+  );
+}
+
+function RunRow({ workspaceId, run }: { workspaceId: string; run: CheckRun }) {
+  const theme = useTheme();
+  const styles = makeStyles(theme);
+  const [open, setOpen] = useState(false);
+  const finished = run.state !== 'running';
+  const Chevron = open ? ChevronUp : ChevronDown;
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${run.name}, ${run.state}`}
+        accessibilityState={{ expanded: open }}
+        disabled={!finished}
+        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        onPress={() => setOpen(!open)}
+      >
+        <RunIcon state={run.state} />
+        <Text style={styles.name}>{run.name}</Text>
+        {finished ? <Chevron size={ICON_SIZE} color={theme.fg4} /> : null}
+      </Pressable>
+      {open && finished ? (
+        <CheckOutput workspaceId={workspaceId} run={run} />
+      ) : null}
+    </>
+  );
+}
+
+function MacChecks({
+  workspaceId,
+  runs,
+}: {
+  workspaceId: string;
+  runs: CheckRun[];
+}) {
+  const styles = makeStyles(useTheme());
+  return (
+    <>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>
+        On your Mac
+      </Text>
+      {runs.map((run) => (
+        <RunRow key={run.id} workspaceId={workspaceId} run={run} />
+      ))}
+    </>
+  );
+}
+
 function ChecksList({ checks }: { checks: PrCheck[] | 'failed' | null }) {
   const styles = makeStyles(useTheme());
   if (checks === null) return <Loading />;
@@ -108,12 +214,21 @@ export default function ChecksSheet() {
   const workspace = state?.workspaces.find((entry) => entry.id === id);
   const pr = workspace && primaryPr(workspace, state?.runtime[id], prUrl);
   const checks = usePrChecks(id, pr);
+  const macRuns = workspace?.checkRuns ?? [];
   return (
     <ScrollView style={styles.sheet} contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen
         options={{ title: pr ? `Checks on #${pr.number}` : 'Checks' }}
       />
-      <ChecksList checks={state ? checks : null} />
+      {macRuns.length ? <MacChecks workspaceId={id} runs={macRuns} /> : null}
+      {macRuns.length && pr ? (
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          On GitHub
+        </Text>
+      ) : null}
+      {pr || !macRuns.length ? (
+        <ChecksList checks={state ? checks : null} />
+      ) : null}
     </ScrollView>
   );
 }
@@ -136,6 +251,20 @@ function makeStyles(theme: Theme) {
       height: StyleSheet.hairlineWidth,
       marginLeft: 48,
       backgroundColor: theme.border1,
+    },
+    sectionTitle: {
+      ...TYPE.footnote,
+      paddingHorizontal: 20,
+      paddingTop: 16,
+      paddingBottom: 4,
+      color: theme.fg3,
+    },
+    output: {
+      ...TYPE.caption,
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+      fontFamily: MONO_FONT,
+      color: theme.fg2,
     },
     empty: { padding: 24, color: theme.fg3, textAlign: 'center' },
   });
