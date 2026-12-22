@@ -406,6 +406,14 @@ export async function approveWhatYouSave(
   return saved;
 }
 
+export function approveTypedCommands(
+  ctx: Context,
+  repoId: string,
+  commands: { name: string; value: string }[],
+) {
+  if (commands.length) approve(ctx, repoId, commands);
+}
+
 export function forgetApprovals(ctx: Context, repoId: string) {
   delete ctx.store.state.approvedCommands?.[repoId];
 }

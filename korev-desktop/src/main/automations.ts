@@ -14,6 +14,7 @@ import type {
 } from '../shared/model';
 import { describeSchedule, nextRunAt, scheduleError } from '../shared/schedule';
 import type { TurnOutcome } from './chats';
+import type { MissionChoices } from './mission-team';
 import { errorMessage, NotFoundError, type Context } from './context';
 import { fetchPrByNumber } from './pull-requests';
 import { defaultTask, newChatSession } from './workspaces';
@@ -48,8 +49,9 @@ export interface AutomationHost {
   createWorkspaces(
     repoIds: string[],
     task: SendOptions,
-    source?: WorkspaceSource,
-  ): Result<Workspace[]>;
+    source: WorkspaceSource | undefined,
+    choices: MissionChoices,
+  ): Promise<Result<Workspace[]>>;
   queueUnattended(task: NewUnattendedTask): void;
 }
 
@@ -282,6 +284,7 @@ export function createAutomations(
         prompt: entry.prompt,
         goal: false,
         source: 'automation',
+        team: automation.team,
       });
       useKey(automation, entry.key);
       run.queued = (run.queued ?? 0) + 1;
@@ -291,10 +294,11 @@ export function createAutomations(
       ? await pullRequestSource(repo, entry.key, entry.pr)
       : null;
     if (source && !source.ok) return source.message;
-    const created = host.createWorkspaces(
+    const created = await host.createWorkspaces(
       [repo.id],
       automationTask(entry.prompt, ctx.store.state.settings.defaultPlanMode),
       source?.value,
+      { team: automation.team, picksModel: false },
     );
     if (!created.ok)
       return `Could not open a workspace for ${entry.key}: ${created.message}`;

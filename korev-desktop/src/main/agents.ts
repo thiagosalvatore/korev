@@ -53,6 +53,7 @@ export interface TurnRequest {
   model: string;
   planMode: boolean;
   readOnly: boolean;
+  writeLocked: boolean;
   noShell: boolean;
   noQuestions: boolean;
   effort: string;
@@ -72,6 +73,7 @@ export type AgentInput = 'stream-json' | 'prompt';
 export interface AgentDefinition {
   binary: string;
   input: AgentInput;
+  hasOwnReadOnlySandbox?: boolean;
   args(request: TurnRequest): string[];
   prompt(request: TurnRequest, text: string): string;
   parser(cwd: string): TurnParser;
@@ -99,6 +101,14 @@ function disallowedTools(request: TurnRequest): string[] {
   return tools.length ? ['--disallowedTools', ...tools] : [];
 }
 
+// macOS refuses a sandbox inside another sandbox, so Claude's own one is off here.
+function claudeSettings({ fast, writeLocked }: TurnRequest) {
+  return {
+    fastMode: fast,
+    ...(writeLocked && { sandbox: { enabled: false } }),
+  };
+}
+
 function claudeArgs(request: TurnRequest): string[] {
   const session = request.resumeId
     ? [
@@ -123,7 +133,7 @@ function claudeArgs(request: TurnRequest): string[] {
     '--permission-mode',
     claudePermissionMode(request),
     '--settings',
-    JSON.stringify({ fastMode: request.fast }),
+    JSON.stringify(claudeSettings(request)),
     '--effort',
     request.effort,
     '--append-system-prompt',
@@ -339,6 +349,7 @@ export const AGENTS: Record<AgentKind, AgentDefinition> = {
   codex: {
     binary: 'codex',
     input: 'prompt',
+    hasOwnReadOnlySandbox: true,
     args: codexArgs,
     prompt: contextPrompt,
     parser: createCodexParser,

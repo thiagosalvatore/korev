@@ -344,8 +344,14 @@ export async function createWorkspaces(
   task: SendOptions | null,
   source?: WorkspaceSource,
   keepAfterMerge = false,
+  team?: string,
 ) {
-  const created = await api.createWorkspaces(repoIds, task, source);
+  const created = await api.createWorkspaces(
+    repoIds,
+    task,
+    source,
+    ...(team ? [team] : []),
+  );
   if (created.ok && keepAfterMerge) {
     await Promise.all(
       created.value.map((workspace) =>

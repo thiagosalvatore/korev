@@ -31,7 +31,9 @@ import {
 } from './command-approval';
 import { errorMessage, terminalRef, type Context } from './context';
 import { planBlock } from '../shared/message';
+import { loadout } from '../shared/teams';
 import { workspaceLabel, WORKTREE_FAILED } from '../shared/workspaces';
+import type { MissionTeam } from './mission-team';
 import {
   addBranchWorktree,
   addDetachedWorktree,
@@ -1047,6 +1049,12 @@ function addDraftWorkspace(
   return workspace;
 }
 
+function joinTeam(ctx: Context, lead: Workspace, { id, copy }: MissionTeam) {
+  lead.team = id;
+  lead.teamCopy = copy;
+  Object.assign(lead.sessions[0], loadout(copy.lead, ctx.store.state.settings));
+}
+
 export function createWorkspaces(
   ctx: Context,
   repoIds: string[],
@@ -1054,6 +1062,7 @@ export function createWorkspaces(
   send: SendTask,
   plan: string | null = null,
   source: WorkspaceSource = NEW_SOURCE,
+  team: MissionTeam | null = null,
 ): Result<Workspace[]> {
   if (!repoIds.length) return { ok: false, message: 'Pick a repository' };
   if (source.kind !== 'new' && repoIds.length > 1) {
@@ -1069,6 +1078,8 @@ export function createWorkspaces(
   );
   const name = uniqueName(sourceName(source, task) || 'workspace', taken);
   const membersAwaitLane = leadsAlone(repos, plan);
+  const startsWithPlan = team?.copy.addAgents === 'always-ask';
+  const firstTask = task && startsWithPlan ? { ...task, planMode: true } : task;
   const workspaces = repos.map((repo, index) => {
     const awaitsLane = membersAwaitLane && index > 0;
     const draftTask = awaitsLane ? null : task;
@@ -1083,11 +1094,12 @@ export function createWorkspaces(
     workspace.awaitsLane = awaitsLane;
     return workspace;
   });
+  if (team) joinTeam(ctx, workspaces[0], team);
   ctx.store.save();
   ctx.emitState();
   if (source.kind === 'new') {
     ctx.background(
-      prepareNewWorkspaces(ctx, repos, workspaces, task, plan, send),
+      prepareNewWorkspaces(ctx, repos, workspaces, firstTask, plan, send),
     );
   } else {
     ctx.background(
@@ -1096,7 +1108,7 @@ export function createWorkspaces(
         repos[0],
         workspaces[0],
         source,
-        task,
+        firstTask,
         null,
         false,
         send,

@@ -21,6 +21,7 @@ const NEW_CHAT: TurnRequest = {
   model: 'gemini-3-pro',
   planMode: false,
   readOnly: false,
+  writeLocked: false,
   noShell: false,
   noQuestions: false,
   effort: '',

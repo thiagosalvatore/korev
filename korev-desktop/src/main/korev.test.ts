@@ -4871,6 +4871,104 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await sidebarLayout()).toEqual(before);
   });
 
+  describe('missions with a team', () => {
+    async function writeTeam(root: string, name: string, contents: string) {
+      const dir = path.join(root, '.korev/teams');
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, name), contents);
+    }
+
+    const agentArgs = (workspace: Workspace) =>
+      readFile(path.join(workspace.path, '.context/claude-args'), 'utf8');
+
+    async function startMission(team?: string) {
+      const repo = await addRepo();
+      return korev.api.createWorkspaces(
+        [repo.id],
+        task('Add a CSV import'),
+        undefined,
+        team,
+      );
+    }
+
+    async function startedMission(team?: string) {
+      const created = await startMission(team);
+      if (!created.ok) throw new Error(created.message);
+      const { workspace } = await waitUntilCreated(created.value[0].id);
+      await waitForTurn(workspace.sessions[0].id);
+      return workspace;
+    }
+
+    it('gives the lead its prompt, and keeps the team as it was at the start', async () => {
+      const file = [
+        'name = "Night shift"',
+        'add_agents = "never"',
+        '[lead]',
+        'agent = "claude"',
+        'prompt = "Write small commits."',
+      ].join('\n');
+      await writeTeam(home, 'night.toml', file);
+
+      const workspace = await startedMission('personal:night.toml');
+      await writeTeam(home, 'night.toml', file.replace('Night', 'Day'));
+
+      expect(workspace.teamCopy?.name).toBe('Night shift');
+      const args = await agentArgs(workspace);
+      expect(args).toContain('Write small commits.');
+      expect(args).toContain('This mission has one agent.');
+    });
+
+    it('starts with a plan when the team always asks', async () => {
+      await writeTeam(
+        home,
+        'careful.toml',
+        'name = "Careful"\nadd_agents = "always-ask"\n[lead]\nagent = "claude"\n',
+      );
+
+      const workspace = await startedMission('personal:careful.toml');
+
+      expect(await agentArgs(workspace)).toContain('--permission-mode plan');
+    });
+
+    it('works as before when nobody chose a team', async () => {
+      const workspace = await startedMission();
+
+      expect(workspace.teamCopy).toBeUndefined();
+    });
+
+    it('starts nothing with a team that is gone', async () => {
+      expect(await startMission('personal:gone.toml')).toMatchObject({
+        ok: false,
+      });
+      expect((await korev.api.getState()).workspaces).toEqual([]);
+    });
+
+    it('uses the model of the lead for work that nobody picked a model for', async () => {
+      await writeTeam(
+        home,
+        'night.toml',
+        'name = "Night"\n[lead]\nagent = "claude"\nmodel = "claude-opus-5-5"\n',
+      );
+      const repo = await addRepo();
+
+      await korev.api.queueUnattended({
+        repoId: repo.id,
+        prompt: 'Update the packages',
+        goal: false,
+        source: 'automation',
+        team: 'personal:night.toml',
+      });
+
+      await waitFor(
+        async () => (await korev.api.getState()).workspaces.length === 1,
+      );
+      const [{ id }] = (await korev.api.getState()).workspaces;
+      const { workspace } = await waitUntilCreated(id);
+      await waitForTurn(workspace.sessions[0].id);
+      expect(await agentArgs(workspace)).toContain('--model claude-opus-5-5');
+    });
+  });
+
   describe('commands from repository files', () => {
     async function writeRepoSettings(toml: string) {
       await mkdir(path.join(repoPath, '.korev'), { recursive: true });

@@ -542,6 +542,7 @@ export interface ChatSession {
   claudeAccount?: string | null;
   pendingPlan?: PendingPlan;
   explainer?: ExplainerRef;
+  role?: string;
 }
 
 export interface PendingPlan {
@@ -644,6 +645,7 @@ export interface UnattendedTask {
   options?: Omit<SendOptions, 'text' | 'planMode'>;
   baseBranch?: string | null;
   team?: string;
+  problem?: string;
 }
 
 export type NewUnattendedTask = Omit<UnattendedTask, 'id'>;
@@ -847,6 +849,7 @@ export interface AutomationDraft {
   repoIds: string[];
   enabled: boolean;
   unattended?: boolean;
+  team?: string;
 }
 
 export interface Automation extends AutomationDraft {

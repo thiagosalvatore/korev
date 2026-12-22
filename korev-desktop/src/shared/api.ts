@@ -95,6 +95,7 @@ export interface KorevApi {
     repoIds: string[],
     task: SendOptions | null,
     source?: WorkspaceSource,
+    team?: string,
   ): Promise<Result<Workspace[]>>;
   openPrAsWorkspace(
     workspaceId: string,
@@ -164,7 +165,7 @@ export interface KorevApi {
   ): Promise<void>;
   deleteAutomation(automationId: string): Promise<void>;
   runAutomation(automationId: string): Promise<Result<string>>;
-  startFromAsk(askChatId: string): Promise<Result<Workspace[]>>;
+  startFromAsk(askChatId: string, team?: string): Promise<Result<Workspace[]>>;
   newSession(workspaceId: string, agent: AgentKind): Promise<ChatSession>;
   closeSession(workspaceId: string, sessionId: string): Promise<void>;
   updateSession(
