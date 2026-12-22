@@ -6,7 +6,6 @@ import {
   NO_REPOSITORY,
 } from '../../shared/format';
 import type { AppState, SendOptions } from '../../shared/model';
-import { DEFAULT_TEAM_ID } from '../../shared/teams';
 import { pickerRepos } from '../../shared/workspaces';
 import {
   createWorkspaces,
@@ -31,6 +30,7 @@ import { useDismiss, type MenuItem } from '../ui/Menu';
 import { toast } from '../ui/toast';
 import type { MissionRoute } from '../ui-store';
 import { TeamPicker } from './teams/TeamPicker';
+import { usePickedTeam } from './teams/use-picked-team';
 
 type StartMode = 'build' | 'ask';
 
@@ -99,7 +99,6 @@ export function StartBox({
   const [chosenRepoIds, setRepoIds] = useState(() =>
     firstRepoIds(state, start.repoIds),
   );
-  const [team, setTeam] = useState<string | null>(null);
   const [worksAlone, setWorksAlone] = useState(start.worksAlone ?? false);
   const [from, setFrom] = useState<CreateFrom | null>(null);
   const [picking, setPicking] = useState<'branches' | 'issues' | null>(null);
@@ -116,6 +115,7 @@ export function StartBox({
   const repoIds = state.repos
     .map((repo) => repo.id)
     .filter((id) => chosenRepoIds.includes(id));
+  const team = usePickedTeam(state, repoIds, building, choice.show);
   const acrossRepos = repoIds.length > 1;
   const onlyRepoId = repoIds.length === 1 ? repoIds[0] : null;
   const plansFirst = building && !worksAlone && (planMode || acrossRepos);
@@ -169,7 +169,7 @@ export function StartBox({
       source: 'new-workspace',
       options: { agent, model, effort, fast, claudeAccount },
       baseBranch: source.kind === 'new' ? source.baseBranch : null,
-      team: team ?? DEFAULT_TEAM_ID,
+      team: team.sentId,
     });
     setWorksAlone(false);
     setFrom(null);
@@ -190,7 +190,7 @@ export function StartBox({
       prompt ? options(prompt) : null,
       onlyRepoId ? workspaceSource(from) : undefined,
       false,
-      team ?? DEFAULT_TEAM_ID,
+      team.sentId,
     );
   }
 
@@ -271,8 +271,8 @@ export function StartBox({
               <TeamPicker
                 state={state}
                 repoIds={repoIds}
-                team={team}
-                onChange={setTeam}
+                team={team.teamId}
+                onChange={team.pick}
               />
             ) : null}
             {building && from ? (

@@ -3,6 +3,7 @@ import { ChoiceLabel, HIDDEN_INPUT_CLASS } from './Choice';
 
 export interface SwitchProps {
   label?: string;
+  ariaLabel?: string;
   checked?: boolean;
   onChange?: (checked: boolean) => void;
   disabled?: boolean;
@@ -14,6 +15,7 @@ const TRACK =
 
 export function Switch({
   label,
+  ariaLabel,
   checked = false,
   onChange,
   disabled,
@@ -24,6 +26,7 @@ export function Switch({
       <input
         type="checkbox"
         role="switch"
+        aria-label={ariaLabel}
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange?.(event.target.checked)}

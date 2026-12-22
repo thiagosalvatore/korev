@@ -14,15 +14,16 @@ import type {
   PrStatus,
   Workspace,
 } from '../../shared/model';
+import { defaultSettings } from '../../shared/settings-registry';
 import { getUi, resetUiForTests, setUi } from '../ui-store';
 import { HomePage } from './HomePage';
 
 const transcripts: Record<string, ChatItem[]> = {};
-const call = vi.fn(async (method: string, args: unknown[]) =>
-  method === 'transcript'
-    ? (transcripts[args[0] as string] ?? [])
-    : { ok: true, value: undefined },
-);
+const call = vi.fn(async (method: string, args: unknown[]) => {
+  if (method === 'transcript') return transcripts[args[0] as string] ?? [];
+  if (method === 'teams') return [];
+  return { ok: true, value: undefined };
+});
 
 function workspace(id: string, extra: Partial<Workspace> = {}): Workspace {
   return {
@@ -68,6 +69,7 @@ function appState(extra: object = {}): AppState {
     waitingSessions: [],
     dictation: { status: 'missing' },
     settings: {
+      ...defaultSettings('/home'),
       defaultAgent: 'claude',
       defaultModels: { claude: 'opus' },
       defaultEffort: { claude: 'high' },

@@ -8,6 +8,7 @@ import {
   type ChatItem,
   type ChatUpdate,
   type ModelChoice,
+  type ModelSetting,
 } from '../shared/model';
 import { api, on } from './bridge';
 
@@ -35,6 +36,11 @@ export function useModelChoice(state: AppState) {
     setAgent(choice.agent);
     setModel(choice.id);
   }
+  function show(loadout: Pick<ModelSetting, 'agent' | 'model' | 'effort'>) {
+    setAgent(loadout.agent);
+    setModel(loadout.model);
+    setEffort(loadout.effort);
+  }
   function chooseAccount(picked: string | null | undefined) {
     const fitted = fitModel(
       accountModels(
@@ -57,6 +63,7 @@ export function useModelChoice(state: AppState) {
     account,
     setEffort,
     choose,
+    show,
     chooseAccount,
   };
 }
