@@ -580,6 +580,7 @@ export interface Workspace {
   folderId?: string | null;
   team?: string;
   costLimit?: number | null;
+  buildsOn?: string[];
   plan?: MissionPlan;
   teamCopy?: Team;
   costUsd?: number;
@@ -641,6 +642,8 @@ export interface PlannedTask {
 export interface MissionPlan {
   tasks: PlannedTask[];
   approvedAt: string | null;
+  id?: string;
+  runId?: string;
 }
 
 export type UnattendedSource = 'cli' | 'automation' | 'new-workspace';
@@ -740,6 +743,9 @@ export interface OrchestrationTask {
   workspaceId: string | null;
   sessionId: string | null;
   result: TaskResult | null;
+  role?: string;
+  doneWhen?: string[];
+  approved?: boolean;
   checkProblem?: string;
 }
 
@@ -774,6 +780,7 @@ export interface OrchestrationRun {
   paused: boolean;
   heldMessages: string[];
   createdAt: string;
+  lastTask?: number;
 }
 
 export function taskState(

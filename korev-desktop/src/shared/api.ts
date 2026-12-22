@@ -22,6 +22,7 @@ import type {
   NewUnattendedTask,
   PermissionResponse,
   PlanLane,
+  PlannedTask,
   PullRequestSummary,
   RemotePairing,
   RepoConfig,
@@ -74,6 +75,11 @@ export interface KorevApi {
   ): Promise<Result>;
   convertKorevJson(repoId: string): Promise<Result>;
   teams(): Promise<TeamEntry[]>;
+  approveMissionPlan(
+    workspaceId: string,
+    tasks: PlannedTask[],
+    planId: string,
+  ): Promise<Result>;
   answerCommands(
     repoId: string,
     commandIds: string[],
@@ -374,6 +380,7 @@ export const REMOTE_METHODS = [
   'startScript',
   'answerCommands',
   'teams',
+  'approveMissionPlan',
   'stopScript',
   'scriptOutput',
   'checkOutput',

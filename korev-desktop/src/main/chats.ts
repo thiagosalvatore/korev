@@ -73,7 +73,12 @@ import { findPrUrls, GOAL_DONE_RULE } from './pull-requests';
 import type { Attention } from './voice-commands';
 import { withPrompt } from './repo-config';
 import { attachmentsDir } from './store';
-import { roleOf, teamInstructions } from './team-prompts';
+import {
+  NO_TEAM,
+  roleOf,
+  teamInstructions,
+  type TeamInstructions,
+} from './team-prompts';
 import { isUntitledName } from './workspace-setup';
 import { writeLock } from './write-lock';
 import {
@@ -188,13 +193,18 @@ const UNATTENDED_LINE = `This workspace runs unattended: nobody watches it or an
 
 const GOAL_LINE = `Korev runs this workspace in goal mode: after each of your turns it asks you to continue, until the goal is done. Keep the plan and what is done in .context/progress.md, so each turn can pick up from it. ${GOAL_DONE_RULE}`;
 
+const LANES_LINE = `If a plan has parts that can be built at the same time without each other's code, end the plan with a "## Lanes" section: one "### <short-name>" heading per part, followed by what it covers and its PRs. Keep dependent work in the same lane. Write two or more lanes, or no Lanes section. The user can then start each lane in its own linked workspace. If the lanes need results from work that must run first, such as queries or research, leave the Lanes section out: plan and do that work first. When it is done, ask the user to turn on plan mode for the lanes. Then write a plan with the Lanes section and put the results the lanes need in it, because each lane gets the whole plan.`;
+
+const stackedLine = (base: string, fallback: string) =>
+  `${base} is the branch of an earlier task. If origin does not have it yet, compare with the local branch, and push ${base} before you open a pull request. If its pull request is already merged, use origin/${fallback} instead.`;
+
 export function systemPrompt(
   repo: Repo,
   workspace: Workspace,
   linked: LinkedWorkspace[] = [],
   general?: string,
   korevCli = false,
-  team: string[] = [],
+  team: TeamInstructions = NO_TEAM,
 ): string {
   const base = [
     `You are working inside Korev, a Mac app that lets the user run many coding agents in parallel.`,
@@ -203,13 +213,16 @@ export function systemPrompt(
     `The workspace has a .context directory (gitignored) where you can save files to collaborate with other agents. Save the documents, screenshots and other files you generate there too: the user sees them as artifacts.`,
     `Do not rename the current branch unless the user explicitly tells you to do so.`,
     `If the work needs more than one PR, create the extra branches in this worktree (for example as a stack). Do not create new git worktrees.`,
-    `If a plan has parts that can be built at the same time without each other's code, end the plan with a "## Lanes" section: one "### <short-name>" heading per part, followed by what it covers and its PRs. Keep dependent work in the same lane. Write two or more lanes, or no Lanes section. The user can then start each lane in its own linked workspace. If the lanes need results from work that must run first, such as queries or research, leave the Lanes section out: plan and do that work first. When it is done, ask the user to turn on plan mode for the lanes. Then write a plan with the Lanes section and put the results the lanes need in it, because each lane gets the whole plan.`,
+    ...(team.splitsWithTasks ? [] : [LANES_LINE]),
     `If you start a dev server, use port $KOREV_PORT (ports $KOREV_PORT to $KOREV_PORT+9 are reserved for this workspace).`,
+    ...(workspace.buildsOn?.includes(workspace.baseBranch)
+      ? [stackedLine(workspace.baseBranch, repo.defaultBranch)]
+      : []),
     ...linkedLines(linked),
     ...(korevCli ? [KOREV_CLI_LINE] : []),
     ...(workspace.unattended ? [UNATTENDED_LINE] : []),
     ...(workspace.unattended && workspace.goal ? [GOAL_LINE] : []),
-    ...team,
+    ...team.lines,
   ].join('\n');
   return withPrompt(base, general);
 }
@@ -707,6 +720,21 @@ export function createChats(
       .map((other) => ({ repo: ctx.repo(other.repoId), workspace: other }));
   }
 
+  function startedAcrossRepos(
+    { repoId }: Workspace,
+    linked: LinkedWorkspace[],
+  ): boolean {
+    const workers = new Set(
+      ctx.store.state.runs.flatMap((run) =>
+        run.tasks.map((task) => task.workspaceId),
+      ),
+    );
+    return linked.some(
+      ({ workspace }) =>
+        workspace.repoId !== repoId && !workers.has(workspace.id),
+    );
+  }
+
   async function turnTarget(
     owner: Owner,
     session: ChatSession,
@@ -718,11 +746,12 @@ export function createChats(
     const linked = linkedWorkspaces(workspace);
     const config = await workspaceConfig(ctx, workspace);
     const linkedPaths = linked.map((entry) => entry.workspace.path);
-    const korevCli = ctx.store.state.settings.orchestration;
+    const team = missionTeam(ctx.store.state, workspace.id);
+    const korevCli = ctx.store.state.settings.orchestration || team !== null;
     const gitDirsPerCheckout = await Promise.all(
       [workspace.path, ...linkedPaths].map((dir) => gitDirs(ctx.git, dir)),
     );
-    const role = roleOf(missionTeam(ctx.store.state, workspace.id), session);
+    const role = roleOf(team, session);
     const readOnly = role?.canEdit === false;
     return {
       cwd: workspace.path,
@@ -733,7 +762,12 @@ export function createChats(
         linked,
         config.prompts.general,
         korevCli,
-        teamInstructions(ctx.store.state, workspace, session),
+        teamInstructions(
+          team,
+          workspace,
+          session,
+          startedAcrossRepos(workspace, linked),
+        ),
       ),
       readOnly,
       lockedDirs: readOnly

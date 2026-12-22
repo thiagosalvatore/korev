@@ -24,9 +24,25 @@ echo '{"type":"user","message":{"role":"user","content":"ack"}}'
 case "$message" in
   *'type=\"worker_done\"'*)
     echo "$message" > .context/coordinator-woken
+    [ -f .context/chain ] && korev worker start --task t2 > .context/t2-start 2>&1
     ;;
   *'type=\"decision\"'*)
     echo "$message" > .context/coordinator-decided
+    ;;
+  *chain-worker-task*)
+    echo work > "$(basename "$PWD").txt"
+    git add . && git commit -q -m work
+    korev done --outcome succeeded --summary "built"
+    ;;
+  *lead-a-chain*)
+    touch .context/chain
+    korev task create --title first --spec "chain-worker-task"
+    korev task create --title second --spec "chain-worker-task" --deps t1
+    korev worker start --task t1 > .context/t1-start 2>&1
+    ;;
+  *lead-a-scout*)
+    korev task create --title look --spec "look around" --role scout
+    korev worker start --task t1 > .context/t1-start 2>&1
     ;;
   *gate-demo*)
     korev task create --title db --spec "migrate the database"
