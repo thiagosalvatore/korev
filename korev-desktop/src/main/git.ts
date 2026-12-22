@@ -397,6 +397,28 @@ export async function branchExists(git: Git, repo: string, branch: string) {
   return (await git.tryRun(repo, ['rev-parse', '--verify', ref])) !== null;
 }
 
+// A commit made on GitHub may be unknown here, so Git ignores what it lacks.
+// GitHub can also rewrite the branch, so a commit counts as pushed if the
+// remote branch ever had it.
+export async function hasUnpushedCommits(
+  git: Git,
+  repo: string,
+  branch: string,
+  commitOnGithub: string,
+): Promise<boolean> {
+  if (!(await branchExists(git, repo, branch))) return false;
+  const remoteBranch = `refs/remotes/origin/${branch}`;
+  const everOnRemote = await git.tryRun(repo, [
+    ...['reflog', 'show', '--format=%H', remoteBranch],
+  ]);
+  const found = await git.run(repo, [
+    ...['rev-list', '-1', '--ignore-missing', `refs/heads/${branch}`],
+    ...['--not', commitOnGithub, remoteBranch],
+    ...(everOnRemote ?? '').split('\n').filter(Boolean),
+  ]);
+  return Boolean(found.trim());
+}
+
 export async function currentBranch(git: Git, worktree: string) {
   return (await git.tryRun(worktree, ['branch', '--show-current']))?.trim();
 }
