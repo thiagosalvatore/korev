@@ -1,6 +1,7 @@
 import { holdsUnattendedSlot } from '../shared/workspaces';
 import type {
   NewUnattendedTask,
+  PrStatus,
   Result,
   SendOptions,
   UnattendedTask,
@@ -22,6 +23,10 @@ export interface UnattendedQueueHost {
     source: WorkspaceSource,
     choices: MissionChoices,
   ): Promise<Result<Workspace[]>>;
+  pullRequestState(
+    repoId: string,
+    number: number,
+  ): Promise<PrStatus['state'] | null>;
 }
 
 export interface UnattendedQueue {
@@ -77,6 +82,24 @@ export function createUnattendedQueue(
   async function start(task: UnattendedTask) {
     const index = take(task);
     if (!state().repos.some((repo) => repo.id === task.repoId)) return;
+    if (task.pullRequest) {
+      const { number } = task.pullRequest;
+      const prState = await host.pullRequestState(task.repoId, number);
+      if (!prState)
+        return keepWaiting(
+          task,
+          index,
+          `Korev could not read pull request #${number}.`,
+        );
+      if (prState !== 'OPEN') {
+        failedAt.delete(task.id);
+        ctx.deps.notify({
+          title: COULD_NOT_START_TITLE,
+          body: `Pull request #${number} is ${prState.toLowerCase()}.`,
+        });
+        return saveAndEmit();
+      }
+    }
     const created = await host.createWorkspaces(
       [task.repoId],
       task.options

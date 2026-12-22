@@ -941,6 +941,7 @@ export interface AutomationRun {
   workspaceIds: string[];
   notes: string[];
   queued?: number;
+  stage?: 'working' | 'opening';
 }
 
 export interface Settings {

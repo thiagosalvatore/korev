@@ -67,7 +67,10 @@ afterEach(() => {
 
 it('shows what the newest run did, and turns a schedule off', () => {
   const runs = [
-    runOf('old', 1, { notes: ['Skipped'] }),
+    {
+      ...runOf('old', 1, { notes: ['Skipped'] }),
+      lastMessageAt: '2026-12-09T10:00:00Z',
+    },
     runOf('new', 2, { queued: 2 }),
   ];
   render(<ScheduledPage state={stateWith([AUTOMATION], runs)} />);
@@ -78,6 +81,12 @@ it('shows what the newest run did, and turns a schedule off', () => {
     screen.getByRole('switch', { name: 'Dependency updates is on' }),
   );
   expect(callsOf('updateAutomation')).toEqual([['deps', { enabled: false }]]);
+});
+
+it('says that a run did not finish when Korev quit during it', () => {
+  const run = runOf('cut', 1, { stage: 'working' });
+  render(<ScheduledPage state={stateWith([AUTOMATION], [run])} />);
+  expect(screen.getByText(/Did not finish/)).toBeTruthy();
 });
 
 it('schedules a mission that works alone with the default team', async () => {

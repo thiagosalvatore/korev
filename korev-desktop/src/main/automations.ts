@@ -221,6 +221,7 @@ export function createAutomations(
       automationId: automation.id,
       workspaceIds: [],
       notes: [],
+      stage: 'working',
     };
     automation.lastRunAt = ctx.deps.now().toISOString();
     saveAndEmit();
@@ -229,12 +230,19 @@ export function createAutomations(
       session.id,
       automationTask(runPrompt(automation), false),
     );
-    return sent.ok ? { ok: true, value: ask.id } : sent;
+    if (sent.ok) return { ok: true, value: ask.id };
+    endRun(ask.automationRun, sent.message);
+    return sent;
   }
 
   function record(run: AutomationRun, note: string) {
     run.notes.push(note);
     saveAndEmit();
+  }
+
+  function endRun(run: AutomationRun, note: string) {
+    delete run.stage;
+    record(run, note);
   }
 
   async function pullRequestSource(
@@ -326,6 +334,7 @@ export function createAutomations(
       const note = await openWorkspace(automation, run, entry);
       if (note) record(run, note);
     }
+    delete run.stage;
     saveAndEmit();
     if (!run.workspaceIds.length) return;
     ctx.deps.notify({
@@ -344,9 +353,10 @@ export function createAutomations(
       (entry) => entry.id === run.automationId,
     );
     if (!automation) return;
-    if (outcome.stopped) return record(run, STOPPED);
+    if (outcome.stopped) return endRun(run, STOPPED);
     const parsed = parseAutomationReply(outcome.reply);
-    if (!parsed.ok) return record(run, parsed.message);
+    if (!parsed.ok) return endRun(run, parsed.message);
+    run.stage = 'opening';
     ctx.background(openWorkspaces(automation, run, parsed.value));
   }
 

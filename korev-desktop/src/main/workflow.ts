@@ -423,15 +423,19 @@ export function createWorkflow(ctx: Context, host: WorkflowHost): Workflow {
     const team = teamOf(workspace);
     const nothingToReview =
       !outcome.files.length && !goal && !workflow.unchecked;
-    if ((nothingToReview || !team) && endsOnItsPr(workspace, outcome)) {
-      if (await host.hasQueued(session.id)) return;
-      return finish(workspace, 'clean', WORKED_ON_PR);
-    }
-    if (nothingToReview) return;
+    const endsHere =
+      (nothingToReview || !team) && endsOnItsPr(workspace, outcome);
+    if (nothingToReview && !endsHere) return;
     if (team && anyChatRuns(workspace, session.id)) return;
     if (session.planMode && !workspace.unattended) return;
-    if (!team && (outcome.prUrls.length || hasOpenPr(workspace))) return;
+    if (!team && !endsHere && (outcome.prUrls.length || hasOpenPr(workspace)))
+      return;
     if (workspace.coordinatesLanes || inActiveRun(workspace)) return;
+    if (endsHere) {
+      if (await host.hasQueued(session.id)) return;
+      if (workflow.stage !== 'idle' || anyChatRuns(workspace)) return;
+      return finish(workspace, 'clean', WORKED_ON_PR);
+    }
     const config = await host.config(workspace);
     if (!stepsOf(workspace, config)) return;
     if (await host.hasQueued(session.id)) return;

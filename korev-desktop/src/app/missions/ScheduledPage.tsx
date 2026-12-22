@@ -36,10 +36,19 @@ const COLUMNS =
   'grid grid-cols-[minmax(0,1fr)_170px_140px] items-center gap-4 px-2 lg:grid-cols-[minmax(0,1fr)_170px_260px_140px]';
 
 function runResult({ automationRun: run }: AskChat): string {
+  if (run!.stage === 'opening') return 'Starting missions';
+  if (run!.stage) return 'Did not finish';
   const started = run!.workspaceIds.length + (run!.queued ?? 0);
   if (started === 1) return 'Started 1 mission';
   if (started) return `Started ${started} missions`;
   return run!.notes[0] ?? 'Found nothing to do';
+}
+
+// A question in the chat of an old run does not make it the last run.
+function lastRunOf(state: AppState, automation: Automation) {
+  return automationRunsNewestFirst(state, automation.id).toSorted((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  )[0] as AskChat | undefined;
 }
 
 function nextRunText(automation: Automation, running: boolean): string {
@@ -72,7 +81,7 @@ function ScheduledRow({
   automation: Automation;
   onEdit: () => void;
 }) {
-  const [lastRun] = automationRunsNewestFirst(state, automation.id);
+  const lastRun = lastRunOf(state, automation);
   const running = Boolean(
     lastRun && state.runningSessions.includes(lastRun.session.id),
   );

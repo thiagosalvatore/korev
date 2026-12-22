@@ -408,6 +408,20 @@ describe('agent review loop', () => {
     },
   );
 
+  it('does not end unattended work on a PR while another chat still works', async () => {
+    const t = setup();
+    Object.assign(t.workspace, {
+      unattended: true,
+      teamCopy: soloTeam(defaultSettings('/home')),
+    });
+    t.workspace.sessions.push(chat('helper'));
+    t.runtime.prs = [{ url: 'https://pr/1', state: 'OPEN' } as PrStatus];
+    armWorkflow(t.workspace, 'builder');
+    t.running.add('builder');
+    await t.finishTurn('helper', turn({ files: [] }));
+    expect(t.workspace.workflow).toMatchObject({ armed: true, reason: null });
+  });
+
   it('says so when the unattended builder does not open the PR', async () => {
     const t = setup();
     t.workspace.unattended = true;
