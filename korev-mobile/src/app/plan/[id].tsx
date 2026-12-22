@@ -8,10 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  hasMovedOn,
-  planProblem,
-} from '../../../../korev-desktop/src/shared/mission-plan';
+import { planProblem } from '../../../../korev-desktop/src/shared/mission-plan';
 import type {
   AppState,
   MissionPlan,
@@ -22,7 +19,7 @@ import { attempt } from '../../attempt';
 import { succeeded } from '../../haptics';
 import { useAppState, usePendingAction } from '../../hooks';
 import { useConnection } from '../../korev';
-import { tasksToStart } from '../../missionPlan';
+import { tasksRemain, tasksToStart } from '../../missionPlan';
 import { Loading } from '../../Offline';
 import { TYPE, useTheme, type Theme } from '../../theme';
 import { Button } from '../../ui';
@@ -127,7 +124,7 @@ function PlanForm({
   const leadWorks =
     planRun !== undefined &&
     state.runningSessions.includes(planRun.coordinatorSessionId);
-  const othersStarted = planRun?.tasks.some(hasMovedOn);
+  const othersRemain = tasksRemain(planRun?.tasks ?? [], plan.tasks);
   const toStart = tasksToStart(tasks, leftOut);
   const problem = startProblem(toStart, leadWorks);
 
@@ -181,7 +178,7 @@ function PlanForm({
       <Button
         large
         variant="secondary"
-        label={othersStarted ? 'Do not add these' : 'Use one agent instead'}
+        label={othersRemain ? 'Do not add these' : 'Use one agent instead'}
         pending={pending === 'none'}
         disabled={leadWorks || pending !== null}
         onPress={() => approve('none', [])}

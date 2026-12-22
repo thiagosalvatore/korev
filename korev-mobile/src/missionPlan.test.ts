@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { PlannedTask } from '../../korev-desktop/src/shared/model';
-import { tasksToStart } from './missionPlan';
+import type {
+  OrchestrationTask,
+  PlannedTask,
+  TaskStatus,
+} from '../../korev-desktop/src/shared/model';
+import { tasksRemain, tasksToStart } from './missionPlan';
 
 const task = (id: string, after: string[] = []): PlannedTask => ({
   id,
@@ -22,5 +26,17 @@ describe('tasksToStart', () => {
     expect(tasksToStart(tasks, new Set(['api', 'web']))).toEqual([
       task('docs'),
     ]);
+  });
+});
+
+describe('tasksRemain', () => {
+  const runTask = (id: string, status: TaskStatus = 'pending') =>
+    ({ id, status }) as OrchestrationTask;
+
+  it('is true when the run keeps a task after you refuse the plan', () => {
+    const plan = [task('web')];
+    expect(tasksRemain([runTask('web')], plan)).toBe(false);
+    expect(tasksRemain([runTask('api'), runTask('web')], plan)).toBe(true);
+    expect(tasksRemain([runTask('web', 'completed')], plan)).toBe(true);
   });
 });
