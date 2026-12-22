@@ -70,6 +70,22 @@ export function lastLine(items: ChatItem[] | null): string | null {
   return reply?.text.trim().split('\n').at(-1) ?? null;
 }
 
+const CODE_BLOCK = /^ *```[^`\n]*\n[\s\S]*?(^ *```|$(?![\s\S]))/gm;
+const HEADING = /^#{1,6} .*$/gm;
+const BOLD_OR_CODE_MARK = /\*\*|`/g;
+const SHORT_ANSWER_CHARS = 400;
+
+export function answerInShort(items: ChatItem[] | null): string | null {
+  const reply = items?.findLast((item) => item.kind === 'assistant');
+  const words = reply?.text
+    .replaceAll(CODE_BLOCK, '')
+    .replaceAll(HEADING, '')
+    .replaceAll(BOLD_OR_CODE_MARK, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim();
+  return words?.slice(0, SHORT_ANSWER_CHARS) || null;
+}
+
 export function currentActivity(items: ChatItem[] | null): string | null {
   if (!items) return null;
   const lastUser = items.findLastIndex((item) => item.kind === 'user');

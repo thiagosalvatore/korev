@@ -15,6 +15,8 @@ const READ_ONLY =
 const CAN_WRITE_NOTES = 'You can write notes in the .context directory.';
 const LEADS =
   'You lead this mission. Do small work, a bug fix or a question yourself. Only when the work splits into separate parts, make one task for each part with `korev task create`, with its order (--deps), its role (--role) and how to know that it is done (--done-when), and start the ready ones with `korev worker start`.';
+const TASKS_KEEP_THEIR_BRANCH =
+  'Each task keeps its own branch and gets its own pull request, and Korev merges them in order. Do not merge, cherry-pick or copy the work of a worker into your branch, because it would ship twice. When every task is done, read the changes in the worktrees of the workers and tell the user the result.';
 const ASKS_FIRST =
   'Korev shows your tasks to the user before the first worker starts. Do not ask the user yourself, and do not write a separate plan for it.';
 const ASKS_ABOUT_MORE =
@@ -61,6 +63,7 @@ function leadLines(team: Team, workspace: Workspace): string[] {
   const roles = team.roles.filter((role) => role.id !== REVIEWER_ROLE);
   return [
     LEADS,
+    TASKS_KEEP_THEIR_BRANCH,
     workspace.unattended ? '' : asksLine(team),
     `At most ${team.limits.agents} workers can work at once.`,
     roles.length ? ['Roles:', ...roles.map(roleLine)].join('\n') : '',

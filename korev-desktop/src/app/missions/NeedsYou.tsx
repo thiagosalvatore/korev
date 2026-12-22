@@ -1,7 +1,11 @@
 import { Fragment, type ReactNode } from 'react';
 import { Button } from '../../design-system';
 import { missionLine } from '../../shared/mission-labels';
-import type { Mission, MissionNeed } from '../../shared/missions';
+import {
+  builderChat,
+  type Mission,
+  type MissionNeed,
+} from '../../shared/missions';
 import {
   answerQuestions,
   type AppState,
@@ -10,7 +14,7 @@ import {
 } from '../../shared/model';
 import { workspaceLabel } from '../../shared/workspaces';
 import { activeSessionId } from '../actions';
-import { lastLine } from '../BoardByTask';
+import { answerInShort } from '../BoardByTask';
 import { api } from '../bridge';
 import { PermissionCard, PlanReview } from '../chat/PermissionCard';
 import { QuestionPanel } from '../chat/QuestionPanel';
@@ -81,7 +85,7 @@ function ChatAnswer({
   const requests = (items ?? []).filter(
     (item) => item.kind === 'permission' && item.status === 'pending',
   );
-  if (!requests.length) return <NeedText text={lastLine(items) ?? text} />;
+  if (!requests.length) return <NeedText text={answerInShort(items) ?? text} />;
   return requests.map((item) =>
     item.kind === 'permission' ? (
       <PermissionCard
@@ -255,9 +259,21 @@ export function NeedsYouItem({ state, mission }: HomeItemProps) {
   );
 }
 
+function LastAnswer({ sessionId }: { sessionId: string }) {
+  const answer = answerInShort(useTranscript(sessionId));
+  return answer ? <NeedText text={answer} /> : null;
+}
+
+function unreadChat({ runtime }: AppState, lead: Workspace) {
+  const { unread, lastTurn } = runtime[lead.id] ?? {};
+  return unread ? builderChat(lead, lastTurn?.sessionId) : undefined;
+}
+
 export function ReadyItem({ state, mission }: HomeItemProps) {
+  const sessionId = unreadChat(state, mission.workspaces[0]);
   return (
     <MissionItem state={state} mission={mission} line={missionLine(mission)}>
+      {sessionId ? <LastAnswer sessionId={sessionId} /> : null}
       <MissionActions state={state} mission={mission} />
     </MissionItem>
   );

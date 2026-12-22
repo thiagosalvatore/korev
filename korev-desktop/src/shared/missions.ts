@@ -397,6 +397,15 @@ function wasStopped(pause: MissionPause | null, workspace?: Workspace) {
   );
 }
 
+export function builderChat(
+  { workflow, sessions }: Workspace,
+  sessionId?: string,
+): string | undefined {
+  if (!sessionId || sessionId !== workflow?.reviewSessionId) return sessionId;
+  const builder = sessions.find(({ id }) => id === workflow.builderSessionId);
+  return builder?.id ?? sessionId;
+}
+
 function finishedNeeds(
   state: MissionState,
   team: WorkspaceGroup,
@@ -423,7 +432,7 @@ function finishedNeeds(
         kind: lastTurn?.error ? 'failed' : 'finished',
         workspaceId: workspace.id,
         text: lastTurn?.error ?? 'Finished',
-        sessionId: lastTurn?.sessionId,
+        sessionId: builderChat(workspace, lastTurn?.sessionId),
       };
     });
 }
