@@ -14,6 +14,8 @@ import {
   waitForReview,
 } from './helpers';
 
+const DRAG_BY = 200;
+
 test.setTimeout(120_000);
 
 test('sends a comment on a diff, opens a file and a terminal next to the chat', async () => {
@@ -50,6 +52,20 @@ test('sends a comment on a diff, opens a file and a terminal next to the chat', 
     await tabs.getByRole('tab', { name: 'Terminal' }).click();
     await expect(window.locator('.xterm')).toBeVisible();
     await expect(message).toBeVisible();
+
+    const chatWidth = async () => (await chat.boundingBox())?.width ?? 0;
+    const widthBefore = await chatWidth();
+    const handle = window.getByRole('separator', { name: 'Resize the panes' });
+    await handle.hover();
+    await window.mouse.down();
+    const box = await handle.boundingBox();
+    await window.mouse.move((box?.x ?? 0) + DRAG_BY, 400, { steps: 5 });
+    await window.mouse.up();
+    const isWider = async () => (await chatWidth()) - widthBefore > DRAG_BY / 2;
+    await expect.poll(isWider).toBe(true);
+    await window.reload();
+    await expect(chat).toBeVisible();
+    await expect.poll(isWider).toBe(true);
   } finally {
     await closeApp(app);
     await rm(home, { recursive: true, force: true });

@@ -142,6 +142,7 @@ export interface UiState {
   missionPage: MissionRoute;
   missionPane: MissionPane | null;
   workHidden: boolean;
+  chatShare: number | null;
   archivingMission: string | null;
   renamingMission: string | null;
   sideBySide: (string | null)[];
@@ -191,6 +192,7 @@ const INITIAL: UiState = {
   missionPage: { kind: 'home' },
   missionPane: null,
   workHidden: false,
+  chatShare: null,
   archivingMission: null,
   renamingMission: null,
   sideBySide: [],

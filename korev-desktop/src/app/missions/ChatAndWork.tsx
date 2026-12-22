@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '../../design-system';
 import { setUi, useUi, type MissionPane } from '../ui-store';
+import { MIN_PANE_WIDTH, SplitHandle } from './SplitHandle';
 
 const PANES: MissionPane[] = ['chat', 'work'];
+const CHAT_SHARE = 4 / 9;
+const CHAT_SHARE_WORK_FIRST = 1 / 3;
 
 export function ChatAndWork({
   chat,
@@ -16,8 +19,14 @@ export function ChatAndWork({
   workLabel?: string;
 }) {
   const chosen = useUi((ui) => ui.missionPane);
-  const workHidden = useUi((ui) => ui.workHidden);
+  const savedShare = useUi((ui) => ui.chatShare);
+  const [draggedShare, setDraggedShare] = useState<number | null>(null);
+  const chatShare =
+    draggedShare ??
+    savedShare ??
+    (workFirst ? CHAT_SHARE_WORK_FIRST : CHAT_SHARE);
   const shown = work ? (chosen ?? (workFirst ? 'work' : 'chat')) : 'chat';
+  const workHidden = useUi((ui) => ui.workHidden);
   const besideChat = Boolean(work) && !workHidden;
   const paneClass = (pane: MissionPane) =>
     cn(
@@ -45,10 +54,14 @@ export function ChatAndWork({
         className={cn(
           'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)]',
           besideChat &&
-            (workFirst
-              ? '@4xl:grid-cols-[minmax(320px,1fr)_2fr]'
-              : '@4xl:grid-cols-[minmax(360px,4fr)_5fr]'),
+            '@4xl:grid-cols-[clamp(var(--min-pane),var(--chat-share),100%-var(--min-pane))_minmax(0,1fr)]',
         )}
+        style={
+          {
+            '--chat-share': `${chatShare * 100}%`,
+            '--min-pane': `${MIN_PANE_WIDTH}px`,
+          } as CSSProperties
+        }
       >
         <section aria-label="Chat" className={paneClass('chat')}>
           {chat}
@@ -59,10 +72,18 @@ export function ChatAndWork({
             data-mission-work
             className={cn(
               paneClass('work'),
-              '@4xl:border-l @4xl:border-border-1',
+              'relative @4xl:border-l @4xl:border-border-1',
               workHidden && '@4xl:hidden',
             )}
           >
+            <SplitHandle
+              share={chatShare}
+              onDrag={setDraggedShare}
+              onChange={(share) => {
+                setDraggedShare(null);
+                setUi({ chatShare: share });
+              }}
+            />
             {work}
           </section>
         ) : null}
