@@ -480,7 +480,8 @@ function useWorkspaceActions(
   return {
     pr,
     menu,
-    floatingAction: planButton ?? (isHeld(mission) ? null : nextAction),
+    floatingAction:
+      planButton ?? (isHeld(mission) ? mergeMissionButton : nextAction),
     openChecks,
     openChanges,
   };
