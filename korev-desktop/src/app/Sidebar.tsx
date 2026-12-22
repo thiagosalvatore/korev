@@ -65,6 +65,7 @@ import {
   openGrid,
   openRuns,
   openIn,
+  openAddedRepo,
   openNewWorkspace,
   openSettings,
   openWorkspace,
@@ -1965,7 +1966,7 @@ function CloneDialog({
     if (!reportFailure(result)) return;
     setUrl('');
     onClose();
-    openNewWorkspace(result.value.id);
+    openAddedRepo(result.value.id);
   }
   return (
     <Dialog
@@ -2005,7 +2006,7 @@ function CloneDialog({
 
 export async function openProject() {
   const result = await api.addRepo();
-  if (reportFailure(result) && result.value) openNewWorkspace(result.value.id);
+  if (reportFailure(result) && result.value) openAddedRepo(result.value.id);
 }
 
 const IMPORT_FROM_CONDUCTOR: MenuItem = {

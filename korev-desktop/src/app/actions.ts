@@ -131,6 +131,12 @@ function addToDraft(text: string) {
   saveDraft(NEW_WORKSPACE_DRAFT_KEY, draft ? `${draft}\n\n${text}` : text);
 }
 
+export function openAddedRepo(repoId: string) {
+  if (getUi().newUi)
+    setUi(({ addedRepoIds }) => ({ addedRepoIds: [...addedRepoIds, repoId] }));
+  openNewWorkspace(repoId);
+}
+
 let linksOpened = 0;
 
 export function openNewWorkspaceLink(state: AppState, link: NewWorkspaceLink) {
