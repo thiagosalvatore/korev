@@ -53,6 +53,7 @@ import {
 import { prCapsuleLabel } from '../../chat/chatStatus';
 import { RunDecisions } from '../../chat/RunDecisions';
 import { useAppState, useMarkRead, usePendingAction } from '../../hooks';
+import { useMergeMissionButton } from '../../MergeMissionButton';
 import { useArchive } from '../../MissionRow';
 import { needsElsewhere } from '../../missionTasks';
 import { Loading } from '../../Offline';
@@ -140,6 +141,7 @@ function useWorkspaceActions(
   const canEdit = useMacAnswers(workspaceEditsProbe);
   const canOpenAsWorkspace = useMacAnswers(startFromAskProbe);
   const archiveMission = useArchive(state, mission);
+  const mergeMissionButton = useMergeMissionButton(state, mission);
   const { pending, run } = usePendingAction();
   const [chosenUrl, setChosenUrl] = useState<string | null>(null);
   const prs = runtime?.prs ?? [];
@@ -443,7 +445,7 @@ function useWorkspaceActions(
     },
   ];
 
-  const floatingAction = FLOATING_STEPS.has(step) ? (
+  const stepAction = FLOATING_STEPS.has(step) ? (
     <Button
       label={stepLabel(step, pr)}
       variant={PR_STEPS[step].tone}
@@ -454,7 +456,13 @@ function useWorkspaceActions(
     />
   ) : null;
 
-  return { pr, menu, floatingAction, openChecks, openChanges };
+  return {
+    pr,
+    menu,
+    floatingAction: mergeMissionButton ?? stepAction,
+    openChecks,
+    openChanges,
+  };
 }
 
 function TasksCapsule({
