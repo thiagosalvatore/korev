@@ -3,7 +3,11 @@ import { highlightFile } from './highlightFile';
 
 describe('highlightFile', () => {
   it('colours SQL keywords and comments', async () => {
-    const lines = await highlightFile('SELECT 1 -- note', 'queries/report.sql');
+    const highlight = () =>
+      highlightFile('SELECT 1 -- note', 'queries/report.sql');
+    // Shiki gives up on a line after 500 ms, and the first call also compiles the grammar.
+    await highlight();
+    const lines = await highlight();
 
     const tokens = lines?.[0] ?? [];
     const colourOf = (text: string) =>
