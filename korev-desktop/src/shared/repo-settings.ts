@@ -277,7 +277,10 @@ function singleCheck(command: string | undefined): RepoCheck[] | undefined {
 
 function checksFrom(value: unknown): RepoCheck[] | undefined {
   const workflow = table(value);
-  if (!Array.isArray(workflow.checks)) return singleCheck(text(workflow.check));
+  if (!Array.isArray(workflow.checks)) {
+    const command = text(workflow.check);
+    return command === undefined ? undefined : (singleCheck(command) ?? []);
+  }
   return workflow.checks.flatMap((entry) => {
     const { name, run, when } = table(entry);
     if (!text(run)?.trim()) return [];
@@ -446,6 +449,7 @@ export const REPO_SETTINGS: {
     default: '',
     toApp: (repo, value) => {
       repo.check = filled(value);
+      repo.checks = undefined;
     },
   },
   checks: {

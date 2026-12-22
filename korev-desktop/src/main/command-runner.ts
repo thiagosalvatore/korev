@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 
 const MISSING_COMMAND_CODE = 'ENOENT';
 const MAX_OUTPUT_CHARS = 5_000_000;
@@ -9,6 +9,7 @@ export interface CommandOptions {
   stdin?: string;
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
+  ownProcessGroup?: boolean;
   onStdoutLine?: (line: string) => void;
 }
 
@@ -80,13 +81,29 @@ function spawnError(file: string, error: NodeJS.ErrnoException): Error {
     : error;
 }
 
+function stopChild(child: ChildProcess, ownProcessGroup = false) {
+  if (!ownProcessGroup || !child.pid) {
+    child.kill();
+    return;
+  }
+  try {
+    process.kill(-child.pid);
+  } catch {
+    child.kill();
+  }
+}
+
 export const runProcess: CommandRunner = (file, args, options) =>
   new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
       reject(new CommandAbortedError(file));
       return;
     }
-    const child = spawn(file, args, { cwd: options.cwd, env: options.env });
+    const child = spawn(file, args, {
+      cwd: options.cwd,
+      env: options.env,
+      detached: options.ownProcessGroup,
+    });
     const stdout = outputCollector();
     const stderr = outputCollector();
     const lines = options.onStdoutLine
@@ -96,7 +113,7 @@ export const runProcess: CommandRunner = (file, args, options) =>
 
     function stop(reason: Error) {
       stopReason = reason;
-      child.kill();
+      stopChild(child, options.ownProcessGroup);
     }
     const onAbort = () => stop(new CommandAbortedError(file));
     const timer = setTimeout(
