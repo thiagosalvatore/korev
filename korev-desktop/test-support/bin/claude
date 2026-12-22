@@ -73,6 +73,16 @@ case "$message" in
     korev task create --title publish --spec "publish the notes" --deps t1
     korev worker start --task t2 > .context/t2-start 2>&1
     korev worker start --task t1 > .context/t1-start 2>&1
+    case "$message" in
+      *orchestrate-background*)
+        echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"bg-1","task_type":"local_bash"}]}'
+        echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":5,"session_id":"fake-session"}'
+        IFS= read -r approval
+        echo '{"type":"user","message":{"role":"user","content":"ack"}}'
+        korev worker start --task t1 > .context/t1-start 2>&1
+        echo '{"type":"system","subtype":"background_tasks_changed","tasks":[]}'
+        ;;
+    esac
     ;;
   *"lane of the plan below"*)
     echo "written by the fake agent" > agent-note.txt

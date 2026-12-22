@@ -329,10 +329,10 @@ export function PlanEditor({
   const toStart = tasksToStart(tasks);
   const plan = workspace.plan!;
   const run = mission.runs.find(({ id }) => id === plan.runId);
-  const working =
-    run && state.runningSessions.includes(run.coordinatorSessionId);
-  const problem = working
-    ? 'The lead is working…'
+  const leadWaits =
+    run && state.waitingSessions.includes(run.coordinatorSessionId);
+  const problem = leadWaits
+    ? 'Answer the lead first'
     : toStart.length
       ? planProblem(toStart)
       : 'Choose a task';
@@ -420,7 +420,7 @@ export function PlanEditor({
         </Button>
         <Button
           variant="secondary"
-          disabled={working || sending}
+          disabled={leadWaits || sending}
           onClick={() => approve([])}
         >
           {tasksRemain(run?.tasks ?? [], plan.tasks)
