@@ -132,3 +132,37 @@ test('opens the chat of an agent from the tasks of a mission', async () => {
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test('shows the code behind an answer, and starts to build from it', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'korev-e2e-'));
+  const repo = await createRepo(home);
+  const { app, window } = await launch(home, repo);
+  try {
+    await window.getByRole('button', { name: 'Open project' }).click();
+    await openNewUi(window);
+    await window.getByRole('tab', { name: 'Ask' }).click();
+    const message = window.getByRole('textbox', { name: 'Message' });
+    await message.fill('name-the-readme');
+    await message.press('Enter');
+
+    await expect(
+      window.getByRole('article', { name: 'README.md' }),
+    ).toBeVisible();
+    await waitForAgentsToFinish(window);
+    await snap(window, '64-question');
+
+    await window
+      .getByRole('button', { name: 'Start building from this' })
+      .click();
+    await expect(
+      window.getByRole('tablist', { name: 'Work' }).getByRole('tab'),
+    ).not.toHaveCount(0);
+    await expect
+      .poll(async () => (await appState(window)).askChats.length)
+      .toBe(0);
+    await waitForAgentsToFinish(window);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

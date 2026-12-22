@@ -19,6 +19,7 @@ import {
   type ExplainerRef,
   type FilePatch,
   type LayerSummary,
+  type Risk,
   type RiskLevel,
   type StackLayer,
   type TourStep,
@@ -49,7 +50,11 @@ const RISK_STYLES: Record<RiskLevel, { label: string; className: string }> = {
   },
 };
 
-function useExplainer(sessionId: string, ref: ExplainerRef) {
+export function useExplainer(
+  sessionId: string,
+  ref: ExplainerRef,
+  changedStats = '',
+) {
   const [explainer, setExplainer] = useState<Explainer | null>(null);
   useEffect(() => {
     let current = true;
@@ -59,7 +64,7 @@ function useExplainer(sessionId: string, ref: ExplainerRef) {
     return () => {
       current = false;
     };
-  }, [sessionId, ref.status, ref.revision]);
+  }, [sessionId, ref.status, ref.revision, changedStats]);
   return explainer;
 }
 
@@ -103,11 +108,11 @@ function Section({
   );
 }
 
-function updateExplainer(sessionId: string) {
+export function updateExplainer(sessionId: string) {
   return api.updateExplainer(sessionId).then(reportFailure);
 }
 
-function Briefing({
+export function Briefing({
   sessionId,
   title,
   content,
@@ -144,7 +149,7 @@ function Briefing({
   );
 }
 
-function StatusBanner({
+export function StatusBanner({
   sessionId,
   explainer,
 }: {
@@ -344,7 +349,7 @@ function StackLayers({
   );
 }
 
-function Overview({
+export function Overview({
   content,
   glossary,
 }: {
@@ -382,7 +387,7 @@ function Overview({
   );
 }
 
-function Flow({
+export function Flow({
   flow,
   glossary,
 }: {
@@ -424,14 +429,14 @@ function Flow({
   );
 }
 
-function Risks({
+export function Risks({
   risks,
   glossary,
   onOpen,
 }: {
   risks: ExplainerContent['risks'];
   glossary: GlossaryEntry[];
-  onOpen: (file: string) => void;
+  onOpen: (risk: Risk) => void;
 }) {
   if (!risks.length) return null;
   return (
@@ -462,7 +467,7 @@ function Risks({
                 <button
                   type="button"
                   className="w-fit cursor-pointer border-0 bg-transparent p-0 font-mono text-xs text-accent-text hover:underline"
-                  onClick={() => onOpen(risk.file ?? '')}
+                  onClick={() => onOpen(risk)}
                 >
                   {risk.file}
                 </button>
@@ -475,7 +480,7 @@ function Risks({
   );
 }
 
-function Questions({ questions }: { questions: string[] }) {
+export function Questions({ questions }: { questions: string[] }) {
   if (!questions.length) return null;
   return (
     <Section icon="messages-square" title="Questions for the author">
@@ -540,11 +545,8 @@ function Files({
       ) : null}
       {content.routine.length ? (
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {content.routine.map((entry) => (
-            <li
-              key={entry.file}
-              className="flex items-baseline gap-3 px-2 text-sm"
-            >
+          {content.routine.map((entry, index) => (
+            <li key={index} className="flex items-baseline gap-3 px-2 text-sm">
               <span className="font-mono text-xs text-fg-1">{entry.file}</span>
               <span className="text-fg-3">{entry.reason}</span>
             </li>
@@ -555,7 +557,7 @@ function Files({
   );
 }
 
-function Glossary({ glossary }: { glossary: GlossaryEntry[] }) {
+export function Glossary({ glossary }: { glossary: GlossaryEntry[] }) {
   if (!glossary.length) return null;
   return (
     <Section icon="book-open" title="Words used here">
@@ -571,7 +573,7 @@ function Glossary({ glossary }: { glossary: GlossaryEntry[] }) {
   );
 }
 
-function stepOfFile(tour: TourStep[], file: string): number {
+function stepOfFile(tour: TourStep[], file?: string): number {
   return tour.findIndex((step) =>
     step.changes.some((change) => change.file === file),
   );
@@ -655,7 +657,7 @@ function Explanation({
       <Risks
         risks={content.risks}
         glossary={content.glossary}
-        onOpen={(file) => openStep(stepOfFile(content.tour, file))}
+        onOpen={({ file }) => openStep(stepOfFile(content.tour, file))}
       />
       <Questions questions={content.questions} />
       <Files content={content} patch={explainer.patch} />

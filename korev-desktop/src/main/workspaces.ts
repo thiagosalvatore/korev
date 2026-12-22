@@ -48,6 +48,7 @@ import {
   detachWorktree,
   fetchRef,
   isClean,
+  mergeBranch,
   listWorktrees,
   prepareWorktree,
   removeCleanWorktree,
@@ -638,7 +639,14 @@ export async function copyLocalFiles(
   );
 }
 
+async function addEarlierWork(ctx: Context, workspace: Workspace) {
+  const env = agentSigningEnv(ctx);
+  for (const branch of workspace.buildsOn ?? [])
+    await mergeBranch(ctx.git, workspace.path, branch, env);
+}
+
 async function finishWorktree(ctx: Context, repo: Repo, workspace: Workspace) {
+  await addEarlierWork(ctx, workspace);
   await copyLocalFiles(ctx, repo, workspace);
   ctx.setStatus(workspace.id, 'idle');
   ctx.runtime(workspace.id).pendingPrompt = null;
@@ -1156,10 +1164,12 @@ function addLaneWorkspace(
   origin: Workspace,
   lane: PlanLane,
   laneOptions: SendOptions,
+  buildsOn: string[],
 ): Workspace {
   const repo = ctx.repo(lane.repoId ?? origin.repoId);
-  const baseBranch =
+  const ownBase =
     repo.id === origin.repoId ? origin.baseBranch : repo.defaultBranch;
+  const baseBranch = buildsOn.at(-1) ?? ownBase;
   const name = uniqueName(
     nameFromTask(lane.name),
     workspaceNames(ctx, repo.id),
@@ -1172,6 +1182,7 @@ function addLaneWorkspace(
     laneOptions,
     { kind: 'new', baseBranch },
   );
+  if (buildsOn.length) workspace.buildsOn = buildsOn;
   if (repo.id === origin.repoId) workspace.folderId = laneFolderId(ctx, origin);
   return workspace;
 }
@@ -1240,9 +1251,10 @@ export function addLinkedWorkspace(
   task: SendOptions,
   plan: string | null,
   send: SendTask,
+  buildsOn: string[] = [],
 ): Workspace {
   origin.groupId ??= ctx.deps.newId();
-  const workspace = addLaneWorkspace(ctx, origin, lane, task);
+  const workspace = addLaneWorkspace(ctx, origin, lane, task, buildsOn);
   ctx.background(
     prepareNamedWorkspaces(
       ctx,
@@ -1265,6 +1277,7 @@ export function createLaneWorkspaces(
   plan: string,
   send: SendTask,
   unattended = false,
+  role?: string,
 ) {
   const groupId = (origin.groupId ??= ctx.deps.newId());
   for (const lane of lanes.map((entry) => withLaneRepo(ctx, origin, entry))) {
@@ -1275,6 +1288,7 @@ export function createLaneWorkspaces(
       member || addLinkedWorkspace(ctx, origin, lane, laneOptions, plan, send);
     armWorkflow(builder, builder.sessions[0]?.id ?? null);
     if (unattended) builder.unattended = true;
+    if (role) builder.sessions[0].role = role;
   }
   ctx.store.save();
   ctx.emitState();

@@ -25,7 +25,7 @@ interface OpenPr {
 
 const OUTSIDE_THE_MISSION = 'Sits on a pull request outside this mission';
 
-function tasksFirst(mission: Mission): Workspace[] {
+export function tasksFirst(mission: Mission): Workspace[] {
   const ofTasks = mission.tasks.flatMap(
     (task) =>
       mission.workspaces.find(({ id }) => id === task.workspaceId) ?? [],
