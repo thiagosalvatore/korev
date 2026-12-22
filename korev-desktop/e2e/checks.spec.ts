@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   appState,
+  closeApp,
   createRepo,
   git,
   launch,
@@ -113,7 +114,7 @@ test('finds the checks of a repository, small and large, light and dark', async 
       await dialog.getByRole('button', { name: 'Cancel' }).click();
     });
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -158,7 +159,7 @@ test('warns about a test that passes without the fix, and asks for a better one'
     await waitForAgentsToFinish(window);
     await snap(window, '62-checks-better-test');
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -202,7 +203,7 @@ test('completes a task only after its agent fixed the check that failed', async 
       window.getByText(/Korev ran the repository check/).first(),
     ).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

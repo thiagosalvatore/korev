@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  closeApp,
   createRepo,
   launch,
   openNewUi,
@@ -75,7 +76,7 @@ test('asks at the cost limit, stops, and continues with more money', async () =>
     await expect(window.getByText('$3.00')).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

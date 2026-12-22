@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { KorevBridge } from '../src/shared/api';
 import type { Settings } from '../src/shared/model';
-import { appState, createRepo, launch, openNewUi, snap } from './helpers';
+import {
+  closeApp,
+  appState,
+  createRepo,
+  launch,
+  openNewUi,
+  snap,
+} from './helpers';
 
 const PAGES = [
   'General',
@@ -100,7 +107,7 @@ test('changes settings in the new UI, small and large, light and dark', async ()
     await window.keyboard.press('Escape');
     await expect(nav).toHaveCount(0);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

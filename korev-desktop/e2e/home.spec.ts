@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { KorevBridge } from '../src/shared/api';
 import {
   appState,
+  closeApp,
   createRepo,
   launch,
   openNewUi,
@@ -105,7 +106,7 @@ test('starts, asks and queues work from Home', async () => {
       .toBe(true);
     await stopUnattendedRuns(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -151,7 +152,7 @@ test('answers from Home, and shows what runs and what is new', async () => {
       missions.getByRole('button', { name: /Answered/ }),
     ).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -297,7 +298,7 @@ test('moves a mission to a folder, and finds chats, pages and links in Home', as
     await expect(message).toHaveValue('My own words\n\nFix the login bug');
     await expect(message).toBeFocused();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

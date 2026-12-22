@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fakeGithub, type FakePr } from './fake-gh';
 import {
   appState,
+  closeApp,
   createRepo,
   git,
   launch,
@@ -120,7 +121,7 @@ test('stops when the second repository fails, survives a restart, and goes on', 
       '92',
     ]);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

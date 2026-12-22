@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   appState,
+  closeApp,
   createRepo,
   launch,
   openNewUi,
@@ -49,7 +50,7 @@ test('sends a comment on a diff, opens a file and a terminal next to the chat', 
     await expect(window.locator('.xterm')).toBeVisible();
     await expect(message).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -91,7 +92,7 @@ test('opens a second chat in a mission, archives it and reopens it', async () =>
     await expect(chats.getByRole('tab')).toHaveCount(3);
     await expect(message).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -129,7 +130,7 @@ test('opens the chat of an agent from the tasks of a mission', async () => {
     await window.getByRole('button', { name: 'All tasks' }).click();
     await expect(tasks).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -166,7 +167,7 @@ test('shows the code behind an answer, and starts to build from it', async () =>
     ).toHaveCount(2);
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -196,7 +197,7 @@ test('starts the agents of a mission on the plan as you changed it', async () =>
     await expect(window.getByText(/The user approved the plan/)).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -229,7 +230,7 @@ test('pauses the agents of a mission, holds your messages, and continues', async
     await expect(chat.getByText('This mission is paused.')).toHaveCount(0);
     await waitForReview(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });

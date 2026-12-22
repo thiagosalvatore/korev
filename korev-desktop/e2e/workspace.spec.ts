@@ -15,20 +15,21 @@ import path from 'node:path';
 import type { KorevBridge } from '../src/shared/api';
 import type { AppState } from '../src/shared/model';
 import {
-  git,
-  createRepo,
-  snap,
-  runningAgents,
-  waitForAgentsToFinish,
-  stopUnattendedRuns,
-  recordSpeech,
-  spokenSentences,
-  pickRepositories,
-  launchApp,
-  runKorevCli,
-  launch,
   appState,
+  closeApp,
+  createRepo,
+  git,
+  launch,
+  launchApp,
   openNewUi,
+  pickRepositories,
+  recordSpeech,
+  runKorevCli,
+  runningAgents,
+  snap,
+  spokenSentences,
+  stopUnattendedRuns,
+  waitForAgentsToFinish,
 } from './helpers';
 
 const ONE_PIXEL_PNG_BASE64 =
@@ -85,7 +86,7 @@ test('creates a workspace, runs an agent turn, shows the diff and archives it', 
     await expect(window.getByRole('region', { name: 'History' })).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -158,7 +159,7 @@ test('plans a task across two repositories once and hands each its lane', async 
     ).toHaveCount(2);
     await snap(window, '07b-board-by-task');
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -207,7 +208,7 @@ test('runs a workspace unattended through the check and review to a draft PR', a
     await snap(window, '31-unattended-pr-opened');
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -245,7 +246,7 @@ test('lets an agent start a worker and wakes it with the worker report', async (
     await expect(runCard.getByText('Ready')).toBeVisible();
     await snap(window, '08-orchestration-runs');
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -269,7 +270,7 @@ test('asks the user to decide in the coordinator chat and passes the choice on',
     ).toContainText('The user chose: no');
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -327,7 +328,7 @@ test('asks a question about a repository without creating a workspace', async ()
     await snap(window, '06b-ask-moved-to-workspace');
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -380,7 +381,7 @@ test('fills New workspace from a korev:// link without starting anything', async
     )) as AppState;
     expect(state.workspaces).toHaveLength(0);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -404,7 +405,7 @@ test('creates a workspace from an existing branch with the create-from picker', 
     const workspaces = window.getByRole('navigation', { name: 'Workspaces' });
     await expect(workspaces.getByText('feature/login')).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -462,7 +463,7 @@ test('renames a workspace and keeps the name after a restart', async () => {
       was.path,
     ]);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -501,7 +502,7 @@ test('asks before a tool call when approvals are on and continues after Allow', 
     await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -527,7 +528,7 @@ test('truncates a long running command instead of scrolling the chat sideways', 
     await window.getByRole('button', { name: 'Stop agent' }).click();
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -588,7 +589,7 @@ test('reviews a turn, searches the workspace and edits a file', async () => {
     await snap(window, '08-edited');
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -616,7 +617,7 @@ test('opens a file the agent mentions from outside the workspace', async () => {
     await snap(window, '09-mentioned-file');
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -693,7 +694,7 @@ test('browses the artifacts in .context and drags one into the message', async (
     await expect(panel.getByRole('tab', { name: /Changes\s*1/ })).toBeVisible();
     await snap(window, '11-image-artifact');
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -748,7 +749,7 @@ test('opens a terminal tab and an in-app browser tab', async () => {
     await expect(address).toHaveValue(`http://127.0.0.1:${port}/`);
     await snap(window, '09-browser');
   } finally {
-    await app.close();
+    await closeApp(app);
     server.close();
     await rm(home, { recursive: true, force: true });
   }
@@ -825,7 +826,7 @@ test('shows chats from two workspaces side by side in the grid', async () => {
       third.getByRole('button', { name: 'Choose workspace' }),
     ).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -870,7 +871,7 @@ test('runs a terminal in a grid pane and keeps it in the full view', async () =>
       'korev-grid-terminal',
     );
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -932,7 +933,7 @@ test('keeps an agent working after Quit and finishes its turn when reopened', as
     );
     expect(transcript).toContain('I added agent-note.txt.');
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });
 
@@ -989,7 +990,7 @@ test('moves a workspace from Working to Done on the board', async () => {
       window.getByRole('main').getByText('I added agent-note.txt.'),
     ).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1065,7 +1066,7 @@ test('explains the changes of a workspace step by step', async () => {
     ).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1155,7 +1156,7 @@ test("explains a teammate's pull request in a read-only Ask chat", async () => {
       .toContain('The README now says how to install the app.');
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1210,7 +1211,7 @@ test('reviews a pull request from the inbox in one click', async () => {
     await expect(window.getByText('I added agent-note.txt.')).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1252,7 +1253,7 @@ test("reviews a teammate's pull request picked with the shortcut", async () => {
     await snap(window, '17-review-pr');
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1282,7 +1283,7 @@ test('keeps a workspace under Waiting for you while its PR has unanswered review
     await expect(waiting).toBeHidden();
     await expect(handback).toBeHidden();
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1311,7 +1312,7 @@ test('sends unanswered review comments to the agent when PRs are kept ready', as
     ).toHaveAttribute('aria-pressed', 'true');
     await snap(window, '20-keep-pr-ready');
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1349,7 +1350,7 @@ test('runs korev from the user terminal but refuses agents without access', asyn
     ).toBeVisible();
     await waitForAgentsToFinish(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1420,7 +1421,7 @@ test('queues unattended tasks from the terminal and starts one per free slot', a
     ).toBeVisible();
     await stopUnattendedRuns(window);
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -1479,7 +1480,7 @@ test('opens every page of the new UI, small and large, light and dark', async ()
       }
     }
   } finally {
-    await app.close();
+    await closeApp(app);
     await rm(home, { recursive: true, force: true });
   }
 });
