@@ -7,6 +7,7 @@ import {
   closeApp,
   createRepo,
   launch,
+  missionRows,
   openNewUi,
   snap,
   waitForAgentsToFinish,
@@ -91,6 +92,25 @@ test('opens a second chat in a mission, archives it and reopens it', async () =>
       .toBeNull();
     await expect(chats.getByRole('tab')).toHaveCount(3);
     await expect(message).toBeVisible();
+
+    await window.getByRole('button', { name: 'Home', exact: true }).click();
+    const row = missionRows(window).first();
+    await row.focus();
+    await window.keyboard.press('Tab');
+    const actions = window.getByRole('button', { name: 'Mission actions' });
+    await expect(actions).toBeFocused();
+    await row.hover();
+    await actions.click();
+    await snap(window, '63-mission-row-menu');
+    await window.getByRole('menuitem', { name: 'Archive' }).click();
+    await window
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Archive', exact: true })
+      .click();
+    await expect(row).toBeHidden();
+    await expect(
+      window.getByRole('heading', { name: 'What do you want to do?' }),
+    ).toBeVisible();
   } finally {
     await closeApp(app);
     await rm(home, { recursive: true, force: true });

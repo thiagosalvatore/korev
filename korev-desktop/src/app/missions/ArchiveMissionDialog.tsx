@@ -1,6 +1,5 @@
-import { useCallback } from 'react';
 import { Button, Dialog } from '../../design-system';
-import type { Mission } from '../../shared/missions';
+import { findMission, type Mission } from '../../shared/missions';
 import type { AppState } from '../../shared/model';
 import { archiveMission } from '../actions';
 import { setUi, useUi } from '../ui-store';
@@ -22,18 +21,21 @@ function consequences(working: number): string {
     .join(' ');
 }
 
+const close = () => setUi({ archivingMission: null });
+
 export function ArchiveMissionDialog({
   state,
-  mission,
+  missions,
 }: {
   state: AppState;
-  mission: Mission;
+  missions: Mission[];
 }) {
-  const open = useUi((ui) => ui.archivingMission);
-  const close = useCallback(() => setUi({ archivingMission: false }), []);
+  const missionId = useUi((ui) => ui.archivingMission);
+  const mission = missionId ? findMission(missions, missionId) : undefined;
+  if (!mission) return null;
   return (
     <Dialog
-      open={open}
+      open
       onClose={close}
       title={`Archive ${mission.title}?`}
       description={consequences(workingAgents(state, mission))}

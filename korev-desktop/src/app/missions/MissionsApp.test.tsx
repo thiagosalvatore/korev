@@ -142,6 +142,105 @@ describe('MissionsApp', () => {
   });
 });
 
+describe('the menu of a mission in the sidebar', () => {
+  const openRowMenu = (title: string) => {
+    const list = screen.getByRole('navigation', { name: 'Missions' });
+    const row = within(list).getByRole('button', { name: new RegExp(title) });
+    fireEvent.click(
+      within(row.parentElement!).getByRole('button', {
+        name: 'Mission actions',
+      }),
+    );
+  };
+
+  beforeEach(() => {
+    setUi({ newUi: true });
+    call.mockImplementation(async (method) =>
+      method === 'archiveMission' ? { ok: true, value: undefined } : [],
+    );
+  });
+
+  afterEach(() => {
+    call.mockImplementation(async () => []);
+  });
+
+  it('archives an unfinished mission after it asks, and stays on the page', () => {
+    render(<MissionsApp state={state} />);
+    openRowMenu('billing');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    const dialog = screen.getByRole('dialog', { name: 'Archive billing?' });
+    expect(call).not.toHaveBeenCalledWith('archiveMission', expect.anything());
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
+
+    expect(call).toHaveBeenCalledWith('archiveMission', [['billing']]);
+    expect(getUi().missionPage).toEqual({ kind: 'home' });
+  });
+
+  it('archives a question at once, and cannot rename it', () => {
+    const ask = {
+      id: 'why',
+      repoIds: ['web'],
+      createdAt: '2026-01-01',
+      archivedAt: null,
+      session: { id: 'why-chat', title: 'Why is it slow', agent: 'claude' },
+    };
+    render(
+      <MissionsApp
+        state={{ ...state, askChats: [ask] } as unknown as AppState}
+      />,
+    );
+    openRowMenu('Why is it slow');
+    expect(screen.queryByRole('menuitem', { name: 'Rename' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    expect(call).toHaveBeenCalledWith('archiveAskChat', ['why']);
+  });
+
+  it('keeps the name you type when the mission moves to another group', () => {
+    const { rerender } = render(<MissionsApp state={state} />);
+    openRowMenu('dark-mode');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mission name' }), {
+      target: { value: 'Night theme' },
+    });
+
+    const runtime = {
+      ...state.runtime,
+      'dark-mode': { status: 'waiting', prs: [] },
+    };
+    rerender(
+      <MissionsApp state={{ ...state, runtime } as unknown as AppState} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+
+    expect(call).toHaveBeenCalledWith('renameWorkspace', [
+      'dark-mode',
+      'Night theme',
+    ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('has no menu for a mission that waits in the queue', () => {
+    const queued = { id: 'later', repoId: 'web', prompt: 'Fix the login' };
+    render(
+      <MissionsApp
+        state={
+          {
+            ...state,
+            workspaces: [],
+            unattendedQueue: [queued],
+          } as unknown as AppState
+        }
+      />,
+    );
+    const list = screen.getByRole('navigation', { name: 'Missions' });
+    expect(list.textContent).toContain('Fix the login');
+    expect(
+      within(list).queryByRole('button', { name: 'Mission actions' }),
+    ).toBeNull();
+  });
+});
+
 describe('commands in the new UI', () => {
   it('never act on the workspace that the old UI had open', () => {
     setUi({ newUi: true, workspaceId: 'dark-mode' });
@@ -227,7 +326,8 @@ describe('many missions', () => {
   const rows = () =>
     within(screen.getByRole('navigation', { name: 'Missions' }))
       .getAllByRole('button')
-      .map((row) => row.textContent);
+      .map((row) => row.textContent)
+      .filter(Boolean);
   const shows = (...names: string[]) =>
     names.map((name) => expect.stringContaining(name));
 

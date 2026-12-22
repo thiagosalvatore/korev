@@ -20,6 +20,7 @@ import {
   createRepo,
   git,
   launch,
+  missionRows,
   launchApp,
   openNewUi,
   pickRepositories,
@@ -1439,8 +1440,7 @@ test('opens every page of the new UI, small and large, light and dark', async ()
 
     await openNewUi(window);
 
-    const missions = window.getByRole('navigation', { name: 'Missions' });
-    await expect(missions.getByRole('button')).toHaveCount(1);
+    await expect(missionRows(window)).toHaveCount(1);
     const pages = ['Home', 'Pull requests', 'Scheduled', 'All missions'];
     for (const theme of ['dark', 'light']) {
       await window.evaluate(
@@ -1475,7 +1475,7 @@ test('opens every page of the new UI, small and large, light and dark', async ()
             page.replace(' ', '-').toLowerCase(),
           );
         }
-        await missions.getByRole('button').click();
+        await missionRows(window).click();
         await check(/note/i, 'mission');
       }
     }

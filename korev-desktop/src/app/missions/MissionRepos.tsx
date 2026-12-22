@@ -2,6 +2,16 @@ import type { Mission } from '../../shared/missions';
 import type { Repo } from '../../shared/model';
 import { RepoAvatar } from '../RepoAvatar';
 
+function missionRepos(mission: Mission, repos: Repo[]): Repo[] {
+  return repos.filter((repo) => mission.repoIds.includes(repo.id));
+}
+
+export function missionRepoNames(mission: Mission, repos: Repo[]): string {
+  return missionRepos(mission, repos)
+    .map((repo) => repo.name)
+    .join(', ');
+}
+
 export function MissionRepos({
   mission,
   repos,
@@ -9,13 +19,12 @@ export function MissionRepos({
   mission: Mission;
   repos: Repo[];
 }) {
-  const shown = repos.filter((repo) => mission.repoIds.includes(repo.id));
   return (
     <span
       className="flex flex-none gap-1"
-      title={shown.map((repo) => repo.name).join(', ')}
+      title={missionRepoNames(mission, repos)}
     >
-      {shown.map((repo) => (
+      {missionRepos(mission, repos).map((repo) => (
         <RepoAvatar key={repo.id} repo={repo} />
       ))}
     </span>

@@ -142,7 +142,8 @@ export interface UiState {
   missionPage: MissionRoute;
   missionPane: MissionPane | null;
   workHidden: boolean;
-  archivingMission: boolean;
+  archivingMission: string | null;
+  renamingMission: string | null;
   sideBySide: (string | null)[];
   unfoldedGroups: MissionStatus[];
   addedRepoIds: string[];
@@ -190,7 +191,8 @@ const INITIAL: UiState = {
   missionPage: { kind: 'home' },
   missionPane: null,
   workHidden: false,
-  archivingMission: false,
+  archivingMission: null,
+  renamingMission: null,
   sideBySide: [],
   unfoldedGroups: [],
   addedRepoIds: [],
@@ -262,7 +264,8 @@ function load(): UiState {
       ...saved,
       gitTab: knownGitTab(saved?.gitTab),
       palette: false,
-      archivingMission: false,
+      archivingMission: null,
+      renamingMission: null,
       prPicker: null,
       updateOpen: false,
       quit: 'closed',
