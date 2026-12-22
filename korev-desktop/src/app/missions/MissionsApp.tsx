@@ -100,18 +100,17 @@ function openWorkspaceIds(mission: Mission | undefined, shownId: string) {
 }
 
 function useFocusOnOpenMission(all: Mission[]) {
-  const shownId = useUi(({ missionPage }) =>
-    missionPage.kind === 'mission' ? missionPage.id : '',
-  );
+  const page = useUi((ui) => ui.missionPage);
+  const shownId = page.kind === 'mission' ? page.id : '';
   const mission = findMission(all, shownId);
   const workspaceIds = openWorkspaceIds(mission, shownId).join(',');
   const askChatId = mission?.ask?.id ?? null;
   useEffect(() => {
     void api.focusWorkspaces(workspaceIds ? workspaceIds.split(',') : []);
-  }, [workspaceIds]);
+  }, [page, workspaceIds]);
   useEffect(() => {
     void api.focusAsk(askChatId);
-  }, [askChatId]);
+  }, [page, askChatId]);
 }
 
 export function MissionsApp({ state }: { state: AppState }) {

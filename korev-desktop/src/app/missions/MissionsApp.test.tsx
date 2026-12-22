@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppState, Workspace } from '../../shared/model';
 import {
@@ -10,7 +17,7 @@ import {
   selectWorkspace,
 } from '../actions';
 import { CommandPalette } from '../CommandPalette';
-import { runCommand } from '../useCommands';
+import { runCommand, useCommands } from '../useCommands';
 import { getUi, resetUiForTests, setUi } from '../ui-store';
 import { MissionsApp } from './MissionsApp';
 
@@ -176,6 +183,31 @@ describe('opening things in the new UI', () => {
     render(<MissionsApp state={lanes} />);
     expect(screen.getByRole('heading', { name: 'lead' })).toBeTruthy();
     expect(call).toHaveBeenCalledWith('focusWorkspaces', [['worker', 'lead']]);
+  });
+
+  it('clears the unread marks again when you open the same mission again', () => {
+    selectWorkspace('lead');
+    render(<MissionsApp state={lanes} />);
+    call.mockClear();
+    act(() => selectWorkspace('lead'));
+    expect(call).toHaveBeenCalledWith('focusWorkspaces', [['lead', 'worker']]);
+  });
+
+  it('stays on the page when a notification has no workspace', () => {
+    const listeners: Record<string, (payload: unknown) => void> = {};
+    window.korev = {
+      call,
+      on: (event: string, listener: (payload: unknown) => void) => {
+        listeners[event] = listener;
+        return () => {};
+      },
+    } as unknown as Window['korev'];
+    renderHook(() => useCommands(lanes));
+
+    listeners['focus-workspace']('');
+    expect(getUi().missionPage).toEqual({ kind: 'home' });
+    listeners['focus-workspace']('worker');
+    expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'worker' });
   });
 
   it('opens Home to start work or to ask, and a question by its id', () => {

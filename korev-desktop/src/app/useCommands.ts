@@ -213,7 +213,12 @@ export function useCommands(state: AppState | null) {
     const stopCommands = on('command', (command) => {
       if (latest.current) runCommand(latest.current, command);
     });
-    const stopFocus = on('focus-workspace', selectWorkspace);
+    const stopFocus = on('focus-workspace', (workspaceId) => {
+      const known = latest.current?.workspaces.some(
+        (workspace) => workspace.id === workspaceId,
+      );
+      if (known || !getUi().newUi) selectWorkspace(workspaceId);
+    });
     const stopFocusAsk = on('focus-ask', (askChatId) => openAsk(askChatId));
     const stopToasts = on('toast', ({ title, tone }) => toast(title, tone));
     return () => {
