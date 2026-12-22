@@ -2158,6 +2158,21 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     );
   });
 
+  it('marks the answer to a question as new until you open the question', async () => {
+    const repo = await addRepo();
+    const unread = async (id: string) =>
+      (await korev.api.getState()).askChats.find((entry) => entry.id === id)
+        ?.unread;
+
+    const elsewhere = await askAndWait([repo.id], 'Where is the README?');
+    await waitFor(async () => (await unread(elsewhere.id)) === true);
+    await korev.api.focusAsk(elsewhere.id);
+    expect(await unread(elsewhere.id)).toBeUndefined();
+
+    await sendAndWait(elsewhere.session.id, 'And the license?');
+    expect(await unread(elsewhere.id)).toBeUndefined();
+  });
+
   it('stamps an Ask chat with the time of its last message', async () => {
     const repo = await addRepo();
     vi.useFakeTimers({ toFake: ['Date'] });

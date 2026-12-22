@@ -605,7 +605,7 @@ export function workflowReasonLabel(reason: WorkflowReason): string {
   const detail = reason.detail ?? '';
   switch (reason.code) {
     case 'clean':
-      return 'Agent review: no blocking findings';
+      return detail || 'Agent review: no blocking findings';
     case 'findings-left':
       return `${detail} blocking findings left after ${MAX_REVIEW_ROUNDS} rounds`;
     case 'goal-unfinished':
@@ -615,7 +615,9 @@ export function workflowReasonLabel(reason: WorkflowReason): string {
     case 'pr-not-opened':
       return 'Agent review passed, but the builder did not open a PR';
     case 'check-failed':
-      return `\`${detail}\` still fails after ${MAX_CHECK_ROUNDS} fixes`;
+      return `\`${detail}\` still fails after ${reason.fixes ?? MAX_CHECK_ROUNDS} fixes`;
+    case 'check-blocked':
+      return `The checks did not run: ${detail}`;
     case 'review-stopped':
       return 'Agent review stopped before it finished';
     case 'review-failed':

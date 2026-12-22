@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Button, cn, Icon } from '../../design-system';
 import {
+  answerQuestions,
   DISMISS_QUESTION,
   QUESTION_REPLY_HINT,
   togglePick,
@@ -60,6 +61,7 @@ export interface QuestionPanelProps {
   picks: QuestionPicks;
   onPick(question: string, labels: string[]): void;
   onRespond(response: PermissionResponse): void;
+  onAnswer?(): void;
 }
 
 export function QuestionPanel({
@@ -67,6 +69,7 @@ export function QuestionPanel({
   picks,
   onPick,
   onRespond,
+  onAnswer,
 }: QuestionPanelProps) {
   return (
     <div
@@ -91,6 +94,16 @@ export function QuestionPanel({
         />
       ))}
       <div className="flex items-center gap-2">
+        {onAnswer ? (
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!answerQuestions(questions, picks)}
+            onClick={onAnswer}
+          >
+            Send answer
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="ghost"
@@ -98,7 +111,9 @@ export function QuestionPanel({
         >
           Dismiss
         </Button>
-        <span className="text-xs text-fg-3">{QUESTION_REPLY_HINT}</span>
+        {onAnswer ? null : (
+          <span className="text-xs text-fg-3">{QUESTION_REPLY_HINT}</span>
+        )}
       </div>
     </div>
   );

@@ -10,14 +10,11 @@ import {
   type WorkspaceRuntime,
 } from '../shared/model';
 import { defaultSettings } from '../shared/settings-registry';
+import { autoTeam, soloTeam, type Team } from '../shared/teams';
 import type { TurnOutcome } from './chats';
 import type { Context } from './context';
-import {
-  armWorkflow,
-  createWorkflow,
-  type CheckResult,
-  type WorkflowHost,
-} from './workflow';
+import type { ChecksResult } from './check-runs';
+import { armWorkflow, createWorkflow, type WorkflowHost } from './workflow';
 
 const OK: Result = { ok: true, value: undefined };
 const CHANGED = [{ path: 'a.ts', status: 'M' }] as TurnOutcome['files'];
@@ -28,6 +25,16 @@ function chat(id: string): ChatSession {
 
 function reply(blocking: number) {
   return `Findings.\n\`\`\`korev-review\n{"blocking": ${blocking}}\n\`\`\``;
+}
+
+const UNIT_TESTS = {
+  name: 'tests',
+  run: 'npm test',
+  when: 'each-task',
+} as const;
+
+function failing(output = 'FAIL'): ChecksResult {
+  return { kind: 'failed', failures: [{ command: UNIT_TESTS.run, output }] };
 }
 
 const GOAL_DONE = 'Done.\n```korev-goal\n{"done": true}\n```';
@@ -67,8 +74,13 @@ function setup() {
     background: (task: Promise<unknown>) => tasks.push(task),
   } as unknown as Context;
   const tasks: Promise<unknown>[] = [];
-  const config = { agentReview: true, check: '', prompts: {} } as RepoConfig;
-  const checkResults: CheckResult[] = [];
+  const config = {
+    agentReview: true,
+    checks: [],
+    prompts: {},
+    sources: { agentReview: 'settings.toml' },
+  } as unknown as RepoConfig;
+  const checkResults: ChecksResult[] = [];
   const sent: { sessionId: string; text: string }[] = [];
   const running = new Set<string>();
   const host = {
@@ -85,9 +97,13 @@ function setup() {
       return OK;
     }),
     alert: vi.fn(),
-    runCheck: vi.fn(
-      async () => checkResults.shift() ?? { passed: true, output: '' },
-    ),
+    checks: {
+      run: vi.fn(
+        async (): Promise<ChecksResult> =>
+          checkResults.shift() ?? { kind: 'passed' },
+      ),
+      cancel: vi.fn(),
+    },
   } satisfies WorkflowHost;
   const workflow = createWorkflow(ctx, host);
   const settled = async () => {
@@ -290,11 +306,11 @@ describe('agent review loop', () => {
 
   it('sends a failing check to the builder, then reviews once it passes', async () => {
     const t = setup();
-    t.config.check = 'npm test';
-    t.checkResults.push({ passed: false, output: 'FAIL a.test.ts' });
+    t.config.checks = [UNIT_TESTS];
+    t.checkResults.push(failing('FAIL a.test.ts'));
     armWorkflow(t.workspace, 'builder');
     await t.finishTurn('builder', turn());
-    expect(t.host.runCheck).toHaveBeenCalledWith(t.workspace, 'npm test');
+    expect(t.host.checks.run).toHaveBeenCalledWith(t.workspace, [UNIT_TESTS]);
     expect(t.workspace.workflow?.stage).toBe('fixing');
     expect(t.sent.at(-1)).toMatchObject({ sessionId: 'builder' });
     expect(t.sent.at(-1)?.text).toContain('FAIL a.test.ts');
@@ -306,7 +322,7 @@ describe('agent review loop', () => {
     });
     await t.finishTurn(t.reviewId(), turn({ reply: reply(1) }));
     await t.finishTurn('builder', turn());
-    expect(t.host.runCheck).toHaveBeenCalledTimes(3);
+    expect(t.host.checks.run).toHaveBeenCalledTimes(3);
     expect(t.workspace.workflow).toMatchObject({
       stage: 'reviewing',
       round: 2,
@@ -315,9 +331,8 @@ describe('agent review loop', () => {
 
   it('gives up when the check still fails after the last fix', async () => {
     const t = setup();
-    t.config.check = 'npm test';
-    const failing = { passed: false, output: 'FAIL' };
-    t.checkResults.push(...Array(MAX_CHECK_ROUNDS + 1).fill(failing));
+    t.config.checks = [UNIT_TESTS];
+    t.checkResults.push(...Array(MAX_CHECK_ROUNDS + 1).fill(failing()));
     armWorkflow(t.workspace, 'builder');
     await t.finishTurn('builder', turn());
     for (let fix = 0; fix < MAX_CHECK_ROUNDS; fix++)
@@ -414,5 +429,130 @@ describe('agent review loop', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a mission with a team', () => {
+  function setupTeam(change: (team: Team) => Team = (team) => team) {
+    const t = setup();
+    t.config.agentReview = false;
+    t.config.sources.agentReview = 'default';
+    t.config.checks = [UNIT_TESTS];
+    t.workspace.teamCopy = change(soloTeam(t.state.settings));
+    armWorkflow(t.workspace, 'builder');
+    return t;
+  }
+
+  it('runs the checks without a review when the team has none', async () => {
+    const t = setupTeam();
+    await t.finishTurn('builder', turn());
+    expect(t.host.checks.run).toHaveBeenCalledTimes(1);
+    expect(t.host.addReviewChat).not.toHaveBeenCalled();
+    expect(t.workspace.workflow).toMatchObject({
+      stage: 'idle',
+      reason: { code: 'clean', detail: 'The checks passed' },
+    });
+  });
+
+  it('runs the checks for after each task, also those of the team', async () => {
+    const size = { ...UNIT_TESTS, name: 'size', run: 'npm run size' };
+    const t = setupTeam((team) => ({ ...team, checks: [size] }));
+    t.config.checks = [UNIT_TESTS, { ...UNIT_TESTS, when: 'before-pr' }];
+    await t.finishTurn('builder', turn());
+    expect(t.host.checks.run).toHaveBeenCalledWith(t.workspace, [
+      UNIT_TESTS,
+      size,
+    ]);
+  });
+
+  it('reviews on the reviewer of the team', async () => {
+    const t = setupTeam(() => autoTeam(defaultSettings('/home')));
+    await t.finishTurn('builder', turn());
+    expect(t.host.addReviewChat).toHaveBeenCalledWith(
+      t.workspace,
+      expect.objectContaining({ id: 'reviewer' }),
+    );
+  });
+
+  it('stops after the number of attempts of the team', async () => {
+    const t = setupTeam((team) => ({
+      ...team,
+      steps: { ...team.steps, attempts: 1 },
+    }));
+    t.checkResults.push(failing(), failing());
+    await t.finishTurn('builder', turn());
+    await t.finishTurn('builder', turn());
+    expect(t.sent).toHaveLength(1);
+    expect(t.workspace.workflow?.reason).toMatchObject({
+      code: 'check-failed',
+      fixes: 1,
+    });
+  });
+
+  it('checks again after your next message, also with an open PR', async () => {
+    const t = setupTeam();
+    await t.finishTurn('builder', turn());
+    t.workspace.prs.push({ url: 'https://pr', sessionId: null });
+    t.checkResults.push(failing());
+    t.workflow.userSent('builder');
+    await t.finishTurn('builder', turn());
+    expect(t.host.checks.run).toHaveBeenCalledTimes(2);
+    expect(t.sent.at(-1)?.text).toContain('commit and push the fix');
+  });
+
+  it('stops running checks when you send a message, and starts them again after the turn', async () => {
+    const t = setupTeam();
+    let release = () => {};
+    t.host.checks.run.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ kind: 'cancelled' });
+        }),
+    );
+    t.workflow.turnFinished(chat('builder'), turn());
+    await vi.waitFor(() =>
+      expect(t.workspace.workflow?.stage).toBe('checking'),
+    );
+    t.workflow.userSent('builder');
+    expect(t.host.checks.cancel).toHaveBeenCalledWith('ws');
+    release();
+    await t.finishTurn('builder', turn({ files: [] }));
+    expect(t.host.checks.run).toHaveBeenCalledTimes(2);
+    expect(t.workspace.workflow?.reason?.code).toBe('clean');
+  });
+
+  it('checks the changes of one chat after a question in another one', async () => {
+    const t = setupTeam();
+    t.workspace.sessions.push(chat('second'));
+    t.running.add('second');
+    t.workflow.userSent('second');
+    await t.finishTurn('builder', turn());
+    expect(t.host.checks.run).not.toHaveBeenCalled();
+    t.running.delete('second');
+    t.checkResults.push(failing());
+    await t.finishTurn('second', turn({ files: [] }));
+    expect(t.host.checks.run).toHaveBeenCalledTimes(1);
+    expect(t.sent.at(-1)?.sessionId).toBe('builder');
+  });
+
+  it('does not check after a question when nothing changed since the last check', async () => {
+    const t = setupTeam();
+    await t.finishTurn('builder', turn());
+    t.workflow.setPaused('ws', true);
+    t.workflow.setPaused('ws', false);
+    t.workflow.userSent('builder');
+    await t.finishTurn('builder', turn({ files: [] }));
+    expect(t.host.checks.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks you, not the agent, when a command is not approved', async () => {
+    const t = setupTeam();
+    t.checkResults.push({ kind: 'blocked', message: 'You did not allow it' });
+    await t.finishTurn('builder', turn());
+    expect(t.sent).toEqual([]);
+    expect(t.workspace.workflow?.reason).toMatchObject({
+      code: 'check-blocked',
+      detail: 'You did not allow it',
+    });
   });
 });

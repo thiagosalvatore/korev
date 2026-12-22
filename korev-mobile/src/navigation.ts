@@ -1,9 +1,5 @@
 import { router } from 'expo-router';
 
-export function openNewWorkspace(repoId?: string) {
+export function openNewMission(repoId?: string) {
   router.push({ pathname: '/new', params: repoId ? { repoId } : {} });
-}
-
-export function openNewAsk() {
-  router.push('/ask/new');
 }
