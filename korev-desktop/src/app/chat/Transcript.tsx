@@ -451,6 +451,7 @@ function UserMessage({
           item.fromKorev
             ? 'border-accent-border bg-accent-subtle'
             : 'border-border-1 bg-raised',
+          item.unread && 'border-dashed bg-transparent',
         )}
       >
         {item.fromKorev ? (
@@ -461,7 +462,15 @@ function UserMessage({
         ))}
         {body ? <Markdown text={body} breaks /> : null}
         <MessageAttachments plans={plans} files={files} sessionId={sessionId} />
-        <span className="self-end text-2xs text-fg-4">{dateTime(item.at)}</span>
+        <span className="flex items-center gap-1 self-end text-2xs text-fg-4">
+          {item.unread ? (
+            <span className="flex items-center gap-1 text-warning-text">
+              <Icon name="clock" size={11} />
+              Not read yet
+            </span>
+          ) : null}
+          {dateTime(item.at)}
+        </span>
       </div>
     </div>
   );

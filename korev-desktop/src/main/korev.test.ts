@@ -4697,6 +4697,33 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await queuedMessages(session.id)).toEqual([]);
   });
 
+  it('marks a message as unread until the agent reads it', async () => {
+    const workspace = await createWorkspace();
+    const [session] = workspace.sessions;
+    const context = path.join(workspace.path, '.context');
+    await mkdir(context, { recursive: true });
+    const report = async () =>
+      (await korev.api.transcript(session.id)).find(
+        (item) => item.kind === 'user' && item.text === 'The worker is done',
+      );
+    await korev.api.send(session.id, task('read-later'));
+    await waitFor(async () => existsSync(path.join(context, 'claude-args')));
+
+    await korev.api.send(session.id, {
+      ...task('The worker is done'),
+      fromKorev: true,
+    });
+    expect(await report()).toMatchObject({ unread: true });
+
+    await writeFile(path.join(context, 'read-now'), '');
+    await waitFor(async () => {
+      const item = await report();
+      return item?.kind === 'user' && !item.unread;
+    });
+    expect((await korev.api.getState()).runningSessions).toContain(session.id);
+    await korev.api.stop(session.id);
+  });
+
   async function waitInBackground() {
     const workspace = await createWorkspace();
     const [session] = workspace.sessions;
@@ -4741,6 +4768,29 @@ describe('Korev core', { timeout: TEST_TIMEOUT_MS }, () => {
 
     await waitFor(async () => existsSync(steered));
     expect(await readFile(steered, 'utf8')).toContain('Also add tests');
+  });
+
+  it('shows that the agent only waits for a background task, also after it answers', async () => {
+    const workspace = await createWorkspace();
+    const [session] = workspace.sessions;
+    const shownState = () =>
+      emit.mock.calls.findLast(([event]) => event === 'state')?.[1] as AppState;
+    const onlyWaits = async () =>
+      Boolean(shownState().backgroundSessions?.includes(session.id));
+    await korev.api.send(session.id, task('answer-in-background'));
+    await waitFor(onlyWaits);
+
+    await korev.api.send(session.id, task('Are you done?'));
+    await waitFor(async () =>
+      (await korev.api.transcript(session.id)).some(
+        (item) => item.kind === 'assistant' && item.text === 'Still waiting.',
+      ),
+    );
+    await waitFor(onlyWaits);
+
+    await korev.api.send(session.id, task('Finish'));
+    await waitFor(async () => !shownState().runningSessions.length);
+    expect(shownState().backgroundSessions).toEqual([]);
   });
 
   it('removes a queued message', async () => {
