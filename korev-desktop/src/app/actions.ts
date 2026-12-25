@@ -702,6 +702,15 @@ export async function reviewInboxPullRequest(
     toast(`Started a review of #${pr.number}`, 'success');
 }
 
+export async function explainInboxPullRequest({
+  repoId,
+  number,
+}: Pick<InboxPullRequest, 'repoId' | 'number'>) {
+  const started = await api.startExplainer({ kind: 'pr', repoId, number });
+  if (reportFailure(started))
+    toast(`Started an explanation of #${number}`, 'success');
+}
+
 type PrBranch = Pick<
   InboxPullRequest,
   'repoId' | 'number' | 'headRefName' | 'baseRefName'

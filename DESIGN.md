@@ -111,8 +111,8 @@ The **Pull requests** page replaces the centre and the right panel with the pull
 full-width table with a `px-6` gutter, lined up with the header title. A toolbar sits between the
 header and the table, with space above it and no rule under it, and does not scroll. On the
 left: the view tabs (`pill` Tabs: All, Needs review, Needs attention, Ready to merge, Mine, each
-with the matching count) and **Filters**, a menu with one check item per status label (the button
-turns `secondary` and shows a count while any are on). On the right: the repository select (only
+with the matching count; Needs review is open after a restart) and **Filters**, a menu with one
+check item per status label (the button turns `secondary` and shows a count while any are on). On the right: the repository select (only
 with 2 or more repositories) and the search box (focused on open, ⌘F, Esc clears).
 
 - The column headers (Title, Status, Updated) are overlines and stay on top while the table
@@ -126,11 +126,16 @@ with 2 or more repositories) and the search box (focused on open, ⌘F, Esc clea
   review required), one status badge with a dot (the most severe of Conflicts, Checks failing,
   Changes requested, Checks running, Draft, otherwise **Ready**), and an outline badge with the
   number of unresolved review threads.
-- Actions are `sm` icon buttons: Review (Open review), Explain, Check out (Open workspace), Open on
-  GitHub. The row is already `bg-hover`, so a hovered button turns `bg-raised` with a `border-2`
-  outline to stand out from it.
+- Actions are `sm` icon buttons: Review (Reviewing, Open review), Explain (Explaining, Open
+  explanation), Check out (Open workspace), Keep ready, Open on GitHub. Review and Explain start in
+  the background and stay on the page. The row is already `bg-hover`, so a hovered button turns
+  `bg-raised` with a `border-2` outline to stand out from it.
 - When the filters hide every pull request, the table shows "No pull requests match these
   filters." and **Clear filters**. An empty view shows one line in `fg-3`.
+- In the new UI, the same tabs and filters sit above two groups, **From your teammates** and
+  **Yours**, and a view shows only the groups it can fill. A row has the number and title, then
+  `repository · author · updated` in `text-xs fg-3`, the size of the change (wide windows only) and
+  the status. Review and Explain are `sm` buttons with text, and the other actions are in a ⋯ menu.
 
 The **Automations** page replaces the centre and the right panel with one card per automation.
 A card has the name, a **Running** badge while a run is going, the on/off switch, **Run now**,

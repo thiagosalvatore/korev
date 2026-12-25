@@ -4,6 +4,13 @@ Korev shows the section of each version in its "What's new" window, and korev.ai
 
 ## [Unreleased]
 
+The Pull requests page now opens on what needs your review, and explains pull requests without leaving the list.
+
+### New
+
+- **Explain from the list.** **Explain** on the Pull requests page now works in the background, so you can start several in a row. The button changes to **Open explanation** when an explanation is ready.
+- **Needs review comes first.** After a restart, the Pull requests page shows only the pull requests that wait for your review. **All** and the other views are one click away.
+
 ## [0.54.0] - 2026-12-22
 
 Korev now asks before it runs a command that a repository added or changed, and it keeps the branch of an archived workspace until its work is merged.

@@ -234,7 +234,7 @@ const INITIAL: UiState = {
   approvalsLater: [],
   handsFree: false,
   prFilter: EMPTY_INBOX_FILTER,
-  prView: 'all',
+  prView: 'review',
   boardLayout: 'status',
   swimlaneFolds: {},
   boardTarget: null,
@@ -277,7 +277,7 @@ function load(): UiState {
       approvalsLater: [],
       handsFree: false,
       prFilter: EMPTY_INBOX_FILTER,
-      prView: 'all',
+      prView: 'review',
       boardTarget: null,
       mergeDialog: null,
     };

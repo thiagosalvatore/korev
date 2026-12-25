@@ -9,7 +9,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { missions } from '../../shared/missions';
 import type { AppState, InboxPullRequest } from '../../shared/model';
-import { getUi, resetUiForTests } from '../ui-store';
+import { getUi, resetUiForTests, setUi } from '../ui-store';
 import { PullRequestsPage } from './PullRequestsPage';
 import { PullRequestPage } from './review/PullRequestPage';
 
@@ -82,10 +82,12 @@ const STATE = {
   runningSessions: [],
   waitingSessions: [],
   runtime: {},
+  settings: { keepPrsReady: false },
 } as unknown as AppState;
 
 beforeEach(() => {
   window.korev = { call, on: () => () => {} } as unknown as Window['korev'];
+  setUi({ newUi: true });
   answers.pullRequestInbox = () => ({ ok: true, value: INBOX });
 });
 
@@ -95,6 +97,10 @@ afterEach(() => {
   resetUiForTests();
 });
 
+async function showEveryPullRequest() {
+  fireEvent.click(await screen.findByRole('tab', { name: /^All/ }));
+}
+
 const rowIn = (region: string, name: string) =>
   within(screen.getByRole('region', { name: region })).getByRole('button', {
     name,
@@ -103,10 +109,10 @@ const rowIn = (region: string, name: string) =>
 it('puts your pull requests under their mission, and opens the mission', async () => {
   const all = missions(STATE);
   render(<PullRequestsPage state={STATE} missions={all} />);
-  await screen.findByRole('region', { name: 'Yours' });
+  await showEveryPullRequest();
 
   const group = screen.getByRole('list', { name: all[0].title });
-  expect(within(group).getAllByRole('button')).toHaveLength(2);
+  expect(within(group).getAllByRole('listitem')).toHaveLength(2);
   expect(rowIn('Yours', '#8 Export menu').textContent).toContain(
     'Checks failing',
   );
@@ -119,7 +125,7 @@ it('puts your pull requests under their mission, and opens the mission', async (
 
 it('opens a pull request of a teammate on its own page', async () => {
   render(<PullRequestsPage state={STATE} missions={missions(STATE)} />);
-  await screen.findByRole('region', { name: 'Yours' });
+  await screen.findByRole('region', { name: 'From your teammates' });
   fireEvent.click(rowIn('From your teammates', '#5 Rate limits'));
   expect(getUi().missionPage).toEqual({
     kind: 'pull-request',
@@ -137,12 +143,123 @@ it('opens a pull request of an archived mission on its own page', async () => {
     })),
   };
   render(<PullRequestsPage state={state} missions={missions(state)} />);
-  await screen.findByRole('region', { name: 'Yours' });
+  await showEveryPullRequest();
   fireEvent.click(rowIn('Yours', '#8 Export menu'));
   expect(getUi().missionPage).toMatchObject({
     kind: 'pull-request',
     number: 8,
   });
+});
+
+it('starts on what needs your review, and shows the rest in the other views', async () => {
+  render(<PullRequestsPage state={STATE} missions={missions(STATE)} />);
+  expect(await screen.findByText('Rate limits')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Yours' })).toBeNull();
+
+  fireEvent.click(screen.getByRole('tab', { name: /^Needs attention/ }));
+  expect(screen.getByText('Export menu')).toBeTruthy();
+  expect(screen.queryByText('Fix a typo')).toBeNull();
+  expect(
+    screen.queryByRole('region', { name: 'From your teammates' }),
+  ).toBeNull();
+});
+
+it('says that nobody waits for your review', async () => {
+  answers.pullRequestInbox = () => ({ ok: true, value: INBOX.slice(0, 3) });
+  render(<PullRequestsPage state={STATE} missions={missions(STATE)} />);
+  expect(
+    await screen.findByText('Nobody is waiting for your review.'),
+  ).toBeTruthy();
+});
+
+it.each([
+  ['Review', 'reviewPullRequest', ['web', 5]],
+  ['Explain', 'startExplainer', [{ kind: 'pr', repoId: 'web', number: 5 }]],
+])('starts %s from the list, and stays on it', async (name, method, args) => {
+  answers[method] = () => ({ ok: true, value: { askChatId: 'ask' } });
+  setUi({ missionPage: { kind: 'pull-requests' } });
+  render(<PullRequestsPage state={STATE} missions={missions(STATE)} />);
+  await screen.findByText('Rate limits');
+
+  const button = rowIn('From your teammates', name);
+  fireEvent.click(button);
+  await waitFor(() => expect(call).toHaveBeenCalledWith(method, args));
+  await waitFor(() => expect(button).toHaveProperty('disabled', false));
+  expect(getUi().missionPage).toEqual({ kind: 'pull-requests' });
+});
+
+function explained(status: string, runningSessions: string[] = []): AppState {
+  const explainer = {
+    target: { kind: 'pr', repoId: 'web', number: 5 },
+    url: urlOf('web', 5),
+    status,
+  };
+  return {
+    ...STATE,
+    askChats: [
+      { id: 'ask', repoIds: ['web'], session: { id: 'chat', explainer } },
+    ],
+    runningSessions,
+  } as unknown as AppState;
+}
+
+it.each([
+  ['Explaining', explained('writing', ['chat'])],
+  ['Open explanation', explained('ready')],
+])('opens the explanation with %s', async (name, state) => {
+  render(<PullRequestsPage state={state} missions={[]} />);
+  await screen.findByText('Rate limits');
+  fireEvent.click(rowIn('From your teammates', name));
+  expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'ask' });
+  expect(call).not.toHaveBeenCalledWith('startExplainer', expect.anything());
+});
+
+it('offers Explain again after an explanation failed', async () => {
+  render(<PullRequestsPage state={explained('failed')} missions={[]} />);
+  await screen.findByText('Rate limits');
+  expect(rowIn('From your teammates', 'Explain')).toBeTruthy();
+});
+
+it('checks out a pull request of an archived mission from the menu', async () => {
+  answers.createWorkspaces = () => ({ ok: true, value: [{ id: 'new' }] });
+  const state = {
+    ...STATE,
+    workspaces: [
+      { ...lane('old', 'web', 5), archivedAt: '2026-01-02' },
+    ] as unknown as AppState['workspaces'],
+  };
+  render(<PullRequestsPage state={state} missions={missions(state)} />);
+  await screen.findByText('Rate limits');
+  fireEvent.click(
+    rowIn('From your teammates', 'More actions for #5 Rate limits'),
+  );
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Check out' }));
+  await waitFor(() =>
+    expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'new' }),
+  );
+});
+
+it('uses the live workspace of a pull request that also has an archived one', async () => {
+  const state = {
+    ...STATE,
+    workspaces: [
+      { ...lane('old', 'web', 5), archivedAt: '2026-01-02' },
+      { ...lane('live', 'web', 5), keepPrReady: false, pausePrReady: false },
+    ] as unknown as AppState['workspaces'],
+  };
+  render(<PullRequestsPage state={state} missions={missions(state)} />);
+  await screen.findByText('Rate limits');
+  const openMenu = () =>
+    fireEvent.click(
+      rowIn('From your teammates', 'More actions for #5 Rate limits'),
+    );
+
+  openMenu();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Keep ready' }));
+  expect(call).toHaveBeenCalledWith('setKeepPrReady', ['live', true]);
+  openMenu();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Open its mission' }));
+  expect(getUi().missionPage).toEqual({ kind: 'mission', id: 'live' });
 });
 
 it('keeps the actions when GitHub does not give the changes', async () => {
